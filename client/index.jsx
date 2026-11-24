@@ -4,7 +4,7 @@ import React from 'react'
 import { Wall as HomeView } from './wall.jsx'
 import { CapsuleAdd, CapsuleView } from './capsule.jsx'
 import { ContentView } from './content.jsx'
-import { captureUrl, dispatchOps, EMPTY_LIST, loadDesk, previewUrl, report, setDesk, toast, undo, uploadFile, useDesk } from './desk.js'
+import { captureUrl, dispatchOps, EMPTY_LIST, loadDesk, previewUrl, refreshState, report, setDesk, toast, undo, uploadFile, useDesk } from './desk.js'
 import { DockRail } from './dock.jsx'
 import { WorkEditor } from './work-editor.jsx'
 import { StyleView } from './style.jsx'
@@ -449,6 +449,12 @@ function Desk() {
   const narrow = width < 1020
 
   React.useEffect(() => { loadDesk() }, [])
+  // 风格/规则文件可能被外部编辑器改动；回到这个窗口就从文件真源重读一次。
+  React.useEffect(() => {
+    const onFocus = () => { refreshState() }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [])
   // 工作台内任意处：粘贴或拖进文件即收下；日历日格与胶囊浮层会先一步接管自己的落点
   React.useEffect(() => {
     if (!rootRef.current) return undefined

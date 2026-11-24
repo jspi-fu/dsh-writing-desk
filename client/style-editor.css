@@ -1,0 +1,38 @@
+/* 风格页：顶部学习卡（黑底 + 斜向扫光，视口外暂停），源文件编辑对话框。 */
+.md-style-hero {
+  position: relative;
+  overflow: hidden;
+  background: #0d1016;
+  color: #f6f7fb;
+  border-color: rgba(255, 255, 255, .12);
+}
+.md-style-hero .md-hero-copy { position: relative; z-index: 1; }
+.md-style-hero::before {
+  content: '';
+  position: absolute;
+  inset: -60% -30%;
+  background: linear-gradient(112deg, transparent 42%, rgba(255, 255, 255, .10) 49%, rgba(180, 200, 255, .18) 50%, rgba(255, 255, 255, .10) 51%, transparent 58%);
+  transform: translateX(-70%);
+  animation: md-style-sweep 7s ease-in-out infinite;
+  animation-play-state: paused;
+  pointer-events: none;
+}
+.md-style-hero.is-ripple-active::before { animation-play-state: running; }
+@keyframes md-style-sweep {
+  0%, 55% { transform: translateX(-70%); }
+  100% { transform: translateX(70%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .md-style-hero::before { animation: none; }
+}
+.md-style-hero .md-pill { border-color: rgba(255, 255, 255, .25); }
+.md-style-hero .md-pill.is-primary { background: #f6f7fb; color: #10131a; border-color: transparent; }
+
+.md-source-dialog { max-width: 920px; }
+.md-source-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.md-source-name { flex: 1 1 180px; min-width: 140px; }
+.md-icon-picker { display: flex; flex-wrap: wrap; gap: 6px; max-height: 132px; overflow: auto; padding: 8px; border-radius: 10px; border: 1px solid rgba(127, 127, 127, .25); }
+.md-icon-picker button { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid transparent; background: rgba(127, 127, 127, .1); color: inherit; cursor: pointer; }
+.md-icon-picker button.is-on { border-color: currentColor; background: rgba(99, 102, 241, .22); }
+.md-source-hint { font-size: 12px; opacity: .7; margin: 4px 0 10px; }
+.md-rules-head-actions { display: flex; gap: 8px; align-items: center; }

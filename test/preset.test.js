@@ -2,7 +2,7 @@
 // 两个 skill provider 的静态结构断言与模块行为测试。与 client-wiring.test.js 同一形态:
 // 读文件/读模块做纯文本与行为断言;真实 scope 可见性(cordis_inspect_query)属于实机验证阶段。
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -304,6 +304,32 @@ test('rules skill get 读出实时规则与风格;示例与未确认的提议不
   assert.match(fresh.content, /标题要有动词。/)
   assert.match(fresh.content, /软范式·置信度高/)
   assert.match(fresh.content, /《甲》发布稿:第一句;《乙》发布稿:第二句/)
+})
+
+test('rules skill get 读文件真源:外部直接改 SKILL.md 后创作会话立刻看到', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'writing-desk-skill-'))
+  try {
+    const store = new Store(dir)
+    await store.read()
+    await store.mutate('落规则', draft => {
+      applyOps(draft, [{ op: 'add_skill', name: '首发平台', rule: '同一选题优先在一个平台首发。', status: 'active' }])
+      return draft
+    })
+    const { ctx, providers } = skillContext({ store })
+    skills.apply(ctx)
+    const [provider] = providers
+    const [candidate] = await provider.list({})
+    assert.match((await provider.get(candidate, {})).content, /同一选题优先在一个平台首发。/)
+    // 用户在编辑器外直接改 md,工具契约没动,但创作会话下一次 get 就读到新正文
+    const file = join(dir, 'skills', 'writing-desk-voice', 'SKILL.md')
+    const before = await readFile(file, 'utf8')
+    await writeFile(file, before.replace('同一选题优先在一个平台首发。', '外部改过的规则。'))
+    const fresh = await provider.get(candidate, {})
+    assert.match(fresh.content, /外部改过的规则。/)
+    assert.doesNotMatch(fresh.content, /同一选题优先在一个平台首发。/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
 
 test('rules skill 没有风格与规则时仍在,正文说明去哪里沉淀', async () => {

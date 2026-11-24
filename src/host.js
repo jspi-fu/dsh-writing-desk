@@ -10,7 +10,6 @@ import { bridgeStatus, digestInbox, digestReceipts, touchHeartbeat, writeCatalog
 import { defaultExportDir, resolveExportDir, saveProduction } from './export.js'
 import { exportPublishPackage } from './publish.js'
 import { harvest, harvestText } from './harvest.js'
-import { exportSkill } from './learn.js'
 import { applyOps, newId } from './ops.js'
 import { migrateMediaDesk, summarizeMediaDesk } from './migrate.js'
 import { applyPairing } from './pairing.js'
@@ -432,15 +431,6 @@ case 'pick-folder': {
         }
       }
       return json(res, 200, { text: parts.join('\n\n---\n\n'), failures })
-    }
-    case 'skills/export': {
-      const state = await store.read()
-      const result = await exportSkill(state, dshHome())
-      const next = await store.mutate(tr('导出 Skill'), (draft) => {
-        applyOps(draft, draft.skills.filter(s => !s.sample && s.status === 'active').map(s => ({ op: 'update_skill', id: s.id, status: 'exported' })))
-        return draft
-      }, { undoable: false })
-      return json(res, 200, { ...result, state: next })
     }
     case 'work/export': {
       const { exported, next } = await exportWorkPackage(store, desk, body.id)

@@ -4,7 +4,7 @@
 // 意图单/初稿/审读写回 → add_rule 提案 → 用户确认 → 下次加载 rules skill 实时反映 →
 // 写回冲突闸门。不模拟模型本身与宿主 GUI,其余全是真实模块。
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -12,6 +12,7 @@ import { applyOps } from '../src/ops.js'
 import { Store } from '../src/store.js'
 import * as tools from '../src/preset-tool.js'
 import * as skills from '../src/preset-skill.js'
+import { skillPath, stylesDir } from '../src/skill-paths.js'
 
 /** 一份 Store + 同一 scope 下两个 preset 子插件的注册表,模拟 cordis.patch.yml 的 preset-writing。 */
 function creationScope(store) {
@@ -129,6 +130,13 @@ test('端到端:从取素材、加载 skill 到规则沉淀回流,全程同一�
     const baseline = await read.execute({ workIds: [workId] })
     const final = await write.execute({ workId, rev: baseline.works[0].rev, article: '# 定稿\n\n按规则写的正文' })
     assert.equal(final.rev, 4)
+    // 文件与 state 一致:已确认规则和用户风格写进 skill 包,proposed 与候选卡不落盘
+    const skillMd = await readFile(skillPath(dir), 'utf8')
+    assert.match(skillMd, /开头先给结论,再补一个具体场景/)
+    assert.doesNotMatch(skillMd, /待确认/)
+    const styleMd = await readFile(join(stylesDir(dir), `${styled.styleId}.md`), 'utf8')
+    assert.match(styleMd, /name: 我的腔调/)
+    assert.doesNotMatch(styleMd, /待确认/)
     assert.equal((await store.read()).works.find(row => row.id === workId).current.article, '# 定稿\n\n按规则写的正文')
   } finally {
     await rm(dir, { recursive: true, force: true })

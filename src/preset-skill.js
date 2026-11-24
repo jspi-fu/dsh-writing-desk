@@ -3,30 +3,29 @@
 // ctx.skills.registerProvider 落在挂载 scope(preset 层)的 skill 注册表里,
 // 其他模式看不到;绝不进全局 composition(工单 #55)。
 // - writing-desk-rules:内容不落文件,每次 get 实时读工作台状态,风格卡与已生效规则改动即时生效
-//   (与 learn.exportSkill 的「导出成用户级 Skill 文件」是两条互补通道,互不覆盖)。
+//   (用户风格与已确认规则由 skill 包文件真源提供,store.read() 每次重读文件)。
 // - writing-desk-craft:图文写作法(意图单/声纹/审读/润色),静态正文见 craft-skill.js。
 // Provider 形态按 @deepseek-ai/dsh-skill 的 SkillProvider 接口(name/list/get)。
 
 import { CRAFT_DESCRIPTION, CRAFT_NAME, craftBody } from './craft-skill.js'
 import { formatRule, rulesGuide } from './skill-rules.js'
+import { RULE_PROVIDER_NAME } from './skill-names.js'
 import { activeStyle, styleToVoice } from './style.js'
 
-export const name = 'writing-desk-rules'
+export const name = RULE_PROVIDER_NAME
 
 export const inject = ['skills', 'writingDesk']
-
-const SKILL_NAME = 'writing-desk-rules'
 
 // 顶层 context pointer:只留一个触发词「动笔前」,用「腔调」锚定本 skill,
 // 并把流程手艺的分支指给 writing-desk-craft,免得两个 skill 抢同一类请求。
 const DESCRIPTION = '作者本人的腔调与规则:硬规则照做,软范式按场景取用。动笔前加载;流程手艺用 writing-desk-craft。'
 
-/** 生效中的规则:与 exportSkill 同一口径——示例规则不是作者的风格,不导出。 */
+/** 生效中的规则:示例规则不是作者的风格,不进 skill 包。 */
 function activeRules(state) {
   return (state.skills ?? []).filter(skill => !skill.sample && (skill.status === 'active' || skill.status === 'exported'))
 }
 
-/** 当前风格卡:预设模板不是作者的腔调,与 exportSkill 一样排除,只认用户自己的卡。 */
+/** 当前风格卡:预设模板不是作者的腔调,只认用户自己的卡。 */
 function userStyle(state) {
   const style = activeStyle(state)
   return style && !style.preset ? style : null
@@ -53,13 +52,13 @@ function rulesBody(state) {
 /** 候选与完整定义共用一份摘要;rules 内容在 get 时实时读。 */
 function rulesCandidate() {
   return {
-    name: SKILL_NAME,
+    name: RULE_PROVIDER_NAME,
     description: DESCRIPTION,
     invocation: { modelInvocable: true, userInvocable: true },
     source: 'custom',
     provider: 'writing-desk',
     rank: 0,
-    locator: SKILL_NAME,
+    locator: RULE_PROVIDER_NAME,
   }
 }
 
@@ -86,7 +85,7 @@ export function apply(ctx) {
       return [rulesCandidate(), craftCandidate()]
     },
     async get(candidateItem) {
-      if (candidateItem?.name === SKILL_NAME) {
+      if (candidateItem?.name === RULE_PROVIDER_NAME) {
         const state = await desk.store.read()
         return { ...rulesCandidate(), content: rulesBody(state) }
       }

@@ -8,7 +8,6 @@ import { assertPublicUrl, harvest, harvestText } from '../src/harvest.js'
 import { activeStyle, styleToVoice } from '../src/style.js'
 import { migrateState } from '../src/seed.js'
 import { previewUrl, requestRejection } from '../src/host.js'
-import { exportSkill } from '../src/learn.js'
 import { applyOps } from '../src/ops.js'
 import { buildSeed } from '../src/seed.js'
 import { Store } from '../src/store.js'
@@ -125,27 +124,6 @@ test('requestRejection 没有鉴权服务时拒绝，有服务时听它的', () 
   const allowed = requestRejection({ get: () => ({ requestRejection: (r) => { seen = r; return undefined } }) }, req)
   assert.equal(allowed, undefined)
   assert.equal(seen.headers, req.headers)
-})
-
-test('exportSkill 不导出示例规则和示例人物', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'writing-desk-skill-'))
-  try {
-    const state = seed()
-    await assert.rejects(exportSkill(state, dir), /示例规则和模板不会被导出/)
-    applyOps(state, [{ op: 'add_skill', name: '我的规则', rule: '标题不超过 20 字', status: 'active' }])
-    const result = await exportSkill(state, dir)
-    assert.equal(result.rules, 1)
-    const body = await readFile(result.path, 'utf8')
-    assert.match(body, /^---\nname: writing-desk-voice\n/)
-    assert.match(body, /我的规则/)
-    // 导出的 Skill 也带"怎么用"和证据链口径,与实时 rules skill 同一份
-    assert.match(body, /怎么用这些规则/)
-    assert.match(body, /硬规则·置信度/)
-    assert.doesNotMatch(body, /开头先给数字/)
-    assert.doesNotMatch(body, /想入门的小林/)
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
 })
 
 test('assertPublicUrl 拒绝本机和内网地址', async () => {

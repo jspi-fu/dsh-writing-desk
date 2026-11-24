@@ -8,7 +8,8 @@ import { closeWork, deleteWork, dispatchPublish, EMPTY_LIST, exportForPublish, f
 import { plural, t, useLang } from './i18n.js'
 import { Dialog, Icon, IconButton } from './ui.jsx'
 import { LearnFromWorksDialog } from './learn-from-works.jsx'
-import { fmtWhen, renderMarkdown, textLength } from './util.js'
+import { fmtWhen, textLength } from './util.js'
+import { MarkdownEditorPane, MarkdownPreview } from './md-editor.jsx'
 import { openWritingSession } from './session-link.js'
 
 // 三平台预览宽度(ADR 0015):小红书窄栏 / 公众号中栏 / 知乎宽栏
@@ -166,7 +167,6 @@ function WorkPane({ work }) {
   const [dirty, setDirty] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
   const [conflict, setConflict] = React.useState(null)
-  const [mode, setMode] = React.useState('split')
   const [form, setForm] = React.useState('gzh')
   const [publish, setPublish] = React.useState(null)
   const [learn, setLearn] = React.useState(false)
@@ -281,11 +281,6 @@ function WorkPane({ work }) {
             <button type="button" key={option.id} role="radio" aria-checked={form === option.id} className={form === option.id ? 'is-on' : ''} onClick={() => setForm(option.id)}>{t(option.label)}</button>
           ))}
         </div>
-        <div className="md-seg md-work-editor-modes" role="radiogroup" aria-label={t('显示方式')}>
-          {[{ id: 'edit', label: '编辑' }, { id: 'split', label: '分栏' }, { id: 'preview', label: '预览' }].map(option => (
-            <button type="button" key={option.id} role="radio" aria-checked={mode === option.id} className={mode === option.id ? 'is-on' : ''} onClick={() => setMode(option.id)}>{t(option.label)}</button>
-          ))}
-        </div>
         <button type="button" className="md-btn is-small" onClick={() => openWritingSession({ itemIds: work.sourceItemIds ?? [], capsuleIds: work.sourceCapsuleIds ?? [], workId: work.id })}>
           <Icon name="spark" size={13} />{t('让 AI 写')}
         </button>
@@ -308,24 +303,22 @@ function WorkPane({ work }) {
           <button type="button" className="md-btn is-small is-primary" onClick={() => { setConflict(null); save({ force: true }) }}>{t('用我的覆盖')}</button>
         </div>
       ) : null}
-      <div className={`md-work-editor-body mode-${mode}`}>
-        {mode !== 'preview' ? (
-          <div className="md-work-editor-pane">
+      <div className="md-work-editor-body">
+        <MarkdownEditorPane className="md-work-editor-article-pane"
+          value={draft.article} ariaLabel={t('正文')} placeholder={t('正文从这儿开始……也可以先让 AI 起草')}
+          onChange={value => update('article', value)}
+          footer={<>
             <label className="md-field">
               <span>{t('封面文案')}</span>
               <input value={draft.coverText} maxLength={40} aria-label={t('封面文案')} placeholder={t('一句话顶在封面上')} onChange={event => update('coverText', event.target.value)} />
             </label>
-            <textarea className="md-work-editor-article" value={draft.article} aria-label={t('正文')} placeholder={t('正文从这儿开始……也可以先让 AI 起草')}
-              onChange={event => update('article', event.target.value)} />
             <div className="md-work-editor-stats">
               <span><b>{words}</b>{t('字', { s: plural(words, '', 's') })}</span>
               <span className="md-grow" />
               <span className="md-muted">{t('停笔约 0.7 秒自动保存')}</span>
             </div>
-          </div>
-        ) : null}
-        {mode !== 'edit' ? (
-          <div className="md-work-editor-preview">
+          </>}
+          preview={<div className="md-work-editor-preview">
             <article className="md-work-paper" style={{ '--paper-w': `${formMeta.width}px` }}>
               <span className={`md-proof-cover ${work.current?.cover?.src ? '' : 'is-type'}`}>
                 {work.current?.cover?.src
@@ -334,12 +327,11 @@ function WorkPane({ work }) {
               </span>
               <h1 className="md-proof-title">{draft.title || t('（无标题）')}</h1>
               {draft.article
-                ? <div className="md-prose" dangerouslySetInnerHTML={{ __html: renderMarkdown(draft.article) }} />
+                ? <MarkdownPreview className="md-prose" value={draft.article} />
                 : <p className="md-muted md-proof-empty">{t('这篇还没有正文。')}</p>}
               <span className="md-proof-approx" title={t('近似预览')}>{t('近似预览')}</span>
             </article>
-          </div>
-        ) : null}
+          </div>} />
       </div>
       <footer className="md-work-editor-foot">
         <button type="button" className="md-pill" onClick={copyBody}><Icon name="copy" size={14} />{t('复制正文')}</button>

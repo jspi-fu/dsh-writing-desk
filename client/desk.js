@@ -399,13 +399,3 @@ export async function uploadFile(file) {
 export async function harvestText(urls) {
   return request('harvest-text', { urls })
 }
-
-export async function exportSkills() {
-  try {
-    const data = await request('skills/export', {})
-    setDesk({ state: data.state })
-    toast(t('已导出 Skill：{name}（{n} 条规则）', { name: data.name, n: data.rules }))
-  } catch (err) {
-    report(err)
-  }
-}

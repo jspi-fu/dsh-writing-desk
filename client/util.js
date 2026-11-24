@@ -182,9 +182,19 @@ export function escapeHtml(text) {
   return text.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
 }
 
+function safeHref(href) {
+  const url = String(href ?? '').trim()
+  // 只放行常见安全 scheme 与相对路径；javascript: 等不生成链接，只留下文字。
+  return /^(https?:\/\/|mailto:|\/|\.\/|\.\.\/|#)/i.test(url) ? url : ''
+}
+
 function inline(text) {
   return escapeHtml(text)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => {
+      const safe = safeHref(href)
+      return safe ? `<a href="${safe}" target="_blank" rel="noopener noreferrer">${label}</a>` : label
+    })
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/\*([^*]+)\*/g, '<em>$1</em>')
 }
@@ -197,6 +207,16 @@ export function renderMarkdown(source) {
   while (i < lines.length) {
     const line = lines[i]
     if (/^\s*$/.test(line)) { i += 1; continue }
+    const fence = /^```\s*([\w+-]*)\s*$/.exec(line)
+    if (fence) {
+      const code = []
+      i += 1
+      while (i < lines.length && !/^```\s*$/.test(lines[i])) { code.push(lines[i]); i += 1 }
+      if (i < lines.length) i += 1
+      const cls = fence[1] ? ` class="language-${escapeHtml(fence[1])}"` : ''
+      out.push(`<pre><code${cls}>${escapeHtml(code.join('\n') + (code.length ? '\n' : ''))}</code></pre>`)
+      continue
+    }
     const heading = /^(#{1,4})\s+(.*)$/.exec(line)
     if (heading) { out.push(`<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`); i += 1; continue }
     if (/^>\s?/.test(line)) {
@@ -222,7 +242,7 @@ export function renderMarkdown(source) {
       continue
     }
     const para = []
-    while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^(#{1,4}\s|>|\|)/.test(lines[i]) && !/^\s*([-*·]|\d+\.)\s+/.test(lines[i])) { para.push(inline(lines[i])); i += 1 }
+    while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^(#{1,4}\s|>|\||```)/.test(lines[i]) && !/^\s*([-*·]|\d+\.)\s+/.test(lines[i])) { para.push(inline(lines[i])); i += 1 }
     if (para.length) out.push(`<p>${para.join('<br>')}</p>`)
     else { out.push(`<p>${inline(line)}</p>`); i += 1 }
   }

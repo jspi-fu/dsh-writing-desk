@@ -1,7 +1,7 @@
 // 客户端接线：用到的版本 API 必须真的 import 进来。
 // esbuild 不会对未定义变量报错（它按全局变量处理），少了 import 只会在渲染时 ReferenceError。
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 
 const DIR = new URL('../client/', import.meta.url)
@@ -103,8 +103,8 @@ test('复盘与 Monid 已整体裁剪,主流程没有数据采集入口(ADR 0005
   for (const route of ['monid/', 'insights', 'skills/learn', 'skills/feedback', 'account/refresh']) {
     assert.ok(!desk.includes(`'${route}'`), `desk.js 不应再接 ${route} 路由`)
   }
-  const learn = readFileSync(new URL('../src/learn.js', DIR), 'utf8')
-  assert.doesNotMatch(learn, /learnFromEdits|proposeRules|computeInsights/, 'learn.js 只留 Skill 导出')
+  const learn = new URL('../src/learn.js', DIR)
+  assert.equal(existsSync(learn), false, '单向导出 learn.js 已删除,文件即真源')
 })
 
 // 遗留口径清理(工单 #7):草稿字段已整体下线,client 的任何面板都不许再引用它
