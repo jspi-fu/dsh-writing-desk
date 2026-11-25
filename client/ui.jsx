@@ -1,53 +1,96 @@
 // 通用小组件：图标、按钮、对话框、提示。
 import React from 'react'
+// 图标统一走 lucide-react：只 import 用到的图标，esbuild 会把其余摇掉。
+import {
+  ArrowUp, ArrowUpDown, ArrowUpRight, Baby, BookOpen, Briefcase, Calendar, ChartLine, Check,
+  ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Copy, Cpu, Film, Filter, Flame,
+  Folder, GitBranch, Image, Lamp, LayoutDashboard, LayoutGrid, Lightbulb, Link2, MapPin, Moon,
+  MoreHorizontal, Newspaper, Pen, Pencil, Plane, Play, Plus, RefreshCw, Save, Search, Settings,
+  Shirt, Shuffle, Smartphone, Sparkles, Star, Trash2, Utensils, Upload, Video, Wrench, X, Zap,
+} from 'lucide-react'
 import { closeMenu, openMenu, setDesk, undo, useDesk } from './desk.js'
 import { t } from './i18n.js'
 
-const PATHS = {
-  plus: 'M12 5v14M5 12h14',
-  close: 'M6 6l12 12M18 6L6 18',
-  send: 'M12 19V5M6 11l6-6 6 6',
-  check: 'M5 12.5l4.5 4.5L19 7',
-  chevL: 'M14.5 5.5L8 12l6.5 6.5',
-  chevR: 'M9.5 5.5L16 12l-6.5 6.5',
-  chevD: 'M6 9.5l6 6 6-6',
-  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
-  scatter: 'M4 5h6v7H4zM13 4h7v5h-7zM6 15h5v5H6zM14 12h6v8h-6z',
-  wall: 'M4 4h7v10H4zM13 4h7v6h-7zM4 16h7v4H4zM13 12h7v8h-7z',
-  spark: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
-  pen: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
-  film: 'M4 5h16v14H4zM8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4',
-  branch: 'M6 4v8a4 4 0 0 0 4 4h6M6 4a2 2 0 1 0 0 .01M18 16a2 2 0 1 0 0 .01M6 12a4 4 0 0 1 4-4h6M18 8a2 2 0 1 0 0 .01',
-  trash: 'M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13',
-  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
-  copy: 'M9 9h10v11H9zM5 15V4h10',
-  upload: 'M12 16V5M7 10l5-5 5 5M5 19h14',
-  calendar: 'M5 6h14v14H5zM5 10h14M9 3.5v4M15 3.5v4',
-  play: 'M8 5.5v13l11-6.5z',
-  bolt: 'M13 3L5 14h6l-1 7 8-11h-6z',
-  refresh: 'M19 8a8 8 0 0 0-14-1L4 9M5 16a8 8 0 0 0 14 1l1-2M4 4v5h5M20 20v-5h-5',
-  edit: 'M4 20l1-4L16 5l3 3L8 19z',
-  upRight: 'M7 17L17 7M8 7h9v9',
-  image: 'M4 5h16v14H4zM4 16l5-4.5 4 3.5 3-2.5 4 3.5M15.5 9.5a1 1 0 1 0 0 .01',
-  clock: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2',
-  save: 'M12 4v11M7 11l5 5 5-5M5 20h14',
-  folder: 'M4 7h6l2 2h10v10H4z',
-  more: 'M5 12h.01M12 12h.01M19 12h.01',
-  filter: 'M4 5h16l-6.5 8.5V19l-3 1.5v-7z',
-  sort: 'M8 4v16M8 20l-3-3M8 20l3-3M16 20V4M16 4l-3 3M16 4l3 3',
-  // 带齿的齿轮。原来的圆加八条短线看起来像太阳，会被当成切换深浅色的按钮
-  gear: 'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+// 图标名 → lucide 组件。键名就是原有的 API，全站调用点不用改。
+// 上半段是界面在用的名字；下半段给风格预设与分类用，键名本身就是 lucide 名。
+const LUCIDE = {
+  plus: Plus,
+  close: X,
+  send: ArrowUp,
+  check: Check,
+  chevL: ChevronLeft,
+  chevR: ChevronRight,
+  chevD: ChevronDown,
+  search: Search,
+  scatter: LayoutGrid,
+  wall: LayoutDashboard,
+  spark: Sparkles,
+  pen: Pen,
+  film: Film,
+  branch: GitBranch,
+  trash: Trash2,
+  link: Link2,
+  copy: Copy,
+  upload: Upload,
+  calendar: Calendar,
+  play: Play,
+  bolt: Zap,
+  refresh: RefreshCw,
+  edit: Pencil,
+  upRight: ArrowUpRight,
+  image: Image,
+  clock: Clock,
+  save: Save,
+  folder: Folder,
+  more: MoreHorizontal,
+  filter: Filter,
+  sort: ArrowUpDown,
+  gear: Settings,
+  // 风格页「换一个」按钮用的 shuffle，调用点已存在，名字收进表里才算配齐。
+  shuffle: Shuffle,
+  // 风格预设与分类的图标（会写进用户风格文件，所以名字必须真实存在于 lucide）
+  cpu: Cpu,
+  smartphone: Smartphone,
+  plane: Plane,
+  utensils: Utensils,
+  clapperboard: Clapperboard,
+  lamp: Lamp,
+  'book-open': BookOpen,
+  briefcase: Briefcase,
+  wrench: Wrench,
+  'chart-line': ChartLine,
+  sparkles: Sparkles,
+  shirt: Shirt,
+  moon: Moon,
+  baby: Baby,
+  newspaper: Newspaper,
+  'map-pin': MapPin,
+  video: Video,
+  lightbulb: Lightbulb,
+  star: Star,
+  flame: Flame,
 }
 
-// 风格图标选择器用的预设子集：直接用本文件的 SVG 注册表，不引外部图标库。
-export const ICON_NAMES = ['pen', 'spark', 'bolt', 'branch', 'scatter', 'wall', 'film', 'image', 'link', 'calendar', 'clock', 'play', 'folder', 'save', 'gear', 'more']
+// 界面在用的全部图标名（含工具栏别名）；渲染旧数据时用它判断名字是否可解析。
+export const ICON_NAMES = Object.keys(LUCIDE)
 
-export function Icon({ name, size = 16, fill = false, stroke = 1.6 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={PATHS[name]} />
-    </svg>
-  )
+// 可以作为「风格图标」写进用户 md 的 lucide 名：只收有语义、不指向界面动作的那些。
+// 选择器用它，避免把 send/trash/upload 这类动作图标写进用户的风格文件。
+export const STYLE_ICON_NAMES = [
+  'baby', 'pen', 'book-open', 'briefcase', 'calendar', 'chart-line', 'clapperboard', 'clock', 'cpu',
+  'flame', 'folder', 'image', 'lamp', 'lightbulb', 'link', 'map-pin', 'moon', 'newspaper',
+  'plane', 'shirt', 'smartphone', 'spark', 'sparkles', 'star', 'utensils', 'video', 'wrench',
+]
+
+// strokeWidth 默认 1.7，保持原来自绘图标那种发丝感；颜色照旧由 currentColor 继承。
+export function Icon({ name, size = 16, className, fill = false, strokeWidth = 1.7, ...rest }) {
+  const C = LUCIDE[name]
+  if (!C) return null
+  // 旧调用点还有 fill 的写法（卡片上的播放三角），填色时不要描边，和自绘版一致。
+  const paint = fill ? { fill: 'currentColor', stroke: 'none' } : {}
+  // 图标默认是装饰：旁边通常已有文字或按钮自己的 aria-label，不让读屏逐颗念图标名。
+  const hidden = rest['aria-label'] ? {} : { 'aria-hidden': 'true' }
+  return <C size={size} strokeWidth={strokeWidth} className={className} {...hidden} {...paint} {...rest} />
 }
 
 export function IconButton({ icon, label, onClick, active, tone, size = 16, className = '', ...rest }) {

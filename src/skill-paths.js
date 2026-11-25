@@ -14,6 +14,10 @@ export function skillPath(home) {
 export function stylesDir(home) {
   return join(packageDir(home), 'styles')
 }
+// 机器账本与散文同包同目录：SKILL.md 给人，rules.meta.json 给程序。
+export function ledgerPath(home) {
+  return join(packageDir(home), 'rules.meta.json')
+}
 export function stylePath(home, id) {
   return join(stylesDir(home), `${id}.md`)
 }

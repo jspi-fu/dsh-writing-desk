@@ -137,22 +137,26 @@ test('buildStylePrompt 没有可读作品时仍返回空材料与提示', () => 
   assert.match(prompt, /<material>\n\n<\/material>/)
 })
 
-test('buildStylePrompt 把证据链三条硬门槛写进 prompt', () => {
+test('buildStylePrompt 把三条证据门槛写进 prompt:先观察再下规则', () => {
   const { prompt } = buildStylePrompt({ styles: [], skills: [] }, [work()], {}, {})
   // 门槛一:两处原文出处,图片行/链接不算证据
   assert.match(prompt, /门槛一·原文证据/)
   assert.match(prompt, /至少给出 2 处/)
   assert.match(prompt, /图片行/)
   assert.match(prompt, /凑不满 2 处的,不要写成规则/)
-  // 门槛二:置信度分档 + 异质样本隔离
-  assert.match(prompt, /门槛二·置信度与样本隔离/)
-  assert.match(prompt, /confidence\(0~1\)/)
+  // 门槛二:观察先行 + 异质样本隔离;support 是出现在几篇,不许凑数
+  assert.match(prompt, /门槛二·先观察再下规则/)
+  assert.match(prompt, /你在哪几篇里反复出现了什么现象/)
+  assert.match(prompt, /support 就是这个特征出现在几篇样本里/)
+  assert.match(prompt, /不要为了凑数/)
   assert.match(prompt, /单列为异质样本/)
   // 门槛三:事实底稿不进风格证据
   assert.match(prompt, /门槛三·事实与风格分离/)
   assert.match(prompt, /绝不能写进常用词或规则/)
-  // 规则结构:硬规则/软范式 + 落库字段
-  assert.match(prompt, /kind=hard/)
-  assert.match(prompt, /kind=soft/)
-  assert.match(prompt, /confidence 按门槛二填/)
+  // 规则句由用户定稿:候选只是提议,不许拿分数或硬软给用户加负担
+  assert.match(prompt, /规则句由我定稿/)
+  assert.match(prompt, /不要替我判断哪条更可靠/)
+  assert.match(prompt, /「置信度」「硬」「软」这类词/)
+  // 旧的 kind/confidence 指令必须彻底消失
+  assert.doesNotMatch(prompt, /kind=hard|kind=soft|confidence 按门槛二填|软范式/)
 })

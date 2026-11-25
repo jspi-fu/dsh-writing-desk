@@ -1,6 +1,6 @@
 # 单一 skill 包 · 文件为真源 · state 为缓存
 
-Status: accepted(2026-11-24 第一性原理重审按推荐定案;supersedes ADR-0018;实现待落地)
+Status: accepted(2026-11-24;部分被 ADR-0021 取代(2026-11-25 单栏编辑器与账本外置),其余决策有效)
 
 ## 背景
 
@@ -18,9 +18,9 @@ ADR 0018 把写作规则 md 定为真源、风格卡字段留 state， md 由字
 | 真源 | skill 包内文件是唯一真源；`state.styles` / `state.skills` 全部由文件解析而来，是内存缓存。所有写操作 write-through 回文件。删掉 `exportSkill()` 单向导出——文件本身就是 skill，没有「导出」。 |
 | 全局 vs 风格 | 同一 skill 包内两个作用域：SKILL.md 装全局规则，`styles/*.md` 各装一个风格。不做「单文件 + active_style 分段」（那样多风格时文档很长、切换风格要重写同一文件）。 |
 | proposed 不落盘 | 提炼规则的 proposed 阶段只在 state / UI，用户确认后才写入 md；文件里没有可见性元数据，status 过滤仍在 provider 侧。 |
-| 手写 / 提炼分流 | 手写规则直接写文件、天然 `source:manual` 且 confirmed、免证据；提炼规则仍走 E2 三硬门槛（≥2 处原文出处且禁引图片行、标注置信度并隔离异质样本、显式声明事实底稿内容不得当风格证据）。Q2 的区分不靠额外机制。 |
-| 共享编辑器 | 一个 `MarkdownEditorPane` 三处复用（文章 / 全局规则 / 风格 md），实时渲染无切换，默认 split；`renderMarkdown()` 补链接与围栏代码块（纯函数、不加依赖）。 |
-| 图标 | 复用 `client/ui.jsx` 现有 SVG 注册表为精选子集；风格 md frontmatter 存图标名，emoji 兜底；不引 lucide 依赖。 |
+| 手写 / 提炼分流 | 手写规则直接写文件、天然 `source:manual` 且 confirmed、免证据；提炼规则仍走 E2 三硬门槛（≥2 处原文出处且禁引图片行、标注样本篇数并隔离异质样本、显式声明事实底稿内容不得当风格证据；规则元数据已改按受众分文件，见 ADR-0021）。Q2 的区分不靠额外机制。 |
+| 共享编辑器 | 一个编辑器组件三处复用（文章 / 全局规则 / 风格 md），实时渲染无切换；此处原定 split 分栏，已由 ADR-0021 的 CodeMirror 单栏取代；`renderMarkdown()` 补链接与围栏代码块（纯函数、不加依赖）。 |
+| 图标 | 复用 `client/ui.jsx` 现有 SVG 注册表为精选子集；风格 md frontmatter 存图标名，emoji 兜底；不引 lucide 依赖。（改 lucide，见 ADR-0020） |
 | 外部改动 | 文件是真源，UI 打开 / 聚焦时从文件重读刷新；仅当有未保存编辑才提示冲突，不做常驻 diff 机制。 |
 | 工具契约 | `add_rule` / `add_style` / `update_style` 等专用工具契约不动；E2E 补「文件与 state 一致」断言。 |
 | 留 / 回滚 | 按 darwin 规矩，留 / 回滚由 E2 盲评实跑决定（≥4 条、2 dev / 2 holdout、A / B 盲评、tally「严格更好或打平且更短→keep」、holdout 验收、记 results.tsv），不靠读文档打分。 |
@@ -31,13 +31,13 @@ ADR 0018 把写作规则 md 定为真源、风格卡字段留 state， md 由字
 - 不搞「state 字段 + md 投影回写」的双真源模型。
 - 不新建 `writing-desk/WRITING-RULES.md` 与 `writing-desk/styles/*.md`（0018 的路径作废）。
 - 不把全局规则与风格合成单文件 + `active_style:` 分段。
-- 不加外部依赖（lucide、markdown 库都不加）。
+- ~~不加外部依赖~~ → ADR-0020 授权 lucide、ADR-0021 授权 CodeMirror 3 包（markdown 语言包仍不加）。
 - 不改专用工具契约。
 
 ## 后果
 
 - 三类表示收敛成一类：skill 包内文件。state 是纯缓存，「哪份是真源」不再有歧义。
-- 规则元数据（kind / confidence / evidence）需一种人类可读、代码可解析的轻量标记随规则落盘（例如行尾 `<!-- hard · 0.8 · 样本A L12 -->`）。这是唯一新增的编码约定。
+- 规则元数据（kind / confidence / evidence）不再随散文落盘：散文文件只放人读、模型读的规则句，程序字段进旁路账本 `rules.meta.json`（origin / observation / support / evidence），按 `ruleKey` 关联。行尾 `<!-- hard · 0.8 · 样本A L12 -->` 方案作废，账本外置见 ADR-0021。
 - 「直接改底层 skill 文件」字面成立——前提是 DSH 加载器确实读取该路径，见「实施前验证」。即使不自动加载，链路也可经 preset-skill 的 provider 从 state（文件解析的缓存）读取，不依赖 DSH 扫描。
 - `editStyle()`（`client/style.jsx:71-95`）从字段编辑改为 md 编辑，风格维度的解析与回写要稳。
 - 手写规则绕过证据链、提炼规则仍受门槛——证据纪律只约束 AI 提取，不约束用户手写。

@@ -28,8 +28,15 @@ const ITEM_FIELDS = {
 const CAPSULE_FIELDS = { name: 'text', itemIds: 'ids' }
 const PERSON_FIELDS = { name: 'text', role: 'text', note: 'text', traits: 'list', tone: 'num' }
 const ANGLE_FIELDS = { name: 'text', hook: 'text', prompt: 'text' }
-const STYLE_FIELDS = { name: 'text', icon: 'text', summary: 'text', tone: 'text', sentences: 'text', opening: 'text', structure: 'text', logic: 'text', story: 'text', flow: 'text', words: 'list', avoid: 'list', samples: 'list' }
-const SKILL_FIELDS = { name: 'text', rule: 'text', source: 'text', status: 'text', kind: 'text', confidence: 'num', evidence: 'text' }
+// prose 是风格源文件里字段之外的手写散文行：照样存、照样写回文件，不当它是非法字段。
+const STYLE_FIELDS = { name: 'text', icon: 'text', summary: 'text', tone: 'text', sentences: 'text', opening: 'text', structure: 'text', logic: 'text', story: 'text', flow: 'text', words: 'list', avoid: 'list', samples: 'list', prose: 'list' }
+// 规则只有「名字 + 正文」是散文；来源、观察句、证据与样本篇数是机器账本(rules.meta.json)的事。
+const SKILL_FIELDS = { name: 'text', rule: 'text', status: 'text', origin: 'text', observation: 'text', evidence: 'text', support: 'num' }
+
+/** 来源只有手写与提炼两种，其它值一律按手写算。 */
+function normalizeOrigin(value) {
+  return value === 'distilled' ? 'distilled' : 'manual'
+}
 
 let counter = 0
 export function newId(prefix = 'x') {
@@ -526,7 +533,7 @@ const handlers = {
     return { text: tr('删除创作角度「{name}」', { name: angle.name }) }
   },
   add_style(state, op, now) {
-    const style = { id: newId('st'), source: tr('手动'), createdAt: now, words: [], avoid: [], samples: [], ...pick(STYLE_FIELDS, op) }
+    const style = { id: newId('st'), createdAt: now, words: [], avoid: [], samples: [], ...pick(STYLE_FIELDS, op) }
     if (!style.name) throw new Error(tr('风格需要名字'))
     state.styles = [style, ...(state.styles ?? [])]
     return { text: tr('添加风格「{name}」', { name: style.name }), target: style.id, kind: 'style' }
@@ -552,15 +559,21 @@ const handlers = {
     return { text: tr('之后按「{name}」的风格写', { name: style.name }) }
   },
   add_skill(state, op, now) {
-    const skill = { id: newId('s'), name: '', rule: '', source: tr('手动'), status: 'proposed', kind: 'hard', confidence: 0.5, createdAt: now, ...pick(SKILL_FIELDS, op) }
+    const skill = { id: newId('s'), name: '', rule: '', status: 'proposed', origin: 'manual', observation: '', evidence: '', support: 0, createdAt: now, ...pick(SKILL_FIELDS, op) }
     if (!skill.name || !skill.rule) throw new Error(tr('Skill 需要名字和规则'))
+    skill.origin = normalizeOrigin(skill.origin)
     state.skills.unshift(skill)
     return { text: tr('沉淀规则「{name}」', { name: skill.name }), target: skill.id, kind: 'skill' }
   },
   update_skill(state, op) {
     const skill = findById(state.skills, op.id)
     Object.assign(skill, pick(SKILL_FIELDS, op))
+    skill.origin = normalizeOrigin(skill.origin)
     return { text: tr('更新规则「{name}」', { name: skill.name }), target: skill.id, kind: 'skill' }
+  },
+  /** 规则文件里规则之外的散文：只存缓存，写回 SKILL.md 时原样带上。 */
+  set_skill_prose(state, op) {
+    state.skillProse = coerce('list', op.prose) ?? []
   },
   delete_skill(state, op) {
     const skill = findById(state.skills, op.id)

@@ -4,10 +4,15 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { buildSeed, migrateState } from './seed.js'
-import { packageDir, skillPath, stylesDir, stylePath } from './skill-paths.js'
-import { parseSkillMd, parseStyleMd, serializeSkillMd, serializeStyleMd } from './skill-package.js'
+import { ledgerPath, packageDir, skillPath, stylesDir, stylePath } from './skill-paths.js'
+import { RULE_DESCRIPTION } from './skill-names.js'
+import {
+  applyLedger, emptyLedger, ledgerFor, parseLedger, parseSkillMd, parseStyleMd,
+  ruleKey, serializeLedger, serializeSkillMd, serializeStyleMd,
+} from './skill-package.js'
 
-const SKILL_DESCRIPTION = '作者本人的腔调与规则，动笔前加载；流程手艺用 writing-desk-craft。'
+// SKILL.md 的 description 与 provider 候选用同一句，前端编辑器也从这里取。
+const SKILL_DESCRIPTION = RULE_DESCRIPTION
 
 const MAX_UNDO = 30
 
@@ -78,6 +83,8 @@ export class Store {
     this.home = home ?? (basename(root) === 'writing-desk' ? dirname(root) : root)
     this.skillDir = packageDir(this.home)
     this.skillFile = skillPath(this.home)
+    this.ledgerFile = ledgerPath(this.home)
+    this.ledgerBroken = false
     this.stylesDirectory = stylesDir(this.home)
     this.state = null
     this.mtimeMs = 0
@@ -135,10 +142,34 @@ export class Store {
       if (userStyles.length || confirmed.length) await this.writeSkillPackage(userStyles, confirmed)
       return
     }
+    if (!skillExists) state.skillProse = []
     if (skillExists) {
-      const { rules } = parseSkillMd(await readFile(this.skillFile, 'utf8'))
+      const parsed = parseSkillMd(await readFile(this.skillFile, 'utf8'))
+      let ledger = emptyLedger()
+      if (await this.exists(this.ledgerFile)) {
+        ledger = parseLedger(await readFile(this.ledgerFile, 'utf8'))
+        if (!ledger) {
+          // 账本坏了：只读这一次当成没有，写回前会先留 .bak，别让坏 JSON 静默吃掉证据。
+          this.ledgerBroken = true
+          ledger = emptyLedger()
+        }
+      }
+      const seen = new Set()
+      const rules = applyLedger(parsed.rules, ledger).map(rule => {
+        let id = rule.id || `k_${ruleKey(rule)}`
+        // 完全相同的两行规则会撞同一个键，撞了就加序号，React key 与撤销记录不能重复。
+        if (seen.has(id)) {
+          let n = 2
+          while (seen.has(`${id}#${n}`)) n += 1
+          id = `${id}#${n}`
+        }
+        seen.add(id)
+        return { ...rule, id, status: 'active' }
+      })
       const unfiled = skills.filter(skill => skill.sample || skill.status === 'proposed')
       state.skills = [...unfiled, ...rules]
+      // 手写散文不进规则列表，但要跟着文件走：写回时原样带上，不然用户自己加的话会丢。
+      state.skillProse = parsed.prose ?? []
     }
     if (dirExists) {
       const names = (await readdir(this.stylesDirectory)).filter(name => name.endsWith('.md'))
@@ -163,7 +194,19 @@ export class Store {
 
   async writeSkillPackage(styles, rules) {
     await mkdir(this.stylesDirectory, { recursive: true })
-    await writeFile(this.skillFile, serializeSkillMd({ description: SKILL_DESCRIPTION, rules }))
+    if (!Array.isArray(this.state?.skillProse)) this.state.skillProse = []
+    await writeFile(this.skillFile, serializeSkillMd({ description: SKILL_DESCRIPTION, rules, prose: this.state?.skillProse ?? [] }))
+    if (this.ledgerBroken) {
+      // 坏账本先原样留一份 .bak 再重写，用户还有机会手工捡回 observation/evidence。
+      try {
+        await writeFile(`${this.ledgerFile}.bak`, await readFile(this.ledgerFile))
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err
+      }
+      this.ledgerBroken = false
+    }
+    // 散文归人、账本归程序：来源与证据只落这里，散文行保持一句干净的话。
+    await writeFile(this.ledgerFile, serializeLedger(ledgerFor(rules)))
     const keep = new Set(styles.map(style => `${style.id}.md`))
     for (const name of await readdir(this.stylesDirectory)) {
       if (name.endsWith('.md') && !keep.has(name)) await rm(join(this.stylesDirectory, name))

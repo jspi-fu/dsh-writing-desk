@@ -199,21 +199,30 @@ test('writing_desk_add_rule 以 proposed 落库等确认;add_style 默认设为�
     tools.apply(ctx)
     const addRule = registered.find(row => row.name === 'writing_desk_add_rule')
     const addStyle = registered.find(row => row.name === 'writing_desk_add_style')
-    await addRule.execute({ name: '初稿写短些', rule: '你通常把初稿删到六成,以后控制得更紧凑。', evidence: '《甲》发布稿:删到六成;《乙》创作对话:再紧凑一点', kind: 'soft', confidence: 0.72 })
+    await addRule.execute({
+      name: '初稿写短些',
+      rule: '以后每篇都把初稿删到六成,再补细节。',
+      observation: '你在 4 篇里都把初稿删到六成。',
+      evidence: '《甲》发布稿:删到六成;《乙》创作对话:再紧凑一点',
+      support: 4,
+    })
     let state = await store.read()
     const skill = state.skills.find(row => row.name === '初稿写短些')
     assert.equal(skill.status, 'proposed', '提案等用户确认,不直接生效')
-    assert.equal(skill.source, '创作会话')
-    assert.equal(skill.kind, 'soft', '硬/软范式随提案落库')
-    assert.equal(skill.confidence, 0.72, '置信度随提案落库')
+    assert.equal(skill.origin, 'distilled', '从作品提炼的提案记来源')
+    assert.equal(skill.observation, '你在 4 篇里都把初稿删到六成。')
     assert.match(skill.evidence, /《甲》.*《乙》/, '证据链可放宽到两处原文')
-    // 名字与正文缺一不可;kind 只接受硬/软两种
+    assert.equal(skill.support, 4, '样本数只进账本,不进正文')
+    assert.equal(skill.kind, undefined, '不再分硬规则/软范式')
+    assert.equal(skill.confidence, undefined, '不再记置信度')
+    // 名字与正文缺一不可
     await assert.rejects(addRule.execute({ name: '只有名字' }), /名字和正文/)
-    await assert.rejects(addRule.execute({ name: 'x', rule: 'y', kind: 'weird' }), /kind/)
-    const clipped = await addRule.execute({ name: '越界置信度', rule: 'z', confidence: 9 })
-    assert.equal(clipped.proposed, true)
+    // support 越界夹成非负整数;kind/confidence 这些旧参数不再存在
+    assert.equal((await addRule.execute({ name: '越界样本数', rule: 'x', support: 3.7 })).proposed, true)
+    assert.equal((await addRule.execute({ name: '负样本数', rule: 'y', support: -2 })).proposed, true)
     state = await store.read()
-    assert.equal(state.skills.find(row => row.name === '越界置信度').confidence, 1)
+    assert.equal(state.skills.find(row => row.name === '越界样本数').support, 3)
+    assert.equal(state.skills.find(row => row.name === '负样本数').support, 0)
     await addStyle.execute({ name: '测试腔', summary: '短句、说人话', tone: '克制', words: ['那天', 3] })
     state = await store.read()
     const style = state.styles.find(row => row.name === '测试腔')
@@ -293,17 +302,17 @@ test('rules skill get 读出实时规则与风格;示例与未确认的提议不
   assert.match(definition.content, /同一选题优先在一个平台首发。/)
   assert.doesNotMatch(definition.content, /示例不算风格/)
   assert.doesNotMatch(definition.content, /用户没确认的不算/)
-  // 证据链上屏:硬/软、置信度、原文依据都随规则正文给出,并带"怎么用"完成判据
-  assert.match(definition.content, /硬规则·置信度低/)
-  assert.match(definition.content, /依据:数据复盘/)
+  // 规则只上散文:名字 + 规则句,依据、样本数、置信度都不进正文
+  assert.match(definition.content, /- \*\*首发平台\*\*:同一选题优先在一个平台首发。/)
   assert.match(definition.content, /怎么用这些规则/)
-  assert.match(definition.content, /读完就按上面的优先级动笔/)
+  assert.match(definition.content, /这份正文是你自己确认过的写法/)
+  assert.match(definition.content, /和本篇意图单冲突时,以意图单为准/)
+  assert.doesNotMatch(definition.content, /依据|置信度|硬规则|软范式|数据复盘/)
   // 规则是 get 时实时读的:写入新规则后,同一个 provider 立刻给出新正文
-  applyOps(state, [{ op: 'add_skill', name: '新规则', rule: '标题要有动词。', status: 'active', kind: 'soft', confidence: 0.9, evidence: '《甲》发布稿:第一句;《乙》发布稿:第二句' }])
+  applyOps(state, [{ op: 'add_skill', name: '新规则', rule: '标题要有动词。', status: 'active', origin: 'distilled', observation: '你在 2 篇里标题都用了动词。', evidence: '《甲》发布稿:第一句;《乙》发布稿:第二句', support: 2 }])
   const fresh = await provider.get(candidate, {})
-  assert.match(fresh.content, /标题要有动词。/)
-  assert.match(fresh.content, /软范式·置信度高/)
-  assert.match(fresh.content, /《甲》发布稿:第一句;《乙》发布稿:第二句/)
+  assert.match(fresh.content, /- \*\*新规则\*\*:标题要有动词。/)
+  assert.doesNotMatch(fresh.content, /《甲》发布稿:第一句/)
 })
 
 test('rules skill get 读文件真源:外部直接改 SKILL.md 后创作会话立刻看到', async () => {

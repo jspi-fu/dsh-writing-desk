@@ -9,7 +9,7 @@
 
 import { CRAFT_DESCRIPTION, CRAFT_NAME, craftBody } from './craft-skill.js'
 import { formatRule, rulesGuide } from './skill-rules.js'
-import { RULE_PROVIDER_NAME } from './skill-names.js'
+import { RULE_DESCRIPTION, RULE_PROVIDER_NAME } from './skill-names.js'
 import { activeStyle, styleToVoice } from './style.js'
 
 export const name = RULE_PROVIDER_NAME
@@ -18,7 +18,7 @@ export const inject = ['skills', 'writingDesk']
 
 // 顶层 context pointer:只留一个触发词「动笔前」,用「腔调」锚定本 skill,
 // 并把流程手艺的分支指给 writing-desk-craft,免得两个 skill 抢同一类请求。
-const DESCRIPTION = '作者本人的腔调与规则:硬规则照做,软范式按场景取用。动笔前加载;流程手艺用 writing-desk-craft。'
+const DESCRIPTION = RULE_DESCRIPTION
 
 /** 生效中的规则:示例规则不是作者的风格,不进 skill 包。 */
 function activeRules(state) {
@@ -40,13 +40,16 @@ function rulesBlock(rules) {
 function rulesBody(state) {
   const style = userStyle(state)
   const rules = activeRules(state)
+  // 用户直接写在 SKILL.md 里的散文：文件是给模型读的，这些话也要跟着进会话。
+  const prose = (state.skillProse ?? []).filter(line => String(line ?? '').trim())
   const intro = `由图文创作台沉淀,每次加载实时读取工作台的风格卡与已生效规则(读取于 ${new Date().toISOString().slice(0, 10)})。`
-  if (!style && !rules.length) {
+  if (!style && !rules.length && !prose.length) {
     return `# 图文写作风格\n\n${intro}\n\n还没有沉淀个人风格。在图文创作台侧栏提炼风格卡、确认写作规则后,这里会实时给出要遵守的写法。`
   }
   const styleBlock = style ? `\n## 风格:${style.name}\n\n${styleToVoice(style)}\n` : ''
   const ruleBlock = rules.length ? rulesBlock(rules) : ''
-  return `# 图文写作风格\n\n${intro}\n${styleBlock}${ruleBlock}`
+  const proseBlock = prose.length ? `\n## 作者补充\n\n${prose.join('\n')}\n` : ''
+  return `# 图文写作风格\n\n${intro}\n${styleBlock}${ruleBlock}${proseBlock}`
 }
 
 /** 候选与完整定义共用一份摘要;rules 内容在 get 时实时读。 */

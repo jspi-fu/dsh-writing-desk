@@ -9,7 +9,8 @@ import { plural, t, useLang } from './i18n.js'
 import { Dialog, Icon, IconButton } from './ui.jsx'
 import { LearnFromWorksDialog } from './learn-from-works.jsx'
 import { fmtWhen, textLength } from './util.js'
-import { MarkdownEditorPane, MarkdownPreview } from './md-editor.jsx'
+import { MarkdownPreview } from './md-editor.jsx'
+import { MarkdownEditorPane } from './md-cm.jsx'
 import { openWritingSession } from './session-link.js'
 
 // 三平台预览宽度(ADR 0015):小红书窄栏 / 公众号中栏 / 知乎宽栏
@@ -170,6 +171,7 @@ function WorkPane({ work }) {
   const [form, setForm] = React.useState('gzh')
   const [publish, setPublish] = React.useState(null)
   const [learn, setLearn] = React.useState(false)
+  const [paper, setPaper] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const revRef = React.useRef(rev)
   revRef.current = rev
@@ -303,35 +305,47 @@ function WorkPane({ work }) {
           <button type="button" className="md-btn is-small is-primary" onClick={() => { setConflict(null); save({ force: true }) }}>{t('用我的覆盖')}</button>
         </div>
       ) : null}
-      <div className="md-work-editor-body">
+      {/* 同一个编辑区：版式预览只是把它藏起来，不卸载——undo 历史、光标与滚动位置都留在编辑器里。 */}
+      <div className={`md-work-editor-body mode-${paper ? 'preview' : 'edit'}`}>
+        <div className="md-work-editor-preview" aria-hidden={!paper}>
+          <div className="md-work-paper-bar">
+            <button type="button" className="md-btn is-small" onClick={() => setPaper(false)}>
+              <Icon name="chevL" size={13} />{t('回到编辑')}
+            </button>
+            <span className="md-muted">{t('版式预览（近似）')}</span>
+          </div>
+          <article className="md-work-paper" style={{ '--paper-w': `${formMeta.width}px` }}>
+            <span className={`md-proof-cover ${work.current?.cover?.src ? '' : 'is-type'}`}>
+              {work.current?.cover?.src
+                ? <img src={work.current.cover.src} alt={draft.coverText || draft.title} draggable={false} />
+                : <b>{draft.coverText || draft.title || t('（无标题）')}</b>}
+            </span>
+            <h1 className="md-proof-title">{draft.title || t('（无标题）')}</h1>
+            {draft.article
+              ? <MarkdownPreview className="md-prose" value={draft.article} />
+              : <p className="md-muted md-proof-empty">{t('这篇还没有正文。')}</p>}
+            <span className="md-proof-approx" title={t('近似预览')}>{t('近似预览')}</span>
+          </article>
+        </div>
         <MarkdownEditorPane className="md-work-editor-article-pane"
           value={draft.article} ariaLabel={t('正文')} placeholder={t('正文从这儿开始……也可以先让 AI 起草')}
           onChange={value => update('article', value)}
           footer={<>
-            <label className="md-field">
-              <span>{t('封面文案')}</span>
-              <input value={draft.coverText} maxLength={40} aria-label={t('封面文案')} placeholder={t('一句话顶在封面上')} onChange={event => update('coverText', event.target.value)} />
-            </label>
+            <div className="md-work-paper-bar">
+              <label className="md-field">
+                <span>{t('封面文案')}</span>
+                <input value={draft.coverText} maxLength={40} aria-label={t('封面文案')} placeholder={t('一句话顶在封面上')} onChange={event => update('coverText', event.target.value)} />
+              </label>
+              <button type="button" className="md-btn is-small md-work-paper-open" onClick={() => setPaper(true)} title={t('版式预览（近似）')}>
+                {t('版式')}
+              </button>
+            </div>
             <div className="md-work-editor-stats">
               <span><b>{words}</b>{t('字', { s: plural(words, '', 's') })}</span>
               <span className="md-grow" />
               <span className="md-muted">{t('停笔约 0.7 秒自动保存')}</span>
             </div>
-          </>}
-          preview={<div className="md-work-editor-preview">
-            <article className="md-work-paper" style={{ '--paper-w': `${formMeta.width}px` }}>
-              <span className={`md-proof-cover ${work.current?.cover?.src ? '' : 'is-type'}`}>
-                {work.current?.cover?.src
-                  ? <img src={work.current.cover.src} alt={draft.coverText || draft.title} draggable={false} />
-                  : <b>{draft.coverText || draft.title || t('（无标题）')}</b>}
-              </span>
-              <h1 className="md-proof-title">{draft.title || t('（无标题）')}</h1>
-              {draft.article
-                ? <MarkdownPreview className="md-prose" value={draft.article} />
-                : <p className="md-muted md-proof-empty">{t('这篇还没有正文。')}</p>}
-              <span className="md-proof-approx" title={t('近似预览')}>{t('近似预览')}</span>
-            </article>
-          </div>} />
+          </>} />
       </div>
       <footer className="md-work-editor-foot">
         <button type="button" className="md-pill" onClick={copyBody}><Icon name="copy" size={14} />{t('复制正文')}</button>

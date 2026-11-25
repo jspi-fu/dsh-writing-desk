@@ -100,9 +100,9 @@ const PEOPLE_EN = {
 }
 
 const SKILLS = [
-  ['开头先给数字', '开头 50 字内出现一个具体数字或结果，不做背景铺垫。', '示例：来自 3 篇高阅读内容', 'active', 0.82],
-  ['一篇只讲一件事', '删掉所有不服务于核心观点的段落，宁可拆成系列。', '示例：你在 2 篇草稿里都这样改过', 'active', 0.74],
-  ['标题里写读者原话', '从评论区摘原句放进标题，比自己概括的点击更高。', '示例：待更多数据确认', 'proposed', 0.51],
+  ['开头先给数字', '开头 50 字内出现一个具体数字或结果，不做背景铺垫。', '示例：来自 3 篇高阅读内容', 'active'],
+  ['一篇只讲一件事', '删掉所有不服务于核心观点的段落，宁可拆成系列。', '示例：你在 2 篇草稿里都这样改过', 'active'],
+  ['标题里写读者原话', '从评论区摘原句放进标题，比自己概括的点击更高。', '示例：待更多数据确认', 'proposed'],
 ]
 
 const SKILLS_EN = [
@@ -282,7 +282,7 @@ export function buildSeed(now, lang = currentLang()) {
     works: demo.works,
     people: PEOPLE.map(([id, name, role, note, traits, tone]) => ({ id, name, role, note, traits, tone, sample: true })),
     angles: ANGLES.map(([id, name, hook, prompt]) => ({ id, name, hook, prompt, sample: true })),
-    skills: SKILLS.map(([name, rule, evidence, status, confidence], index) => ({ id: `seed_s_${index + 1}`, name, rule, source: '示例', evidence, status, confidence, sample: true })),
+    skills: SKILLS.map(([name, rule, evidence, status], index) => ({ id: `seed_s_${index + 1}`, name, rule, status, origin: 'manual', observation: '', evidence, support: 0, sample: true })),
     styles: seedPresets(),
     presetVersion: PRESET_VERSION,
     activeStyleId: null,
@@ -309,7 +309,7 @@ function textTables(lang) {
       const [name, hook, prompt] = en ? ANGLES_EN[id] : zh
       return [id, { name, hook, prompt }]
     })),
-    skills: Object.fromEntries(SKILLS.map(([name, rule, evidence], index) => [`seed_s_${index + 1}`, en ? { name: SKILLS_EN[index][0], rule: SKILLS_EN[index][1], evidence: SKILLS_EN[index][2], source: 'Sample' } : { name, rule, evidence, source: '示例' }])),
+    skills: Object.fromEntries(SKILLS.map(([name, rule, evidence], index) => [`seed_s_${index + 1}`, en ? { name: SKILLS_EN[index][0], rule: SKILLS_EN[index][1], evidence: SKILLS_EN[index][2] } : { name, rule, evidence }])),
   }
 }
 

@@ -193,19 +193,19 @@ function writeTool(desk) {
   }
 }
 
-/** 规则提案:以 proposed 落库,风格页人工启用后才进入 rules skill(软参考→确认→硬规则)。 */
+/** 规则提案:以 proposed 落库,风格页人工启用后才进入 rules skill。观察先于规则,证据只进账本。 */
 function addRuleTool(desk) {
   return {
     name: 'writing_desk_add_rule',
-    description: '把从作品原文里反复观察到的写作规则提案存进图文创作台,等用户在风格页确认。每条至少两处原文出处,kind 区分硬规则/软范式,confidence 标置信度。不用于事实修正——事实问题直接告诉用户。',
+    description: '把从作品原文里反复观察到的写作规则提案存进图文创作台,等用户在风格页确认后生效。先写一句观察(你在哪几篇里反复出现什么现象),再写规则句;每条至少两处原文出处。提案只是提议,用、改、退由用户决定。不用于事实修正——事实问题直接告诉用户。',
     parameters: {
       type: 'object',
       properties: {
         name: { type: 'string', description: '规则短名,不超过 20 字。' },
-        rule: { type: 'string', description: '规则正文:以后每篇怎么做,一条一条写清楚。' },
-        evidence: { type: 'string', description: '至少两处原文证据:每处写清作品名、位置(发布稿/创作对话/发布后改动)并原样摘录那句原文。图片行与链接不算证据。' },
-        kind: { type: 'string', enum: ['hard', 'soft'], description: 'hard=硬规则(每篇必做);soft=软范式(倾向,允许按场景例外)。默认 hard。' },
-        confidence: { type: 'number', minimum: 0, maximum: 1, description: '置信度 0~1:3 篇以上一致给 0.8+;2 篇给 0.6~0.8;仅 1 篇孤例给 0.5 以下。' },
+        rule: { type: 'string', description: '规则正文:用祈使句写「以后每篇……」,具体到能照着做。' },
+        observation: { type: 'string', description: '一句话观察:你在哪几篇里反复出现了什么现象,例如「你在 4 篇里都以让步句开头」。观察比断言更容易被用户核实,也允许被用户否掉。' },
+        evidence: { type: 'string', description: '至少两处原文出处:每处写清作品名、位置(发布稿/创作对话/发布后改动)并原样摘录那句原文。图片行与链接不算证据。' },
+        support: { type: 'number', minimum: 0, description: '这个特征出现在几篇样本里;只作工作台内部的排序,不给用户看。' },
       },
       required: ['name', 'rule'],
     },
@@ -217,17 +217,18 @@ function addRuleTool(desk) {
         additionalProperties: false,
       },
       render() {
-        return [{ type: 'text', text: '规则提案已存好,等用户在图文创作台的「写作规则」里确认后生效。' }]
+        return [{ type: 'text', text: '规则提案已存好,等用户在风格页确认后生效。' }]
       },
     },
     async execute(args) {
       if (args === null || typeof args !== 'object') throw invalid('参数必须是对象')
       if (typeof args.name !== 'string' || !args.name.trim() || typeof args.rule !== 'string' || !args.rule.trim()) throw invalid('规则需要名字和正文')
-      if (args.kind !== undefined && args.kind !== 'hard' && args.kind !== 'soft') throw invalid('kind 只能是 hard 或 soft')
-      const fields = { op: 'add_skill', name: args.name.slice(0, 20), rule: args.rule.slice(0, 500), kind: args.kind ?? 'hard', source: '创作会话', status: 'proposed' }
+      const fields = { op: 'add_skill', name: args.name.slice(0, 20), rule: args.rule.slice(0, 500), origin: 'distilled', status: 'proposed' }
+      if (typeof args.observation === 'string') fields.observation = args.observation.slice(0, 200)
       if (typeof args.evidence === 'string') fields.evidence = args.evidence.slice(0, 1000)
-      if (typeof args.confidence === 'number' && Number.isFinite(args.confidence)) {
-        fields.confidence = Math.min(1, Math.max(0, args.confidence))
+      // support 只做排序:夹成非负整数,别让负数或小数混进账本
+      if (typeof args.support === 'number' && Number.isFinite(args.support)) {
+        fields.support = Math.max(0, Math.floor(args.support))
       }
       await desk.store.mutate('会话提议规则', (draft) => {
         const { errors } = applyOps(draft, [fields])

@@ -1,4 +1,4 @@
-// 风格:把一个人的写法固定成一张卡。写回会话与导出 Skill 都经 styleToVoice 变成写作要求。
+// 风格:把一个人的写法固定成一张卡。写回会话与风格源文件都经 styleToVoice 变成写作要求。
 import { currentLang } from './i18n.js'
 
 /** 把风格卡变成写作要求。 */
@@ -21,6 +21,8 @@ export function styleToVoice(style) {
     style.words?.length && `${words}${style.words.join(sep)}`,
     style.avoid?.length && `${avoid}${style.avoid.join(sep)}`,
     style.samples?.length && `${samples}\n${style.samples.map(row => `- ${row}`).join('\n')}`,
+    // 风格文件里字段之外的手写散文：原样交给模型，不去解释它。
+    Array.isArray(style.prose) && style.prose.length && style.prose.join('\n'),
   ]
   return lines.filter(Boolean).join('\n')
 }

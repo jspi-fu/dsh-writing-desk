@@ -20,7 +20,7 @@ export const STUDIO = {
   // 素材接驳条（dock.jsx）
   '拖到这里，把素材写进对话': 'Drop here to add material to the conversation',
 
-  // 作品编辑器（work-editor.jsx）：左写作右预览，停笔自动保存，冲突摆两条路
+  // 作品编辑器（work-editor.jsx）：同一个编辑区即写即渲染，停笔自动保存，冲突摆两条路
   '作品': 'Work',
   '作品编辑器': 'Work editor',
   '正文写回这一篇': 'Write back to this work',
@@ -36,6 +36,9 @@ export const STUDIO = {
   '导出发布包': 'Export publish pack',
   '这篇还没有正文。': 'No body yet on this one.',
   '近似预览': 'Approximate preview',
+  '版式预览（近似）': 'Layout preview (approximate)',
+  '回到编辑': 'Back to editing',
+  '版式': 'Layout',
   '平台形态': 'Platform shape',
   '显示方式': 'View mode',
   '已保存': 'Saved',

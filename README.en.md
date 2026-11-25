@@ -20,7 +20,7 @@
 
 ## What it is
 
-A page that lives in the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) sidebar. Open it and you get an idea wall — one sentence, one idea; related cards bundle into capsules, and dragging a capsule into the chat hands the material to a writing session that drafts the piece in your voice. What comes back lands on your desk as a work: edit on the left, see a live platform preview on the right, autosave as you type; put it on the calendar, then copy it out or save it as a folder.
+A page that lives in the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) sidebar. Open it and you get an idea wall — one sentence, one idea; related cards bundle into capsules, and dragging a capsule into the chat hands the material to a writing session that drafts the piece in your voice. What comes back lands on your desk as a work: one editor renders as you type, and a Layout view shows it at the real width of the platform; autosave as you type; put it on the calendar, then copy it out or save it as a folder.
 
 Four pages: **Ideas · Content · Schedule · Styles**. The interface comes in Chinese and English; it follows DeepSeek Harness's language by default and can be pinned in settings. Switch to English and pieces are written in English too. The web version opens in a mobile browser.
 
@@ -38,7 +38,7 @@ The writing itself happens in a DSH writing session: generation uses the model y
 
 **One current draft, one published copy.** The session writes the title, body, figures and review findings back into the work; the desk keeps only the current draft and the published copy, no version snapshots. If you edited by hand, a stale write-back is blocked — settle it in the work editor with "use latest" or "use mine".
 
-**The work editor.** Open a work from the Content page: outline and body on the left, live Markdown preview on the right, with RedNote's narrow column, a WeChat article or a Zhihu answer as the frame (approximate previews). Title, cover text and body save as you type; copy the body, save a folder, export a publish bundle, or send to a platform draft box from the footer.
+**The work editor.** Open a work from the Content page and write in a single pane that renders as you type — the line you are on shows Markdown, everything else reads as the finished piece. Layout shows RedNote's narrow column, a WeChat article or a Zhihu answer at their real widths. Title, cover text and body save as you type; copy the body, save a folder, export a publish bundle, or send to a platform draft box from the footer.
 
 **Rules grow with you.** The session proposes rules from how you edit its drafts; you turn them on in Styles, and from then on every piece follows them.
 
@@ -70,7 +70,7 @@ The writing itself happens in a DSH writing session: generation uses the model y
 
 **Or learn from your works.** Pick 1–6 pieces in Styles or the work editor; the desk reads the writing sessions registered on those works, adds their published copies (and any unpublished edits), and hands the material to a fresh style session. It only writes candidate rules and a candidate style card — nothing takes effect until you confirm each one. If a session can't be read, the material says so and falls back to the published copy.
 
-Writing rules live in Styles: the session proposes, you confirm. Confirmed rules flow into every writing session in real time, and can be exported as a DeepSeek Harness Skill.
+Writing rules live in Styles: the session proposes, you confirm. Confirmed rules flow into every writing session in real time. The style body and the rules are themselves Markdown under `skills/writing-desk-voice/` — edit the files directly and the next session reads them.
 
 The Content page opens on the My Works gallery: every work grouped as draft, submitted or published, one click into the work editor. The Pipeline board shows how each work moves from draft to publication. Ideas consumed by a work are grouped under Used on the idea wall and leave the scheduling queue.
 

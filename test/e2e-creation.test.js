@@ -97,10 +97,10 @@ test('端到端:从取素材、加载 skill 到规则沉淀回流,全程同一�
     // 4) 规则提案:会话端以 proposed 落库,此时加载 rules skill 还看不到它
     const proposed = await addRule.execute({
       name: '开头先给结论',
-      rule: '开头先给结论,再补一个具体场景。',
-      kind: 'hard',
-      confidence: 0.9,
+      rule: '以后每篇开头先给结论,再补一个具体场景。',
+      observation: '你在 3 篇里都是开头先给结论。',
       evidence: '《甲》发布稿:第一句;《乙》创作对话:第二轮',
+      support: 3,
     })
     assert.equal(proposed.proposed, true)
     const newRule = (await store.read()).skills.find(row => row.name === '开头先给结论')
@@ -111,10 +111,10 @@ test('端到端:从取素材、加载 skill 到规则沉淀回流,全程同一�
     // 用户确认后,同一个 provider 立刻拿到新正文:这就是"接到创作流程里"的关键回流
     await store.mutate('用户确认规则', draft => applyOps(draft, [{ op: 'update_skill', id: newRule.id, status: 'active' }]))
     const afterConfirm = await loadSkill(providers, 'writing-desk-rules')
-    assert.match(afterConfirm.content, /开头先给结论,再补一个具体场景/)
-    assert.match(afterConfirm.content, /硬规则·置信度高/)
-    assert.match(afterConfirm.content, /依据:《甲》发布稿:第一句;《乙》创作对话:第二轮/)
-    assert.match(afterConfirm.content, /怎么用这些规则|读完就按上面的优先级动笔/)
+    assert.match(afterConfirm.content, /- \*\*开头先给结论\*\*:以后每篇开头先给结论,再补一个具体场景。/)
+    assert.match(afterConfirm.content, /怎么用这些规则/)
+    // 观察与原文出处只留在账本里,不进模型读的正文
+    assert.doesNotMatch(afterConfirm.content, /《甲》发布稿:第一句/)
 
     // 5) 风格卡回流:默认设为当前,下次加载 rules skill 实时带上;不替用户切换的候选卡不进正文
     const styled = await addStyle.execute({ name: '我的腔调', summary: '短句、说人话', tone: '克制', samples: ['哈哈哈哈'] })

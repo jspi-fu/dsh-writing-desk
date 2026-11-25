@@ -17,7 +17,7 @@ const options = {
   external: ['react'],
   loader: { '.css': 'text' },
   minify: !process.argv.includes('--watch'),
-  legalComments: 'none',
+  legalComments: 'eof',
   banner: { js: `window.__ModuleLoader__.load({id:${JSON.stringify(pkg.name)},factory:(require)=>{const module={exports:{}};const exports=module.exports;` },
   footer: { js: 'return module.exports}})' },
 }

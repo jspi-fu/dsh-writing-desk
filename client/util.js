@@ -31,10 +31,6 @@ export function itemIcon(item) {
   return 'folder'
 }
 
-export function styleIcon(style) {
-  return style?.icon || '✍️'
-}
-
 export function hash(text) {
   let h = 2166136261
   for (let i = 0; i < text.length; i += 1) {
