@@ -45,6 +45,24 @@ test('风格页样式随 StyleView 注入，界面上不再有置信度', () => 
   assert.ok(!style.includes('style-evidence.css'), '证据链 UI 已随重设计退役')
 })
 
+test('Client locale 与插件展示元数据走 DSH 公共面', () => {
+  const index = client('index.jsx')
+  const inject = /export const inject = \[([^\]]*)\]/.exec(index)?.[1] ?? ''
+  assert.ok(inject.includes('locale'), 'Client 文案必须接入宿主 locale 服务')
+  assert.ok(index.includes("ctx.locale.register('writing-desk'"), '插件词典要注册到宿主 locale')
+  assert.ok(index.includes("ctx.locale.bind('writing-desk')"), '翻译要读取宿主当前语言')
+
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(pkg.exports['./locale/*.json'], './locale/*.json')
+  assert.equal(pkg.exports['./icon'], './docs/logo-final/icon-256.png')
+  assert.ok(readFileSync(new URL('../docs/logo-final/icon-256.png', import.meta.url)).length <= 256 * 1024, 'DSH 图标不能超过 256 KiB')
+  for (const locale of ['zh', 'en']) {
+    const dict = JSON.parse(readFileSync(new URL(`../locale/${locale}.json`, import.meta.url), 'utf8'))
+    assert.ok(dict.meta.title?.trim(), `${locale} 缺少插件标题`)
+    assert.ok(dict.meta.description?.trim(), `${locale} 缺少插件描述`)
+  }
+})
+
 test('图标名清单对得上：预设与板块的类型图标都在风格图标白名单里', async () => {
   const { STYLE_PRESETS, STYLE_CATEGORY_ICONS } = await import('../src/style-presets.js')
   const source = client('ui.jsx')

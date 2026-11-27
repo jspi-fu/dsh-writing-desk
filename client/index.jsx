@@ -4,7 +4,7 @@ import React from 'react'
 import { Wall as HomeView } from './wall.jsx'
 import { CapsuleAdd, CapsuleView } from './capsule.jsx'
 import { ContentView } from './content.jsx'
-import { captureUrl, dispatchOps, EMPTY_LIST, loadDesk, previewUrl, refreshState, report, setDesk, toast, undo, uploadFile, useDesk } from './desk.js'
+import { captureUrl, dispatchOps, EMPTY_LIST, flushWork, getDesk, loadDesk, previewUrl, refreshState, report, setDesk, toast, undo, uploadFile, useDesk } from './desk.js'
 import { DockRail } from './dock.jsx'
 import { WorkEditor } from './work-editor.jsx'
 import { StyleView } from './style.jsx'
@@ -15,7 +15,8 @@ import { SettingsDialog } from './settings.jsx'
 import { setSessionWorkspace } from './session-link.js'
 import { attachTakeIn } from './take-in.js'
 import css from './styles.css'
-import { lang, t, useLang } from './i18n.js'
+import { lang, t, useLang, notifyLangChange, setHostLocaleBridge } from './i18n.js'
+import { EN } from './en/index.js'
 import { updateUrl, useVersionInfo } from './version.js'
 import { absoluteUrl, categoryOf, coverOf, extOf, fileTitle } from './util.js'
 import { tagShelf } from './tags.js'
@@ -26,7 +27,7 @@ const PANEL_ID = 'writing-desk'
 // navKey：同一个中文在别处意思不同（单数的“灵感”“风格”），英文导航另查一条
 const NAV = [
   { id: 'home', label: '灵感', navKey: '灵感（导航）' },
-  { id: 'content', label: '内容' },
+  { id: 'content', label: '内容', navKey: '内容（导航）' },
   { id: 'schedule', label: '排期' },
   { id: 'style', label: '风格', navKey: '风格（导航）' },
 ]
@@ -221,6 +222,16 @@ function CaptureDialog() {
     pushFiles([...(event.dataTransfer?.files ?? [])])
   }
   const patchRow = (key, patch) => setRows(list => list.map(row => row.key === key ? { ...row, ...patch } : row))
+  const addFileRow = async (row) => {
+    const info = await uploadFile(row.file)
+    await dispatchOps([{
+      op: 'add_item', kind: info.kind,
+      title: row.title.trim() || fileTitle(row.file.name),
+      body: row.body.trim() || undefined,
+      tags,
+      media: { src: info.src, name: row.file.name },
+    }], { label: t('收下 {title}', { title: row.title.trim() || row.file.name }), silent: true })
+  }
 
   const save = async (event) => {
     event?.preventDefault?.()
@@ -255,25 +266,33 @@ function CaptureDialog() {
     if (tab === 'file') {
       if (!rows.length) return
       setBusy(true)
-      let failed = 0
+      const failedRows = []
       for (const row of rows) {
         try {
-          const info = await uploadFile(row.file)
-          await dispatchOps([{
-            op: 'add_item', kind: info.kind,
-            title: row.title.trim() || fileTitle(row.file.name),
-            body: row.body.trim() || undefined,
-            tags,
-            media: { src: info.src, name: row.file.name },
-          }], { label: t('收藏 {title}', { title: row.title.trim() || row.file.name }), silent: true })
+          await addFileRow(row)
         } catch (err) {
-          failed += 1
-          report(err)
+          failedRows.push({ row, message: err.message || String(err) })
         }
       }
       setBusy(false)
-      if (failed) toast(t('{n} 个文件没传上去', { n: failed }), { error: true })
-      else { toast(t('已放到灵感墙'), { undo: true }); close() }
+      if (failedRows.length) {
+        toast(t('{n} 个文件没传上去', { n: failedRows.length }), {
+          error: true,
+          details: failedRows.map(entry => `${entry.row.file.name}：${entry.message}`),
+          retry: async () => {
+            const stillFailed = []
+            for (const entry of failedRows) {
+              try { await addFileRow(entry.row) } catch (err) { stillFailed.push(entry) }
+            }
+            if (stillFailed.length) {
+              toast(t('{n} 个文件还没传上去', { n: stillFailed.length }), { error: true, details: stillFailed.map(entry => entry.row.file.name) })
+              return false
+            }
+            toast(t('失败文件已重试成功'))
+            return true
+          },
+        })
+      } else { toast(t('已收下'), { undo: true }); close() }
       return
     }
     const value = text.trim()
@@ -311,8 +330,11 @@ function CaptureDialog() {
 
   const tabs = [['note', t('笔记')], ['link', t('链接')], ['file', t('文件')]]
   const wide = 600
+  const dirty = editing
+    ? JSON.stringify([title, text, url, cover, tags]) !== JSON.stringify([editing.title ?? '', editing.body ?? '', editing.url ?? '', editing.cover?.src ?? null, editing.tags ?? []])
+    : Boolean(title || text || url || cover || tags.length || rows.length)
   return (
-    <Dialog title={editing ? t('编辑灵感') : t('记下一个灵感')} onClose={close} width={wide} className="is-capture">
+    <Dialog title={editing ? t('编辑灵感') : t('记下一个灵感')} onClose={close} width={wide} className="is-capture" dirty={dirty}>
       {editing ? null : (
         <div className="md-capture-tabs" role="tablist">
           {tabs.map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={tab === id} className={tab === id ? 'is-on' : ''} onClick={() => setTab(id)}>{label}</button>)}
@@ -401,7 +423,7 @@ function CaptureDialog() {
           <span className="md-grow" />
           <button type="button" className="md-btn" onClick={close}>{t('取消')}</button>
           <button type="submit" className="md-btn is-primary" disabled={busy || !!conflict || (tab === 'file' && !editing && !rows.length)}>
-            {busy ? t('保存中…') : editing ? t('保存') : t('放到灵感墙')}
+            {busy ? t('保存中…') : editing ? t('保存') : t('收下')}
           </button>
         </div>
       </form>
@@ -421,20 +443,20 @@ function UpdateBadge() {
   )
 }
 
-function SampleBadge() {
-  const hasSample = useDesk(s => ['items', 'capsules', 'works', 'people', 'angles', 'skills', 'styles']
-    .some(key => s.state[key]?.some(row => row.sample)))
-  if (!hasSample) return null
-  return (
-    <button type="button" className="md-sample" aria-label={t('清空示例数据')} title={t('清空全部示例数据，保留你的内容')} onClick={() => setDesk({
-      dialog: {
-        title: t('清空示例数据'),
-        submitLabel: t('清空'),
-        fields: [{ name: 'confirmation', type: 'hidden', label: t('将删除全部示例灵感、胶囊和作品；你的内容会保留。') }],
-        onSubmit: () => dispatchOps([{ op: 'clear_samples' }], { label: t('清空示例数据') }),
-      },
-    })}><Icon name="trash" size={14} /><span>{t('清空示例数据')}</span></button>
-  )
+class DeskErrorBoundary extends React.Component {
+  state = { error: null }
+  static getDerivedStateFromError(error) { return { error } }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="md-page">
+          <p className="md-muted">{t('工作台加载失败：{error}', { error: this.state.error.message || String(this.state.error) })}</p>
+          <button type="button" className="md-btn" onClick={() => window.location.reload()}>{t('重试')}</button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
 }
 
 function Desk() {
@@ -480,6 +502,10 @@ function Desk() {
   }, [canUndo])
 
   const Active = VIEWS[view] ?? HomeView
+  const go = async (id) => {
+    if (getDesk().workId && !(await flushWork())) return
+    setDesk({ view: id, workId: null, selection: null })
+  }
   return (
     <div className={`md-root ${narrow ? 'is-narrow' : ''} ${width < 780 ? 'is-compact' : ''}`} ref={rootRef}>
       <style>{css}</style>
@@ -488,14 +514,13 @@ function Desk() {
         <header className="md-topbar" data-window-drag="">
           <nav className="md-nav" aria-label={t('工作台导航')}>
             {NAV.map(entry => (
-              <button type="button" key={entry.id} className={view === entry.id ? 'is-on' : ''} aria-current={view === entry.id ? 'page' : undefined} onClick={() => setDesk({ view: entry.id, workId: null, selection: null })}>
+              <button type="button" key={entry.id} className={view === entry.id ? 'is-on' : ''} aria-current={view === entry.id ? 'page' : undefined} onClick={() => go(entry.id)}>
                 {entry.navKey && lang() === 'en' ? t(entry.navKey) : t(entry.label)}
               </button>
             ))}
           </nav>
           <span className="md-grow" />
           {ready ? <UpdateBadge /> : null}
-          {ready ? <SampleBadge /> : null}
           <IconButton icon="gear" label={t('设置')} onClick={() => setDesk({ settingsOpen: true })} />
         </header>
         <main className="md-content" key={view}>
@@ -521,10 +546,21 @@ function Desk() {
 // （mountScheduleReminder 在 apply 期一次性取 ctx.layout，必须保证服务已就绪），
 // sidebarRightTabs 用于右侧栏页签类型（与参考项目 StashDock 的 client.mjs 一致）。
 // 声明后运行时保证服务就绪，不再靠 try/catch 吞错。
-export const inject = ['slots', 'layout', 'sidebarRightTabs']
+export const inject = ['slots', 'layout', 'sidebarRightTabs', 'locale']
 
 export function apply(ctx) {
-  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, Desk))
+  ctx.effect(() => {
+    const zh = Object.fromEntries(Object.keys(EN).map(key => [key, key]))
+    const dispose = ctx.locale.register('writing-desk', { zh, en: EN })
+    setHostLocaleBridge({ translate: ctx.locale.bind('writing-desk'), setLocale: ctx.locale.setLocale.bind(ctx.locale) })
+    const unsubscribe = ctx.locale.subscribe(notifyLangChange)
+    return () => {
+      unsubscribe()
+      setHostLocaleBridge()
+      dispose()
+    }
+  }, 'dsh-writing-desk: locale')
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, () => <DeskErrorBoundary><Desk /></DeskErrorBoundary>))
   mountInputDock(ctx)
   mountWorkspace(ctx)
   mountScheduleReminder(ctx, PANEL_ID)
@@ -568,7 +604,7 @@ function GuideIcon(props) {
 
 /** 右侧栏页签体：无参页面类型，直接渲染工作台。 */
 function RightTabBody() {
-  return <Desk />
+  return <DeskErrorBoundary><Desk /></DeskErrorBoundary>
 }
 
 /**

@@ -316,6 +316,25 @@ export function openWritingSession(ids) {
 }
 
 /**
+ * 回到旧对话(ADR 0024):宿主有 uiWorkspace.openSession 就按 id 打开既有会话,
+ * 不新建、不往 sessionIds 追加;旧宿主没有这个能力时降级为新建,并在 toast 里说清楚。
+ */
+export function openExistingSession(sessionId, ids) {
+  if (sessionId && typeof workspace?.openSession === 'function') {
+    try {
+      workspace.openSession(sessionId)
+      return true
+    } catch (err) {
+      toast(err?.message || String(err), { error: true })
+      return false
+    }
+  }
+  toast(t('这个版本还不支持回到旧对话，已新建一个'))
+  openWritingSession(ids)
+  return false
+}
+
+/**
  * 从作品学习写法(ADR 0014):Host 读作品登记过的创作会话 + 发布稿,
  * 拼成材料预填到新开的风格会话;只写候选规则/候选风格卡,不自动启用。
  * 返回 { missing } 给对话框提示「哪几篇只读到发布稿」。
@@ -330,12 +349,16 @@ export async function openStyleSessionFromWorks(workIds, name = '') {
 }
 
 /** 风格提炼变体(风格页):材料文字直接放进 prompt,会话经 add_style 工具写回风格卡。 */
-export function openStyleSession(text, name) {
+export function openStyleSession(text, name, files = []) {
   const material = String(text ?? '').trim()
-  if (!material) return toast(t('没有可提炼的内容'), { error: true })
+  const listed = (files ?? []).filter(row => row?.src)
+  if (!material && !listed.length) return toast(t('没有可提炼的内容'), { error: true })
   if (!workspace) return toast(t('请先在 DSH 里打开创作模式'))
   const title = name?.trim() ? `\n风格卡名字用「${name.trim()}」。` : ''
-  const prompt = `请阅读下面这位作者的内容,提炼成风格卡并写回工作台(经 writing_desk_add_style)。只提炼声纹:语气、句式、常用词、开头与结构;不要复述内容。提炼完把结论告诉我。${title}\n<material>\n${material}\n</material>`
+  const fileBlock = listed.length
+    ? `\n<files>\n这些是用户上传的原始文件，路径相对写作台工作区；能直接读到就用，读不到就告诉用户改贴正文：\n${listed.map(row => `- ${row.name} → ${row.src}`).join('\n')}\n</files>`
+    : ''
+  const prompt = `请阅读下面这位作者的内容,提炼成风格卡并写回工作台(经 writing_desk_add_style)。只提炼声纹:语气、句式、常用词、开头与结构;不要复述内容。提炼完把结论告诉我。${title}${fileBlock}\n<material>\n${material || '(正文见上方文件)'}\n</material>`
   try {
     workspace.startSession(undefined, { agentPreset: PRESET_WRITING, prompt, whenDraftExists: 'append' })
     toast(t('已打开创作会话,材料贴在了输入框'))

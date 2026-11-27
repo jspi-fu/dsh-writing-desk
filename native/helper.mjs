@@ -162,13 +162,15 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
     return task ? { claimed, task } : {}
   }
 
-  /** 任务内容缓存:articleMd 串 + 各图片文件的 base64,回执后清掉。 */
+  /** 任务内容缓存:articleMd / articleHtml 串 + 各图片文件的 base64,回执后清掉。 */
   async function blobsFor(operationId) {
     const cached = blobCache.get(operationId)
     if (cached) return cached
     const { task } = await loadTask(operationId)
     if (!task) throw new Error('task not found')
     const article = Buffer.from(String(task.articleMd ?? ''), 'utf8').toString('base64')
+    // 模板化 HTML 是可选内容:旧宿主不写这个字段,留空即可,扩展也不会来拉
+    const articleHtml = typeof task.articleHtml === 'string' ? Buffer.from(task.articleHtml, 'utf8').toString('base64') : ''
     const images = new Map()
     if (isPlainObject(task.images)) {
       for (const [ref, file] of Object.entries(task.images)) {
@@ -182,7 +184,7 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
         }
       }
     }
-    const blobs = { task, article, images, cachedAt: now() }
+    const blobs = { task, article, articleHtml, images, cachedAt: now() }
     blobCache.set(operationId, blobs)
     // 长端口常驻下缓存只进不出会慢慢变大;回执一到就清,这里再给个条数上限兜底
     for (const key of [...blobCache.keys()].slice(0, Math.max(0, blobCache.size - 8))) blobCache.delete(key)
@@ -210,6 +212,9 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
 
   async function taskMeta(operationId, task) {
     const article = base64Shards(Buffer.from(String(task.articleMd ?? ''), 'utf8').toString('base64'))
+    const articleHtml = typeof task.articleHtml === 'string' && task.articleHtml
+      ? base64Shards(Buffer.from(task.articleHtml, 'utf8').toString('base64'))
+      : null
     const images = []
     if (isPlainObject(task.images)) {
       for (const [ref, file] of Object.entries(task.images)) {
@@ -230,6 +235,8 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       title: String(task.title ?? ''),
       platforms: Array.isArray(task.platforms) ? task.platforms.filter(row => typeof row === 'string') : [],
       article: { shards: article.shards },
+      // 浏览器渲染过的 HTML(ADR 0024)存在才声明分片,旧任务元数据形状不变
+      ...(articleHtml ? { articleHtml } : {}),
       images,
     }
   }
@@ -296,7 +303,7 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       return { ok: true, task: await taskMeta(operationId, task) }
     },
 
-    /** 分片拉取:name 是 article 或 images/<ref>(只放行任务 images 映射里列出的文件)。 */
+    /** 分片拉取:name 是 article / article-html 或 images/<ref>(只放行任务 images 映射里列出的文件)。 */
     async content(body) {
       const operationId = safeOperationId(body?.operationId)
       if (!operationId) return { ok: false, error: 'operationId required' }
@@ -312,6 +319,8 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       let mime = 'text/plain'
       if (body?.name === 'article') {
         b64 = blobs.article
+      } else if (body?.name === 'article-html') {
+        b64 = blobs.articleHtml
       } else if (typeof body?.name === 'string' && body.name.startsWith('images/')) {
         const image = blobs.images.get(body.name)
         if (!image) return { ok: false, error: 'unknown content name' }
@@ -332,8 +341,11 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       if (!operationId) return { ok: false, error: 'operationId required' }
       await ensureDirs()
       const file = path.join(paths.receipts, `dispatch-${operationId}.json`)
-      const next = { ...payload, operationId, at: new Date().toISOString() }
+      const claimed = path.join(paths.outbox, `publish-${operationId}.json.claiming`)
+      const claimedTask = await readJson(claimed)
       const existing = await readJson(file)
+      const snapshot = isPlainObject(claimedTask?.snapshot) ? claimedTask.snapshot : existing?.snapshot
+      const next = { ...payload, operationId, ...(snapshot ? { snapshot } : {}), at: new Date().toISOString() }
       if (existing) {
         // 语义比较(键排序后再序列化):扩展重试路径若以不同键序重组同一内容,不该误判冲突
         const canonical = value => {
@@ -342,7 +354,6 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
           return value
         }
         const same = JSON.stringify(canonical({ ...existing, at: null })) === JSON.stringify(canonical({ ...next, at: null }))
-        const claimed = path.join(paths.outbox, `publish-${operationId}.json.claiming`)
         await fsp.rm(claimed, { force: true }).catch(() => {})
         if (!same) return { ok: false, error: 'receipt conflict for same operationId' }
         blobCache.delete(operationId)
@@ -351,7 +362,6 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       await writeJsonAtomic(file, next)
       log({ dir: 'note', message: `receipt ${operationId}` })
       blobCache.delete(operationId)
-      const claimed = path.join(paths.outbox, `publish-${operationId}.json.claiming`)
       await fsp.rm(claimed, { force: true }).catch(() => {})
       return { ok: true }
     },
@@ -390,6 +400,7 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
         operationId,
         itemId: String(task?.itemId ?? ''),
         ok: false,
+        ...(isPlainObject(task?.snapshot) ? { snapshot: task.snapshot } : {}),
         results: platforms.map(platform => ({ platform, ok: false, error: '投递中断:扩展处理超时,请重新投递' })),
         at: new Date().toISOString(),
       })

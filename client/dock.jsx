@@ -181,7 +181,7 @@ export function DockRail(props) {
           setPhase(p => (p === 'armed' ? 'listening' : p))
         }}
       >
-        {phase === 'dormant' ? null : <span className="md-dock-hint">{t('拖到这里，把素材写进对话')}</span>}
+        <span className="md-dock-hint">{t('拖到这里，把素材写进对话')}</span>
       </div>
     </>
   )

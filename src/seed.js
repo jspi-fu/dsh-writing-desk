@@ -140,8 +140,9 @@ function migrateWorks(state) {
       sourceSnapshot: [{ itemId: item.id, title: item.title ?? '', kind: item.kind ?? 'note' }],
       current,
       publication: {
-        status: published ? 'published' : okDispatch ? 'submitted' : 'draft',
-        ...(okDispatch?.at ? { submittedAt: okDispatch.at } : {}),
+        // 投递即发布(ADR 0023):旧数据里「投过递」与「人工确认过」现在都算已发布。
+        // 没确认过的没有冻结稿,不伪造——hasUnpublishedChange 对无 published 的作品返回 false。
+        status: published || okDispatch ? 'published' : 'draft',
         ...(published && item.publishedAt ? { publishedAt: item.publishedAt } : {}),
         ...(dispatches.length ? { dispatches } : {}),
       },
@@ -201,6 +202,11 @@ export function migrateState(state) {
   if (state.items.some(row => row.production)) {
     const existing = new Set(state.works.map(row => row.id))
     state.works = [...migrateWorks(state).filter(row => !existing.has(row.id)), ...state.works]
+  }
+  // 投递即发布(ADR 0023):旧的「已投递」一律按已发布读。那时没有冻结过发布稿,
+  // 这里也不伪造——没有 published 时 hasUnpublishedChange 返回 false,是可接受的降级。
+  for (const work of state.works) {
+    if (work?.publication?.status === 'submitted') work.publication.status = 'published'
   }
   // 示例数据早先自带排期与已发布,用户以为胶囊天生就该被整体排期、成稿、发布。
   // 一次性把还没被用户动过的示例条目退回「灵感 / 待排期」;已经写成作品的素材不动(那是真实产物),

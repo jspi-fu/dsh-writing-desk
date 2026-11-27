@@ -18,6 +18,7 @@ import { dshHome } from './store.js'
 import { tr } from './i18n.js'
 import { isDispatchTarget, isStaticDispatchTarget, readDispatchTargets, targetLabel, targetsPath } from './targets.js'
 import { isHttpUrl } from './url.js'
+import { currentSnapshot } from './work.js'
 
 export function bridgePaths() {
   const root = join(dshHome(), 'writing-desk', 'bridge')
@@ -264,7 +265,7 @@ export async function digestInbox(store, filesDir) {
 /**
  * 消化发布回执:dispatch-*.json 里的逐平台结果落成作品的 publication.dispatches(ADR 0013)。
  * 回执里的 itemId 字段沿用桥协议旧名,值是作品 id;dispatches 只记录「投递到了哪、草稿链接是什么」,
- * 成功回执最多把状态推到「已投递」,绝不写已发布(已发布仍由用户确认)。
+ * 成功回执即写 published 并冻结当时的当前稿(ADR 0023),逐平台成败留在 dispatches 里。
  * @param {object} store - 工作台 Store。
  */
 export async function digestReceipts(store) {
@@ -286,6 +287,7 @@ export async function digestReceipts(store) {
         throw new Error(tr('回执格式无效'))
       }
       const results = Array.isArray(payload.results) ? payload.results.slice(0, 10) : []
+      const snapshot = currentSnapshot(payload.snapshot)
       const ops = []
       for (const row of results) {
         if (!row || !isDispatchTarget(row.platform, targets)) continue
@@ -294,6 +296,7 @@ export async function digestReceipts(store) {
         ops.push({
           op: 'record_work_dispatch',
           id: payload.itemId,
+          ...(snapshot ? { snapshot } : {}),
           dispatch: {
             platform: row.platform,
             // DSL 的显示名由静态表提供;只有自建站需要把账户名记进历史
@@ -332,19 +335,25 @@ export async function digestReceipts(store) {
 
 /**
  * 写一份发布任务到 outbox,给桥监听下发。itemId 沿用桥协议旧名,值是作品 id(扩展侧不用改)。
- * @param {object} task - {itemId(作品 id), title, articleMd, images, platforms}。
+ * @param {object} task - {itemId(作品 id), title, articleMd, articleHtml?, images, platforms}。
  * @returns {Promise<{operationId: string, file: string}>}
  */
 export async function writePublishTask(task) {
   const paths = await ensureBridgeDirs()
   const targets = await readDispatchTargets()
   const operationId = randomUUID()
+  // 模板化 HTML 由浏览器侧渲染后随请求体带来(ADR 0024),宿主只透传;上限只挡异常投递
+  const articleHtml = text(task.articleHtml, 1000000)
+  const snapshot = currentSnapshot(task.snapshot)
   const payload = {
     kind: 'publish',
     operationId,
     itemId: String(task.itemId),
     title: text(task.title, 200) ?? '',
     articleMd: text(task.articleMd, 200000) ?? '',
+    // 没有 HTML 就省略字段,旧载荷形状不变(扩展回退 markdown → HTML)
+    ...(articleHtml ? { articleHtml } : {}),
+    ...(snapshot ? { snapshot } : {}),
     images: task.images ?? {},
     platforms: (Array.isArray(task.platforms) ? task.platforms : []).filter(p => isDispatchTarget(p, targets)),
   }

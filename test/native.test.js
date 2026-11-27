@@ -172,13 +172,15 @@ test('content 分片:边界一致、拼回原文,单分片可重拉,越界与陌
 
 test('receipt 写 dispatch 回执并清任务;同一 operationId 不同内容被拒', async () => {
   const core = newCore()
-  await dropTask('task-receipt')
+  const snapshot = { rev: 4, title: '实际投递', article: '快照正文', themeId: 'paper' }
+  await dropTask('task-receipt', { snapshot })
   await core.handlers.claim({ operationId: 'task-receipt' })
   const results = [{ platform: 'zhihu', ok: true, url: 'https://zhuanlan.zhihu.com/p/1/edit' }]
   assert.equal((await core.handlers.receipt({ payload: { operationId: 'task-receipt', itemId: 'it_x', results } })).ok, true)
   const saved = JSON.parse(await readFile(join(paths.receipts, 'dispatch-task-receipt.json'), 'utf8'))
   assert.equal(saved.ok, undefined, '回执正文保持扩展给的原样,由宿主消化')
   assert.deepEqual(saved.results, results)
+  assert.deepEqual(saved.snapshot, snapshot, '助手把认领任务里的投递快照随回执带回宿主')
   assert.ok(!(await readdir(paths.outbox)).some(name => name.startsWith('publish-task-receipt')))
 
   // 同一 operationId 重写同样内容:幂等

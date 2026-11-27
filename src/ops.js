@@ -7,7 +7,7 @@ import { PLATFORMS } from './platforms.js'
 import { isHttpUrl } from './url.js'
 import { resolveProduceInput } from './produce-input.js'
 // 作品是第一位实体(ADR 0013):正文与发布状态都落在 state.works 上
-import { CURRENT_FIELDS, makeWork, workHasText, workOfId, workTitle } from './work.js'
+import { CURRENT_FIELDS, isUntouchedEmptyWork, makeWork, workHasText, workOfId, workTitle } from './work.js'
 
 /** 状态在当前语言下的名字。 */
 function statusLabel(status) {
@@ -29,7 +29,7 @@ const CAPSULE_FIELDS = { name: 'text', itemIds: 'ids' }
 const PERSON_FIELDS = { name: 'text', role: 'text', note: 'text', traits: 'list', tone: 'num' }
 const ANGLE_FIELDS = { name: 'text', hook: 'text', prompt: 'text' }
 // prose 是风格源文件里字段之外的手写散文行：照样存、照样写回文件，不当它是非法字段。
-const STYLE_FIELDS = { name: 'text', icon: 'text', summary: 'text', tone: 'text', sentences: 'text', opening: 'text', structure: 'text', logic: 'text', story: 'text', flow: 'text', words: 'list', avoid: 'list', samples: 'list', prose: 'list' }
+const STYLE_FIELDS = { name: 'text', icon: 'text', color: 'text', summary: 'text', tone: 'text', sentences: 'text', opening: 'text', structure: 'text', logic: 'text', story: 'text', flow: 'text', words: 'list', avoid: 'list', samples: 'list', prose: 'list' }
 // 规则只有「名字 + 正文」是散文；来源、观察句、证据与样本篇数是机器账本(rules.meta.json)的事。
 const SKILL_FIELDS = { name: 'text', rule: 'text', status: 'text', origin: 'text', observation: 'text', evidence: 'text', support: 'num' }
 
@@ -245,14 +245,37 @@ function consumeSchedule(state, sourceIds, capsuleIds, now) {
     const capsule = (state.capsules ?? []).find(row => row.id === capsuleId)
     for (const id of capsule?.itemIds ?? []) ids.add(id)
   }
+  let consumed = 0
   for (const id of ids) {
     const row = state.items.find(item => item.id === id)
-    if (row?.scheduledAt) reduce(state, { type: 'unschedule', id, at: now })
+    if (row?.scheduledAt) {
+      reduce(state, { type: 'unschedule', id, at: now })
+      consumed += 1
+    }
   }
+  return consumed
 }
 
 function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value))
+}
+
+/**
+ * 发布:把当前稿深拷贝冻结成只读的 published,并把发布记录推到 published(ADR 0023)。
+ * 投递成功与人工重新发布共用这一处,免得两份冻结逻辑各自漂移。
+ */
+function stampPublished(work, now, snapshot) {
+  const source = snapshot && typeof snapshot === 'object' ? snapshot : work.current
+  const frozen = {}
+  for (const field of CURRENT_FIELDS) if (source?.[field] !== undefined) frozen[field] = clone(source[field])
+  const sourceRev = typeof source?.rev === 'number' ? source.rev : (work.current?.rev ?? 0)
+  work.published = { ...frozen, publishedAt: now }
+  work.publication = {
+    ...(work.publication ?? { status: 'draft' }),
+    status: 'published',
+    publishedAt: now,
+    publishedRev: sourceRev,
+  }
 }
 
 const handlers = {
@@ -376,6 +399,12 @@ const handlers = {
     for (const row of rows) row.remindedAt = now
     return null
   },
+  unack_reminder(state, op) {
+    const item = findById(state.items, op.id)
+    const { rows } = capsuleRows(state, item)
+    for (const row of rows) delete row.remindedAt
+    return null
+  },
   set_status(state, op, now) {
     const item = findById(state.items, op.id)
     const status = coerce('status', op.status)
@@ -386,20 +415,17 @@ const handlers = {
       ? { text: tr('胶囊《{name}》状态改为「{status}」', { name: capsule.name, status: statusLabel(status) }), target: capsule.id, kind: 'capsule' }
       : { text: tr('《{title}》状态改为「{status}」', { title: short(item.title), status: statusLabel(status) }), target: item.id, kind: 'item' }
   },
-// 发布由用户确认(ADR 0009/0013 的红线:投递只到草稿箱,发布必须人工确认)。
-  // 发布动作把当前稿深拷贝冻结成只读的 published;之后改 current 就只算「有未发布改动」。
+  // 重新发布的唯一入口(ADR 0023):投递成功已经发过一次,这里覆盖冻结稿与发布时间。
+  // 归档后接着改、接着发走的也是它;之后改 current 就只算「有未发布改动」。
   publish_work(state, op, now) {
     const work = findWork(state, op.id ?? op.workId)
     if (!workHasText(work)) throw new Error(tr('这份作品还没有正文，先写点内容再发布'))
-    const frozen = {}
-    for (const field of CURRENT_FIELDS) if (work.current?.[field] !== undefined) frozen[field] = clone(work.current[field])
-    work.published = { ...frozen, publishedAt: now }
-    work.publication = { ...(work.publication ?? { status: 'draft' }), status: 'published', publishedAt: now }
+    stampPublished(work, now)
     work.updatedAt = now
     return { text: tr('《{title}》已发布', { title: short(workTitle(work)) }), target: work.id, kind: 'work' }
   },
-  // 投递回执(ADR 0009):扩展把作品送进了平台草稿箱,这里只记「投到哪、草稿在哪」,
-  // 成功回执最多把状态推到「已投递」,绝不写 published——是否已发布仍只由用户确认。
+  // 投递回执(ADR 0009/0023):扩展把作品送进了平台草稿箱,逐平台结果留在 dispatches 里。
+  // 投递即发布:任一平台成功就把状态与冻结稿一起落库;失败回执不动状态,也不回退已成功的部分。
   record_work_dispatch(state, op, now) {
     const work = findWork(state, op.id ?? op.workId)
     const dispatch = op.dispatch ?? {}
@@ -413,15 +439,25 @@ const handlers = {
       ...(typeof dispatch.url === 'string' && dispatch.url ? { url: dispatch.url } : {}),
       ...(dispatch.ok !== true && typeof dispatch.error === 'string' ? { error: dispatch.error.slice(0, 200) } : {}),
     }
-    const publication = { ...(work.publication ?? { status: 'draft' }) }
-    publication.dispatches = [...(publication.dispatches ?? []).slice(-19), entry]
+    work.publication = { ...(work.publication ?? { status: 'draft' }) }
+    work.publication.dispatches = [...(work.publication.dispatches ?? []).slice(-19), entry]
     if (entry.ok) {
-      if (publication.status !== 'published') publication.status = 'submitted'
-      publication.submittedAt = publication.submittedAt ?? now
+      const snapshotRev = typeof op.snapshot?.rev === 'number' ? op.snapshot.rev : (work.current?.rev ?? 0)
+      // 回执可能乱序:旧投递的成功不能把刚发布的新稿覆盖回旧内容。
+      if (typeof work.publication.publishedRev !== 'number' || snapshotRev >= work.publication.publishedRev) {
+        stampPublished(work, now, op.snapshot)
+      }
     }
-    work.publication = publication
     work.updatedAt = now
     return null
+  },
+  // 手动归档(ADR 0023):「这篇我不打算发了」。只写根上的 archivedAt,不动当前稿与 rev,
+  // 所以照 link_work_session 的样子不加乐观锁;已经归档过就什么都不做。
+  archive_work(state, op, now) {
+    const work = findWork(state, op.id ?? op.workId)
+    if (work.archivedAt) return null
+    work.archivedAt = now
+    return { text: tr('归档作品《{title}》', { title: short(workTitle(work)) }), target: work.id, kind: 'work' }
   },
   // 作品编辑器的保存(自动保存)与创作会话写回(ADR 0006)走同一套字段、乐观锁与 rev 前进,
   // 只差回执措辞与空字段行为:自动保存没内容就安静跳过,写回没内容要告诉会话。
@@ -445,13 +481,24 @@ const handlers = {
     state.works = (state.works ?? []).filter(row => row.id !== work.id)
     return { text: tr('删除作品《{title}》', { title: short(workTitle(work)) }) }
   },
-  // 点成稿立即建一篇空作品(ADR 0013):标题取第一个来源的标题,正文留白等写;
-  // 同一素材再点一次就再建一篇,旧作品保留。胶囊一次成稿只建一篇,成员不各建。
+  // 点成稿优先复用同源、完全未开始的空作品;写过正文就始终新建(ADR 0013 修订)。
   create_work(state, op, now) {
-    const { sourceIds } = resolveProduceInput(state, op)
-    if (!sourceIds.length) throw new Error(tr('成稿需要至少一条灵感'))
+    // 没有来源也合法:未发布页的「写一篇」就是一张白纸,不必先有灵感(ADR 0023)。
+    // 只有用户确实指定了素材、却一条都解析不出来时才是错。
+    const asked = (Array.isArray(op.itemIds) && op.itemIds.length > 0)
+      || (Array.isArray(op.capsuleIds) && op.capsuleIds.length > 0)
+    const { sourceIds } = asked ? resolveProduceInput(state, op) : { sourceIds: [] }
+    if (asked && !sourceIds.length) throw new Error(tr('成稿需要至少一条灵感'))
     const capsuleIds = [...new Set(Array.isArray(op.capsuleIds) ? op.capsuleIds.filter(id => typeof id === 'string') : [])]
       .filter(id => (state.capsules ?? []).some(row => row.id === id))
+    if (asked) {
+      const reusable = (state.works ?? []).find(work => isUntouchedEmptyWork(work, sourceIds, capsuleIds))
+      if (reusable) {
+        const consumed = consumeSchedule(state, sourceIds, capsuleIds, now)
+        const text = tr('继续编辑《{title}》', { title: short(workTitle(reusable) || tr('新作品')) })
+        return { text: text + (consumed ? tr('；已消费 {n} 条排期', { n: consumed }) : ''), target: reusable.id, kind: 'work' }
+      }
+    }
     const first = state.items.find(row => row.id === sourceIds[0])
     const work = makeWork({
       id: newId('w'),
@@ -465,9 +512,9 @@ const handlers = {
       createdAt: now,
     })
     state.works = [work, ...(state.works ?? [])]
-    // 成稿即消费排期,免得同一张卡反复提醒
-    consumeSchedule(state, sourceIds, capsuleIds, now)
-    return { text: tr('开始成稿《{title}》', { title: short(workTitle(work) || tr('新作品')) }), target: work.id, kind: 'work' }
+    const consumed = consumeSchedule(state, sourceIds, capsuleIds, now)
+    const text = tr('开始成稿《{title}》', { title: short(workTitle(work) || tr('新作品')) })
+    return { text: text + (consumed ? tr('；已消费 {n} 条排期', { n: consumed }) : ''), target: work.id, kind: 'work' }
   },
   // 批量改标签的 retag_items 已随不可达的批量改标签 UI 一起退役:标签改名/删除走
   // rename_tag / delete_tag(标签筛选面板),单条灵感改标签走 update_item。

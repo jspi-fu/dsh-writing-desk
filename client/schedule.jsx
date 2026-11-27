@@ -10,7 +10,8 @@ import focusCss from './schedule-focus.css'
 import { lang, t, useLang } from './i18n.js'
 import { Stamp, useDayMap } from './stamps.jsx'
 import { takeInFiles } from './take-in.js'
-import { Icon, IconButton } from './ui.jsx'
+import { Icon, IconButton, Dialog } from './ui.jsx'
+import { nextSlot } from './schedule-time.js'
 import { STATUS_LABEL, capsuleMembers, categoryOf, computeStreak, coverOf, dayKey, fmtDate, fmtTime, itemIcon, posterOf, relativeDay, unit } from './util.js'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -32,22 +33,18 @@ function startCapsuleDrag(event, capsule) {
 function moveTo(items, id, date) {
   const item = items.find(i => i.id === id)
   if (!item) return
-  const target = new Date(date)
-  const previous = item.scheduledAt ? new Date(item.scheduledAt) : null
-  target.setHours(previous?.getHours() ?? 20, previous?.getMinutes() ?? 0, 0, 0)
+  const target = nextSlot(new Date(), date)
   dispatchOps([{ op: 'schedule_item', id, scheduledAt: target.toISOString() }], { label: t('修改排期') })
 }
 
-// 拖胶囊卡到日历:整张胶囊一起排到那天的 09:00(胶囊是一张卡,已排期的成员也一起挪,不摊在两处)
+// 拖胶囊卡到日历:整张胶囊一起排,时间走统一 nextSlot。
 function scheduleCapsule(items, capsules, id, date) {
   const capsule = capsules.find(row => row.id === id)
   if (!capsule) return
   const byId = new Map(items.map(item => [item.id, item]))
   const members = capsule.itemIds.map(itemId => byId.get(itemId)).filter(Boolean)
   if (!members.length) return
-  const target = new Date(date)
-  target.setHours(9, 0, 0, 0)
-  const when = target.toISOString()
+  const when = nextSlot(new Date(), date).toISOString()
   dispatchOps(members.map(item => ({ op: 'schedule_item', id: item.id, scheduledAt: when })), { label: t('排到 {date}', { date: fmtDate(date) }) })
 }
 
@@ -121,6 +118,7 @@ function CapsuleChip({ capsule, members }) {
 function Calendar({ items, capsules }) {
   const [cursor, setCursor] = React.useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [over, setOver] = React.useState(null)
+  const [openDay, setOpenDay] = React.useState(null)
   const days = useDayMap()
   const y = cursor.getFullYear()
   const m = cursor.getMonth()
@@ -171,7 +169,7 @@ function Calendar({ items, capsules }) {
         <dl className="md-cal-stats">
           <div><dt>{t('连续记录')}</dt><dd>{streak}<small>{unit(streak, '天')}</small></dd></div>
           <div><dt>{t('本月灵感')}</dt><dd>{monthIdeas}<small>{t('条')}</small></dd></div>
-          <div><dt>{t('本月发布')}</dt><dd>{monthPosts}<small>{t('条')}</small></dd></div>
+          <div><dt>{t('本月排期')}</dt><dd>{monthPosts}<small>{t('条')}</small></dd></div>
         </dl>
         <span className="md-grow" />
         <IconButton icon="chevL" label={t('上个月')} onClick={() => setCursor(new Date(y, m - 1, 1))} />
@@ -216,12 +214,24 @@ function Calendar({ items, capsules }) {
               </div>
               <div className="md-cal-posts">
                 {posts.slice(0, 2).map(entry => (entry.type === 'capsule' ? <CapsuleChip key={`cap:${entry.id}`} capsule={entry.capsule} members={entry.members} /> : <Chip key={entry.id} item={entry.item} />))}
-                {posts.length > 2 ? <span className="md-cal-more">{t('还有 {n} 条', { n: posts.length - 2 })}</span> : null}
+                {posts.length > 2 ? <button type="button" className="md-cal-more" onClick={() => setOpenDay(key)}>{t('还有 {n} 条', { n: posts.length - 2 })}</button> : null}
               </div>
             </div>
           )
         })}
       </div>
+      {openDay ? (
+        <Dialog title={t('{date} 的排期', { date: fmtDate(openDay) })} onClose={() => setOpenDay(null)}>
+          <div className="md-day-list">
+            {(byDay.get(openDay) ?? []).map(entry => (
+              <button type="button" key={`${entry.type}:${entry.id}`} onClick={() => { setOpenDay(null); entry.type === 'capsule' ? openCapsule(entry.id) : openItem(entry.id) }}>
+                <time>{fmtTime(entry.item?.scheduledAt ?? entry.members?.[0]?.scheduledAt)}</time>
+                <span>{entry.type === 'capsule' ? entry.capsule.name : entry.item.title}</span>
+              </button>
+            ))}
+          </div>
+        </Dialog>
+      ) : null}
     </section>
   )
 }
@@ -456,6 +466,12 @@ function Rail({ state, items, capsules }) {
     onDragLeave: (event) => { if (!event.currentTarget.contains(event.relatedTarget)) setMergeOver(current => current === target.key ? null : current) },
     onDrop: (event) => combine(event, target),
   })
+  const quickSchedule = (kind, id, offset) => {
+    const date = new Date()
+    date.setDate(date.getDate() + offset)
+    if (kind === 'capsule') scheduleCapsule(items, capsules, id, date)
+    else moveTo(items, id, date)
+  }
 
   return (
     <aside className="md-rail-col">
@@ -485,15 +501,29 @@ function Rail({ state, items, capsules }) {
           <div className="md-tray-list">
             {pendingCapsules.map(({ capsule, members, pending }) => {
               const target = dropFor('capsule', capsule.id)
-              return <TrayCapsule key={capsule.id} capsule={capsule} members={members} pending={pending} merge={mergeOver === target.key} drop={dropProps(target)} />
+              return (
+                <div className="md-tray-entry" key={capsule.id}>
+                  <TrayCapsule capsule={capsule} members={members} pending={pending} merge={mergeOver === target.key} drop={dropProps(target)} />
+                  <div className="md-tray-quick">
+                    <button type="button" onClick={() => quickSchedule('capsule', capsule.id, 0)}>{t('排到今天')}</button>
+                    <button type="button" onClick={() => quickSchedule('capsule', capsule.id, 1)}>{t('排到明天')}</button>
+                  </div>
+                </div>
+              )
             })}
             {ideas.map(item => {
               const target = dropFor('item', item.id)
               return (
-                <button type="button" key={item.id} draggable className={`md-tray-item ${mergeOver === target.key ? 'is-merge' : ''}`} onDragStart={event => startDrag(event, item.id)} onClick={() => openItem(item.id)} {...dropProps(target)}>
-                  <Thumb item={item} />
-                  <span>{item.title}</span>
-                </button>
+                <div className="md-tray-entry" key={item.id}>
+                  <button type="button" draggable className={`md-tray-item ${mergeOver === target.key ? 'is-merge' : ''}`} onDragStart={event => startDrag(event, item.id)} onClick={() => openItem(item.id)} {...dropProps(target)}>
+                    <Thumb item={item} />
+                    <span>{item.title}</span>
+                  </button>
+                  <div className="md-tray-quick">
+                    <button type="button" onClick={() => quickSchedule('item', item.id, 0)}>{t('排到今天')}</button>
+                    <button type="button" onClick={() => quickSchedule('item', item.id, 1)}>{t('排到明天')}</button>
+                  </div>
+                </div>
               )
             })}
           </div>

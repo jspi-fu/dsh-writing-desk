@@ -1,4 +1,16 @@
 // 风格预设：按博主类型分板块，开箱即用。用户可以直接改，也可以抓自己的账号生成专属风格。
+/** 六张色纸：风格的「身份色」。值取自 DESIGN.md 的 tone-* 登记，不新增品牌色。 */
+export const STYLE_TONES = [
+  { id: 'tone-0', name: '暖橙', paper: '#f6e2d5' },
+  { id: 'tone-1', name: '雾蓝', paper: '#dfe7fb' },
+  { id: 'tone-2', name: '豆绿', paper: '#dcf0df' },
+  { id: 'tone-3', name: '樱粉', paper: '#f6dfe9' },
+  { id: 'tone-4', name: '麦黄', paper: '#efe9cf' },
+  { id: 'tone-5', name: '雪青', paper: '#e6dff7' },
+]
+
+export const STYLE_TONE_IDS = STYLE_TONES.map(row => row.id)
+
 export const STYLE_CATEGORIES = ['科技数码', '旅行探店', 'Vlog 生活', '观点认知', '干货教程', '种草测评', '情感故事', '热点资讯']
 
 // 分类图标：键与 STYLE_CATEGORIES 一一对应，值是 lucide 图标名，前端按名字渲染。

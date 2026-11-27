@@ -6,7 +6,7 @@ import { Card } from './card.jsx'
 import { closeCapsule, createWork, dispatchOps, EMPTY_LIST, openCapsule, openItem, openWork, setDesk, toggleSelect, useDesk } from './desk.js'
 import { addReferenceToCurrentSession, copyReferenceForAI, endRefDrag, overDock, startRefDrag } from './session-link.js'
 import { t } from './i18n.js'
-import { Dialog, Icon, openMenuAt } from './ui.jsx'
+import { Dialog, Icon, openMenuAt, useEscapeLayer } from './ui.jsx'
 import { takeInFiles } from './take-in.js'
 import { capsuleMembers, categoryOf, isIdea, itemIcon, posterOf } from './util.js'
 
@@ -170,7 +170,7 @@ export function CapsuleCard({ capsule, members, selected = false, compact = fals
             <span>{t('胶囊')} · {t('{n} 张', { n: all.length })}</span>
           </span>
           <div className="md-tile-pill">
-            <button type="button" className="md-pill-main" onClick={compose} title={t('进入创作会话')}>{t('创作')}</button>
+            <button type="button" className="md-pill-main" onClick={compose} title={t('成稿')}>{t('成稿')}</button>
             <button type="button" className="md-pill-caret" aria-label={t('更多操作')} onClick={more}><Icon name="chevD" size={12} /></button>
           </div>
         </div>
@@ -248,17 +248,15 @@ export function CapsuleView() {
   // 打开后把焦点收进浮层,键盘翻页和 Esc 都从这一层开始
   React.useEffect(() => { if (id) viewRef.current?.focus({ preventScroll: true }) }, [id])
 
+  useEscapeLayer((event) => {
+    if (!id || event.key !== 'Escape') return
+    const typing = event.target.closest?.('input,textarea,select')
+    if (!typing) closeCapsule()
+  }, Boolean(id))
   React.useEffect(() => {
     if (!id) return undefined
     const onKey = (event) => {
-      const typing = event.target.closest?.('input,textarea,select')
-      if (event.key === 'Escape') {
-        if (typing) return // 正在改名:交给输入框自己还原,别把浮层关掉
-        event.stopPropagation()
-        closeCapsule()
-        return
-      }
-      if (typing) return
+      if (event.target.closest?.('input,textarea,select')) return
       if (event.key === 'ArrowLeft') setPage(current => Math.max(0, current - 1))
       if (event.key === 'ArrowRight') setPage(current => Math.min(pages - 1, current + 1))
     }
@@ -371,7 +369,6 @@ export function CapsuleView() {
 
   const openMember = (item) => {
     if (suppressClick.current) return
-    closeCapsule()
     openItem(item.id)
   }
 
@@ -413,7 +410,9 @@ export function CapsuleView() {
             {pages > 1 ? ` · ${t('第 {page} / {pages} 页', { page: page + 1, pages })}` : ''}
           </span>
           <button type="button" className="md-btn md-capsule-action" aria-label={t('添加灵感')} title={t('添加灵感')} onClick={() => setDesk({ capsuleAdd: capsule.id })}><Icon name="plus" size={22} /><span className="md-capsule-action-label">{t('添加灵感')}</span></button>
-          <button type="button" className="md-btn is-danger md-capsule-action" aria-label={t('解散')} title={t('解散')} onClick={() => dissolveCapsule(capsule)}><Icon name="trash" size={22} /><span className="md-capsule-action-label">{t('解散')}</span></button>
+          <button type="button" className="md-btn md-capsule-action" aria-label={t('更多')} title={t('更多')} onClick={event => openMenuAt(event, [
+            { label: t('解散胶囊'), icon: 'trash', danger: true, onSelect: () => dissolveCapsule(capsule) },
+          ])}><Icon name="more" size={22} /><span className="md-capsule-action-label">{t('更多')}</span></button>
         </header>
 
         <div className="md-pile-grid is-large">
@@ -434,6 +433,11 @@ export function CapsuleView() {
                 openMember(item)
               }}
             >
+              <button type="button" className="md-capsule-member-remove" aria-label={t('移出胶囊')} title={t('移出胶囊')}
+                onPointerDown={event => event.stopPropagation()}
+                onClick={event => { event.stopPropagation(); removeFromCapsule(capsule, item.id) }}>
+                <Icon name="close" size={13} />
+              </button>
               <Card item={item} bare tabIndex={-1} onOpen={() => openMember(item)} />
             </div>
           ))}

@@ -4,8 +4,8 @@ import React from 'react'
 import {
   ArrowUp, ArrowUpDown, ArrowUpRight, Baby, BookOpen, Briefcase, Calendar, ChartLine, Check,
   ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Copy, Cpu, Film, Filter, Flame,
-  Folder, GitBranch, Image, Lamp, LayoutDashboard, LayoutGrid, Lightbulb, Link2, MapPin, Moon,
-  MoreHorizontal, Newspaper, Pen, Pencil, Plane, Play, Plus, RefreshCw, Save, Search, Settings,
+  Folder, GitBranch, Image, Lamp, LayoutDashboard, LayoutGrid, Lightbulb, Link2, MapPin, Monitor, Moon,
+  MoreHorizontal, Newspaper, Pause, Pen, Pencil, Plane, Play, Plus, RefreshCw, Save, Search, Settings,
   Shirt, Shuffle, Smartphone, Sparkles, Star, Trash2, Utensils, Upload, Video, Wrench, X, Zap,
 } from 'lucide-react'
 import { closeMenu, openMenu, setDesk, undo, useDesk } from './desk.js'
@@ -34,6 +34,7 @@ const LUCIDE = {
   upload: Upload,
   calendar: Calendar,
   play: Play,
+  pause: Pause,
   bolt: Zap,
   refresh: RefreshCw,
   edit: Pencil,
@@ -43,6 +44,8 @@ const LUCIDE = {
   save: Save,
   folder: Folder,
   more: MoreHorizontal,
+  // 作品编辑器预览栏的「桌面」形态：手机/桌面是一对，成对才有意义
+  monitor: Monitor,
   filter: Filter,
   sort: ArrowUpDown,
   gear: Settings,
@@ -130,23 +133,16 @@ export function openMenuAt(event, items, align = 'end') {
 export function Menu() {
   const menu = useDesk(s => s.menu)
   const ref = React.useRef(null)
+  useEscapeLayer(() => closeMenu(), Boolean(menu))
   React.useEffect(() => {
     if (!menu) return undefined
     const onPointerDown = event => { if (!ref.current?.contains(event.target)) closeMenu() }
-    const onKey = event => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      event.stopPropagation()
-      closeMenu()
-    }
     window.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('keydown', onKey, true)
     window.addEventListener('resize', closeMenu)
     window.addEventListener('wheel', closeMenu, true)
     ref.current?.querySelector('button')?.focus({ preventScroll: true })
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('keydown', onKey, true)
       window.removeEventListener('resize', closeMenu)
       window.removeEventListener('wheel', closeMenu, true)
     }
@@ -198,33 +194,92 @@ export function Segmented({ value, options, onChange, label }) {  return (
   )
 }
 
-export function Dialog({ title, onClose, children, width = 440, className = '' }) {
+/**
+ * Esc 只归最上面那一层。浮层叠浮层时（发布框叠在作品编辑器上），同一次按键
+ * 会同时被两层的 capture 监听器看到——只有层栈能判断谁该响应(审计 2026-11-26 五-4)。
+ */
+const ESCAPE_LAYERS = []
+export function useEscapeLayer(handler, enabled = true) {
+  const ref = React.useRef(handler)
+  ref.current = handler
+  React.useEffect(() => {
+    if (!enabled) return undefined
+    const layer = (event) => ref.current(event)
+    ESCAPE_LAYERS.push(layer)
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return
+      if (ESCAPE_LAYERS[ESCAPE_LAYERS.length - 1] !== layer) return
+      event.stopImmediatePropagation()
+      layer()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      const at = ESCAPE_LAYERS.indexOf(layer)
+      if (at >= 0) ESCAPE_LAYERS.splice(at, 1)
+      window.removeEventListener('keydown', onKey, true)
+    }
+  }, [enabled])
+}
+
+function ConfirmDiscard({ onConfirm, onCancel }) {
+  useEscapeLayer(onCancel)
+  return (
+    <div className="md-dialog-mask is-confirm" onPointerDown={event => { if (event.target === event.currentTarget) onCancel() }}>
+      <div className="md-dialog is-confirm" role="alertdialog" aria-modal="true" aria-label={t('放弃未保存的修改？')}>
+        <div className="md-dialog-head"><h2>{t('放弃未保存的修改？')}</h2></div>
+        <div className="md-form">
+          <p>{t('这些内容还没有保存，关掉后不会保留。')}</p>
+          <div className="md-form-foot">
+            <span className="md-grow" />
+            <button type="button" className="md-btn" onClick={onCancel}>{t('继续编辑')}</button>
+            <button type="button" className="md-btn is-danger" onClick={onConfirm}>{t('放弃修改')}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function ConfirmAction({ title, message, confirmLabel, danger = false, onConfirm, onClose }) {
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <div className="md-form">
+        <p>{message}</p>
+        <div className="md-form-foot">
+          <span className="md-grow" />
+          <button type="button" className="md-btn" onClick={onClose}>{t('取消')}</button>
+          <button type="button" className={`md-btn ${danger ? 'is-danger' : 'is-primary'}`} onClick={onConfirm}>{confirmLabel}</button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+export function Dialog({ title, onClose, children, width = 440, className = '', dirty = false }) {
   const ref = React.useRef(null)
+  const [confirming, setConfirming] = React.useState(false)
   // onClose 每次渲染都可能是新函数；放进 ref，免得每打一个字焦点就被抢走
   const close = React.useRef(onClose)
   close.current = onClose
+  const requestClose = () => dirty ? setConfirming(true) : close.current()
+  useEscapeLayer(requestClose)
   React.useEffect(() => {
-    const onKey = (event) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation()
-        close.current()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
     const body = ref.current
     ;(body?.querySelector('.md-dialog-head ~ * input, .md-dialog-head ~ * textarea, .md-dialog-head ~ * select') ?? body?.querySelector('.md-dialog-head ~ * button'))?.focus()
-    return () => window.removeEventListener('keydown', onKey, true)
   }, [])
   return (
-    <div className="md-dialog-mask" onPointerDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div className={`md-dialog ${className}`.trim()} role="dialog" aria-modal="true" aria-label={title} style={{ width }} ref={ref}>
-        <div className="md-dialog-head">
-          <h2>{title}</h2>
-          <IconButton icon="close" label={t('关闭')} onClick={onClose} />
+    <>
+      <div className="md-dialog-mask" onPointerDown={(event) => { if (event.target === event.currentTarget) requestClose() }}>
+        <div className={`md-dialog ${className}`.trim()} role="dialog" aria-modal="true" aria-label={title} style={{ width }} ref={ref}>
+          <div className="md-dialog-head">
+            <h2>{title}</h2>
+            <IconButton icon="close" label={t('关闭')} onClick={requestClose} />
+          </div>
+          {children}
         </div>
-        {children}
       </div>
-    </div>
+      {confirming ? <ConfirmDiscard onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); close.current() }} /> : null}
+    </>
   )
 }
 
@@ -237,13 +292,14 @@ export function FormDialog() {
   }, [dialog])
   if (!dialog) return null
   const close = () => setDesk({ dialog: null })
+  const dirty = JSON.stringify(values) !== JSON.stringify(dialog.initial ?? {})
   const submit = (event) => {
     event.preventDefault()
     dialog.onSubmit(values)
     close()
   }
   return (
-    <Dialog title={dialog.title} onClose={close}>
+    <Dialog title={dialog.title} onClose={close} dirty={dirty}>
       <form onSubmit={submit} className="md-form">
         {dialog.fields.map((field) => {
           if (field.type === 'hidden') return <p key={field.name} className="md-muted">{field.label}</p>
@@ -275,7 +331,7 @@ export function FormDialog() {
           {dialog.onDelete ? <button type="button" className="md-btn is-danger" onClick={() => { dialog.onDelete(); close() }}>{t('删除')}</button> : null}
           <span className="md-grow" />
           <button type="button" className="md-btn" onClick={close}>{t('取消')}</button>
-          <button type="submit" className="md-btn is-primary">{dialog.submitLabel ?? t('保存')}</button>
+          <button type="submit" className={`md-btn ${dialog.danger ? 'is-danger' : 'is-primary'}`}>{dialog.submitLabel ?? t('保存')}</button>
         </div>
       </form>
     </Dialog>
@@ -284,12 +340,32 @@ export function FormDialog() {
 
 export function Toast() {
   const toast = useDesk(s => s.toast)
+  const [busy, setBusy] = React.useState(false)
+  React.useEffect(() => setBusy(false), [toast?.key])
   if (!toast) return null
+  const retry = async () => {
+    if (!toast.retry || busy) return
+    setBusy(true)
+    try {
+      const result = await toast.retry()
+      if (result !== false) setDesk({ toast: null })
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <div key={toast.key} className={`md-toast ${toast.error ? 'is-error' : ''}`} role={toast.error ? 'alert' : 'status'}>
       {toast.undo ? <Icon name="check" size={14} /> : null}
       <span>{toast.text}</span>
       {toast.undo ? <button type="button" onClick={undo}>{t('撤销')}</button> : null}
+      {toast.error && toast.details?.length > 1 ? (
+        <details className="md-toast-details">
+          <summary>{t('查看全部')}</summary>
+          <ul>{toast.details.map((row, index) => <li key={index}>{row}</li>)}</ul>
+        </details>
+      ) : null}
+      {toast.retry ? <button type="button" disabled={busy} onClick={retry}>{busy ? t('重试中…') : t('重试')}</button> : null}
+      {toast.error ? <button type="button" className="md-toast-close" aria-label={t('关闭')} onClick={() => setDesk({ toast: null })}><Icon name="close" size={13} /></button> : null}
     </div>
   )
 }

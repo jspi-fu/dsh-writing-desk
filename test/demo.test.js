@@ -31,7 +31,7 @@ function addOwnContent(state) {
   return { itemIds: [first, second], workId: work }
 }
 
-test('buildSeed 首次自动包含完整 demo、三种作品状态、整体排期与到点提醒', () => {
+test('buildSeed 首次自动包含完整 demo、两种作品状态、整体排期与到点提醒', () => {
   const state = buildSeed(NOW)
   const demo = buildDemo(NOW)
   assert.equal(state.items[0].id, 'seed_1', '原始灵感示例保持既有顺序')
@@ -55,7 +55,9 @@ test('buildSeed 首次自动包含完整 demo、三种作品状态、整体排�
     }
   }
 
-  assert.deepEqual(demo.works.map(workState).sort(), ['draft', 'published', 'submitted'])
+  assert.deepEqual(demo.works.map(workState).sort(), ['draft', 'published', 'published'])
+  // 已发布的示例都带着冻结稿(ADR 0023):投递成功那篇也一样,归档页据此判断有没有改动
+  for (const work of demo.works.filter(row => workState(row) === 'published')) assert.ok(work.published, `${work.id} 有冻结稿`)
   for (const work of demo.works) {
     for (const field of ['title', 'coverText', 'article']) assert.ok(work.current[field].trim(), `${work.id}.${field}`)
     assert.ok(work.current.cover?.src.startsWith('writing-desk/assets/'), `${work.id} 有现成封面`)

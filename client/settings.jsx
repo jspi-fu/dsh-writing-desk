@@ -1,9 +1,10 @@
 // 设置：界面语言、导出位置、桥接(浏览器扩展)与迁移。写作与生图都发生在创作会话侧(ADR 0006)。
 import React from 'react'
-import { fetchBridgeStatus, migrateMediaDesk, pickFolder, previewMediaDesk, report, saveSettings, setDesk, toast, useDesk } from './desk.js'
+import { dispatchOps, fetchBridgeStatus, migrateMediaDesk, pickFolder, previewMediaDesk, report, saveSettings, setDesk, toast, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
 import { updateUrl, useVersionInfo } from './version.js'
 import { Dialog, Icon } from './ui.jsx'
+import { TEMPLATES } from './template.js'
 
 // 中文和 English 各用自己的语言写，切错了也认得出来
 const LANGUAGES = [
@@ -16,17 +17,17 @@ const EMPTY_SELECTION = { items: true, schedule: true, taxonomy: true, styles: t
 
 function BridgeRow({ bridge, onRefresh }) {
   const [guide, setGuide] = React.useState(false)
-  const pending = bridge ? bridge.pending.inbox + bridge.pending.outbox + bridge.pending.receipts : 0
+  const connected = Boolean(bridge?.paired)
   return (
     <div className="md-integration">
       <div className="md-integration-row">
         <span className="md-integration-icon"><Icon name="link" size={15} /></span>
         <div className="md-integration-main">
-          <strong>DSwritesync</strong>
-          <small>{bridge === null ? t('正在检查连接…') : bridge.paired ? t('{n} 个浏览器已注册', { n: bridge.browsers.length }) : t('浏览器扩展')}</small>
+          <strong>{t('浏览器收件')}</strong>
+          <small>{t('DSH创作助手')}</small>
         </div>
-        <span className={`md-integration-state ${bridge?.paired ? 'is-ok' : ''}`}>
-          <i />{bridge === null ? '…' : bridge.paired ? t('已配对') : t('未配对')}
+        <span className={`md-integration-state ${connected ? 'is-ok' : ''}`}>
+          <i />{bridge === null ? t('正在检查连接…') : connected ? t('已连接') : t('未连接')}
         </span>
         <button type="button" className="md-icon-btn" onClick={onRefresh} aria-label={t('刷新连接状态')} title={t('刷新连接状态')}>
           <Icon name="refresh" size={14} />
@@ -37,12 +38,11 @@ function BridgeRow({ bridge, onRefresh }) {
           {guide ? t('收起说明') : t('查看连接说明')}
           <Icon name={guide ? 'chevD' : 'chevR'} size={12} />
         </button>
-        {pending ? <span className="md-integration-note">{t('投递箱还有 {n} 件', { n: pending })}</span> : null}
       </div>
       {guide ? (
         <div className="md-integration-guide">
-          <p>{t('装好扩展与工作台，两边会自动配对；收进和投递都不经过模型。')}</p>
-          <p>{bridge && !bridge.paired ? t('没配对时，重启 DeepSeek Harness 会自动修复注册；再确认本机装有 Node.js。') : t('DSH 没开着时收进的内容，会在下次启动后出现在灵感墙。')}</p>
+          <p>{t('装好扩展与工作台，两边会自动配对；收录和发布都不经过模型。')}</p>
+          <p>{connected ? t('DSH 没开着时收录的内容，会在下次启动后出现在灵感墙。') : t('没连接时，重启 DeepSeek Harness 会自动修复注册。')}</p>
         </div>
       ) : null}
     </div>
@@ -60,6 +60,7 @@ function MigrationStep({ migration, onBack, onDone }) {
     return next
   })
   const any = selection.items || selection.schedule || selection.taxonomy || selection.styles
+  const groups = [selection.items, selection.schedule, selection.taxonomy, selection.styles].filter(Boolean).length
   const submit = async () => {
     if (!any) return
     setMigrating(true)
@@ -111,10 +112,27 @@ function MigrationStep({ migration, onBack, onDone }) {
       <div className="md-form-foot">
         <button type="button" className="md-btn" onClick={onBack}>{t('取消')}</button>
         <button type="button" className="md-btn is-primary" disabled={!any || migrating} onClick={submit}>
-          {migrating ? t('正在迁移…') : t('继续迁移')}
+          {migrating ? t('正在迁移…') : t('迁移这 {n} 组', { n: groups })}
         </button>
       </div>
     </div>
+  )
+}
+
+function SampleCleanup() {
+  const count = useDesk(s => ['items', 'capsules', 'works', 'people', 'angles', 'skills', 'styles']
+    .reduce((sum, key) => sum + (s.state?.[key] ?? []).filter(row => row.sample).length, 0))
+  if (!count) return null
+  return (
+    <button type="button" className="md-btn is-danger" onClick={() => setDesk({
+      dialog: {
+        title: t('清空示例数据'),
+        submitLabel: t('删除 {n} 条', { n: count }),
+        danger: true,
+        fields: [{ name: 'confirmation', type: 'hidden', label: t('将删除全部示例灵感、胶囊和作品；你的内容会保留。') }],
+        onSubmit: () => dispatchOps([{ op: 'clear_samples' }], { label: t('清空示例数据') }),
+      },
+    })}><Icon name="trash" size={13} />{t('清空示例数据（{n}）', { n: count })}</button>
   )
 }
 
@@ -132,7 +150,12 @@ export function SettingsDialog() {
   const version = useVersionInfo()
   React.useEffect(() => {
     if (!open || !settings) return
-    setForm({ language: settings.language ?? 'auto', exportDir: settings.exportDir ?? '' })
+    setForm({
+      language: settings.language ?? 'auto',
+      exportDir: settings.exportDir ?? '',
+      autoArchive: settings.autoArchive !== false,
+      defaultTheme: settings.defaultTheme ?? '',
+    })
   }, [open, settings])
   React.useEffect(() => {
     if (!open) {
@@ -146,6 +169,7 @@ export function SettingsDialog() {
     }
     let alive = true
     fetchBridgeStatus().then(data => { if (alive) setBridge(data) }).catch(() => {})
+    previewMediaDesk().then(data => { if (alive) setMigration(data) }).catch(() => {})
     return () => { alive = false }
   }, [open])
   if (!open || !form) return null
@@ -162,6 +186,20 @@ export function SettingsDialog() {
       else setNote(data.error ? data.error : t('没有找到自媒体工作台的数据。'))
     } catch (err) {
       setNote(err.message)
+    } finally {
+      setChecking(false)
+    }
+  }
+  const migrateAll = async () => {
+    setChecking(true)
+    setNote('')
+    try {
+      const result = await migrateMediaDesk()
+      toast(result.added ? t('已迁移 {n} 条灵感', { n: result.added }) : t('迁移完成'))
+      const next = await previewMediaDesk()
+      setMigration(next)
+    } catch (err) {
+      report(err)
     } finally {
       setChecking(false)
     }
@@ -186,15 +224,30 @@ export function SettingsDialog() {
       ) : (
         <form className="md-form" onSubmit={async (event) => {
           event.preventDefault()
-          if (await saveSettings({ language: form.language, exportDir: form.exportDir })) close()
+          if (await saveSettings({ language: form.language, exportDir: form.exportDir, autoArchive: form.autoArchive, defaultTheme: form.defaultTheme })) close()
         }}>
           <div className="md-field">
             <span>{t('语言')}</span>
             <div className="md-presets" role="radiogroup" aria-label={t('语言')}>
               {LANGUAGES.map(option => (
-                <button type="button" key={option.value} role="radio" aria-checked={form.language === option.value} className={form.language === option.value ? 'is-on' : ''} onClick={() => set('language', option.value)}>{option.label()}</button>
+                <button type="button" key={option.value} role="radio" aria-checked={form.language === option.value} className={form.language === option.value ? 'is-on' : ''} onClick={() => { set('language', option.value); saveSettings({ language: option.value }) }}>{option.label()}</button>
               ))}
             </div>
+          </div>
+          <div className="md-field">
+            <span>{t('发布后自动归档')}</span>
+            <label className="md-check">
+              <input type="checkbox" checked={form.autoArchive} onChange={e => set('autoArchive', e.target.checked)} />
+              {t('发布过的作品直接收进归档')}
+            </label>
+            <p className="md-field-hint">{t('关掉后，发布过的作品会留在未发布里，需要你自己归档。')}</p>
+          </div>
+          <div className="md-field">
+            <span>{t('默认排版风格')}</span>
+            <select value={form.defaultTheme} onChange={e => set('defaultTheme', e.target.value)} aria-label={t('默认排版风格')}>
+              <option value="">{t('跟随作品')}</option>
+              {TEMPLATES.map(row => <option key={row.id} value={row.id}>{t(row.name)}</option>)}
+            </select>
           </div>
           <div className="md-field">
             <span>{t('成稿保存到')}</span>
@@ -211,9 +264,16 @@ export function SettingsDialog() {
             <p className="md-field-hint">{t('先识别旧数据，再选择要复制哪几组；原工作台不会被改动。')}</p>
             {note ? <p className="md-field-hint is-warn">{note}</p> : null}
             <div className="md-migrate-actions">
-              <button type="button" className="md-btn is-mini" disabled={checking} onClick={startMigration}>
-                {checking ? t('正在识别…') : t('开始迁移')}
-              </button>
+              {migration?.found ? (
+                <>
+                  <button type="button" className="md-btn is-mini is-primary" disabled={checking} onClick={migrateAll}>{checking ? t('正在迁移…') : t('全部迁移')}</button>
+                  <button type="button" className="md-btn is-mini" disabled={checking} onClick={() => setMigrationStep(true)}>{t('只迁移部分…')}</button>
+                </>
+              ) : (
+                <button type="button" className="md-btn is-mini" disabled={checking} onClick={startMigration}>
+                  {checking ? t('正在识别…') : t('开始迁移')}
+                </button>
+              )}
               {migration?.migratedAt ? <span className="md-field-hint">{t('上次迁移：{time}', { time: new Date(migration.migratedAt).toLocaleString() })}</span> : null}
             </div>
           </div>
@@ -225,6 +285,7 @@ export function SettingsDialog() {
             <span>{t('版本')} {version?.current ? `v${version.current}` : '—'}</span>
             {version?.updateAvailable ? <a href={updateUrl(version)} target="_blank" rel="noreferrer">{t('有新版本 ↑ v{version}', { version: version.latest })}</a> : null}
           </div>
+          <SampleCleanup />
           <div className="md-form-foot">
             <span className="md-grow" />
             <button type="button" className="md-btn" onClick={close}>{t('取消')}</button>

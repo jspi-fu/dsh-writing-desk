@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { applyOps } from '../src/ops.js'
 import { buildSeed, migrateState } from '../src/seed.js'
 import { Store } from '../src/store.js'
-import { tagShelf } from '../client/tags.js'
+import { entryTagShelf, tagShelf } from '../client/tags.js'
 
 const NOW = new Date('2026-10-31T15:00:00+08:00')
 
@@ -170,6 +170,18 @@ test('tagShelf:标签按使用次数排,同名去重', () => {
     { tags: [] },
   ]
   assert.deepEqual(tagShelf(items), [
+    { tag: '周末', count: 2 },
+    { tag: '选题', count: 2 },
+    { tag: '素材', count: 1 },
+  ])
+})
+
+test('entryTagShelf:墙面条目口径,胶囊成员标签合并后只算一张卡', () => {
+  const entries = [
+    { type: 'item', item: { tags: ['选题', '周末'] } },
+    { type: 'capsule', members: [{ tags: ['选题', '周末'] }, { tags: ['选题', '素材'] }] },
+  ]
+  assert.deepEqual(entryTagShelf(entries), [
     { tag: '周末', count: 2 },
     { tag: '选题', count: 2 },
     { tag: '素材', count: 1 },

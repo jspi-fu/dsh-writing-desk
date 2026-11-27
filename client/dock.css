@@ -11,9 +11,9 @@
   --dock-ease: cubic-bezier(.2, .8, .2, 1);
   --dock-shadow: var(--dsw-elevation-soft, 0 1px 3px rgb(0 0 0 / .12));
   position: relative; display: flex; align-items: center; justify-content: center; gap: 6px;
-  width: 100%; height: 4px; margin: 0; border-radius: 999px; corner-shape: round;
-  background: transparent; color: var(--dock-ink3); font-size: 12.5px; line-height: 18px;
-  pointer-events: none; overflow: hidden; cursor: default;
+  width: 100%; height: 22px; margin: 0; border-radius: 999px; corner-shape: round;
+  background: transparent; color: var(--dock-ink3); font-size: 11.5px; line-height: 16px;
+  opacity: .68; pointer-events: none; overflow: hidden; cursor: default;
   transition: height .16s var(--dock-ease), opacity .16s var(--dock-ease), background .16s, box-shadow .16s, border-color .16s;
 }
 .md-dock.is-listening {

@@ -176,6 +176,13 @@ export function buildDemo(now, lang = currentLang()) {
     demo: true,
   })
 
+  // 发布稿 = 发布那一刻 current 的冻结副本(ADR 0023);rev 属于当前稿,不跟着冻结。
+  const freeze = work => {
+    work.published = { ...work.current, publishedAt: work.publication.publishedAt }
+    delete work.published.rev
+    return work
+  }
+
   const works = [
     makeWork(
       'demo_work_draft',
@@ -190,8 +197,8 @@ export function buildDemo(now, lang = currentLang()) {
       { status: 'draft' },
       -5,
     ),
-    makeWork(
-      'demo_work_submitted',
+    freeze(makeWork(
+      'demo_work_dispatched',
       ['demo_item_01', 'demo_item_02'],
       ['demo_capsule_01'],
       {
@@ -200,17 +207,18 @@ export function buildDemo(now, lang = currentLang()) {
         article: text('推门进去时，店主先叫出了客人的名字。\n\n菜单不长，灯光也不耀眼，但每个细节都在说：我记得你。\n\n熟客愿意回来，不是因为一张折扣券，而是因为这段关系被认真维护。', 'The owner greeted a customer by name before they reached the counter.\n\nThe menu is short and the lighting understated, but every detail says: I remember you.\n\nRegulars return for a relationship that is carefully maintained, not for another coupon.'),
         cover: { src: A('facade.jpg'), w: 720, h: 940 },
       },
+      // 投递即发布(ADR 0023):这篇投进了公众号草稿箱,所以它在归档页,卡片上还留着「去草稿箱」。
       {
-        status: 'submitted',
-        submittedAt: at(base, -20),
-        dispatches: [{ platform: '公众号', ok: true, at: at(base, -20), url: 'https://example.com/demo/submitted' }],
+        status: 'published',
+        publishedAt: at(base, -20),
+        dispatches: [{ platform: '公众号', ok: true, at: at(base, -20), url: 'https://example.com/demo/draft' }],
       },
       -20,
-    ),
+    )),
   ]
 
   const publishedAt = at(base, -28)
-  const publishedWork = makeWork(
+  works.push(freeze(makeWork(
     'demo_work_published',
     ['demo_item_07'],
     [],
@@ -220,12 +228,9 @@ export function buildDemo(now, lang = currentLang()) {
       article: text('我们先删掉重复入口，再合并两组相似设置。\n\n界面里的东西变少了，用户却更快完成了第一步。\n\n留白不是空着，而是给真正重要的内容让出位置。', 'We removed duplicate entry points, then merged two similar groups of settings.\n\nThere was less on screen, yet people completed their first action faster.\n\nWhitespace is not empty; it makes room for what matters.'),
       cover: { src: A('sea.jpg'), w: 900, h: 600 },
     },
-    { status: 'published', submittedAt: at(base, -29), publishedAt },
+    { status: 'published', publishedAt },
     -28,
-  )
-  publishedWork.published = { ...publishedWork.current, publishedAt }
-  delete publishedWork.published.rev
-  works.push(publishedWork)
+  )))
 
   return { items, capsules, works }
 }

@@ -287,6 +287,7 @@ export function parseStyleMd(text) {
     id: data.id || '',
     name: data.name || '',
     icon: data.icon || '',
+    color: data.color || '',
     preset: data.preset === 'true',
     sample: data.sample === 'true',
     ...fields,
@@ -304,6 +305,7 @@ export function serializeStyleMd(style) {
     id: style.id || '',
     name: style.name || '',
     icon: style.icon || '',
+    color: style.color || '',
     preset: Boolean(style.preset),
     sample: Boolean(style.sample),
   }, blocks.join('\n\n') + '\n')

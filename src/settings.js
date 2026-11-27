@@ -4,7 +4,9 @@ import { chmod, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tr } from './i18n.js'
 
-const DEFAULTS = { language: 'auto', exportDir: '' }
+// autoArchive：发布后是否自动进归档页（ADR 0023）。归档是派生视图，这个开关只影响归档页的过滤谓词。
+// defaultTheme：新作品默认用哪套模板（ADR 0024），空串表示用内置默认套。
+const DEFAULTS = { language: 'auto', exportDir: '', autoArchive: true, defaultTheme: '' }
 
 export class Settings {
   constructor(root) {
@@ -20,6 +22,8 @@ export class Settings {
       this.value = {
         language: ['auto', 'zh', 'en'].includes(saved.language) ? saved.language : 'auto',
         exportDir: typeof saved.exportDir === 'string' ? saved.exportDir : '',
+        autoArchive: saved.autoArchive !== false,
+        defaultTheme: typeof saved.defaultTheme === 'string' ? saved.defaultTheme : '',
       }
     } catch (err) {
       if (err.code !== 'ENOENT') throw err
@@ -35,6 +39,8 @@ export class Settings {
       next.exportDir = patch.exportDir.trim().slice(0, 500)
     }
     if (['auto', 'zh', 'en'].includes(patch.language)) next.language = patch.language
+    if (typeof patch.autoArchive === 'boolean') next.autoArchive = patch.autoArchive
+    if (typeof patch.defaultTheme === 'string') next.defaultTheme = patch.defaultTheme.slice(0, 40)
     const tmp = `${this.file}.${process.pid}.tmp`
     await writeFile(tmp, JSON.stringify(next, null, 2), { mode: 0o600 })
     await chmod(tmp, 0o600)
@@ -46,5 +52,10 @@ export class Settings {
 
 /** 发给浏览器的版本。 */
 export function publicSettings(settings) {
-  return { language: settings.language, exportDir: settings.exportDir }
+  return {
+    language: settings.language,
+    exportDir: settings.exportDir,
+    autoArchive: settings.autoArchive !== false,
+    defaultTheme: settings.defaultTheme ?? '',
+  }
 }

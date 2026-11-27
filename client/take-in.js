@@ -3,6 +3,7 @@
 import { dispatchOps, getDesk, previewUrl, report, toast, uploadFile } from './desk.js'
 import { t } from './i18n.js'
 import { fileTitle, fmtDate } from './util.js'
+import { nextSlot } from './schedule-time.js'
 
 // 去重键：文件名 + 字节数 + 修改时间三项全对才算同一份文件。
 // 墙面数据不存后两项，所以登记表留在浏览器里；超出条数就丢最早的。
@@ -33,10 +34,8 @@ function writeTaken(map) {
   try { localStorage.setItem(TAKEN_KEY, JSON.stringify(next)) } catch { /* 隐私模式等存不进就少一层去重 */ }
 }
 
-function atNine(day) {
-  const target = new Date(day)
-  target.setHours(9, 0, 0, 0)
-  return target.toISOString()
+function atSlot(day) {
+  return nextSlot(new Date(), day).toISOString()
 }
 
 // 截图没有文件名，用「粘贴的截图 HH:MM」当标题；同一分钟多张加序号
@@ -85,7 +84,7 @@ export async function takeInFiles(files, { origin = 'drop', day = null, capsuleI
         kind: info.kind,
         title: shot ? screenshotTitle(shots) : fileTitle(file.name),
         media: { src: info.src, name: file.name },
-        ...(day ? { scheduledAt: atNine(day) } : {}),
+        ...(day ? { scheduledAt: atSlot(day) } : {}),
         ...(capsuleId ? { capsuleId } : {}),
       })
       if (shot) shots += 1

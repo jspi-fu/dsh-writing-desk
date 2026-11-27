@@ -8,22 +8,15 @@ import { dispatchOps, EMPTY_LIST, useDesk } from './desk.js'
 import { t } from './i18n.js'
 import { Icon } from './ui.jsx'
 import { fmtWhen, toLocalInput } from './util.js'
-
-/** 没排过期时默认填今晚 20:00，和排期页把卡片拖进日历同一口径。 */
-function defaultAt() {
-  const next = new Date()
-  next.setHours(20, 0, 0, 0)
-  if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1)
-  return toLocalInput(next.toISOString())
-}
+import { nextSlot, tonightTwenty, tomorrowNine } from './schedule-time.js'
 
 export function ScheduleBox({ item }) {
   const capsules = useDesk(state => state.state?.capsules ?? EMPTY_LIST)
   const capsule = capsules.find(row => (row.itemIds ?? []).includes(item.id))
   const [open, setOpen] = React.useState(false)
   const [at, setAt] = React.useState('')
-  const [reminder, setReminder] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
+  const dateRef = React.useRef(null)
 
   // 每次展开都从这条灵感现在的值重新铺一遍，避免上次没保存的草稿留在面板里
   const expand = () => {
@@ -31,8 +24,7 @@ export function ScheduleBox({ item }) {
       setOpen(false)
       return
     }
-    setAt(toLocalInput(item.scheduledAt) || defaultAt())
-    setReminder(item.reminder !== false)
+    setAt(toLocalInput(item.scheduledAt) || toLocalInput(nextSlot().toISOString()))
     setOpen(true)
   }
 
@@ -42,7 +34,7 @@ export function ScheduleBox({ item }) {
     if (Number.isNaN(date.getTime())) return
     setBusy(true)
     // 排期设置没有平台选择:不传字段,旧数据上的平台原样保留,不做无声清空
-    await dispatchOps([{ op: 'schedule_item', id: item.id, scheduledAt: date.toISOString(), reminder }], { label: t('排期') })
+    await dispatchOps([{ op: 'schedule_item', id: item.id, scheduledAt: date.toISOString(), reminder: true }], { label: t('排期') })
     setBusy(false)
     setOpen(false)
   }
@@ -55,6 +47,8 @@ export function ScheduleBox({ item }) {
     setOpen(false)
   }
 
+  const now = new Date()
+  const canTonight = tonightTwenty(now).getTime() > now.getTime()
   return (
     <>
       <button
@@ -70,14 +64,16 @@ export function ScheduleBox({ item }) {
       {open ? (
         <div className="md-schedule-panel">
           {capsule ? <p className="md-schedulebox-hint">{t('这张灵感属于胶囊「{name}」：整张胶囊一起排期。', { name: capsule.name })}</p> : null}
-          <label className="md-field">
+          <div className="md-field">
             <span>{t('提醒时间')}</span>
-            <input type="datetime-local" value={at} onChange={event => setAt(event.target.value)} />
-          </label>
-          <label className="md-check">
-            <input type="checkbox" checked={reminder} onChange={event => setReminder(event.target.checked)} />
-            <span>{t('系统提示（到点在应用里提醒，手动关掉）')}</span>
-          </label>
+            <div className="md-schedule-quick">
+              <button type="button" className="md-btn is-mini" disabled={!canTonight} onClick={() => setAt(toLocalInput(tonightTwenty().toISOString()))}>{t('今晚 20:00')}</button>
+              <button type="button" className="md-btn is-mini" onClick={() => setAt(toLocalInput(tomorrowNine().toISOString()))}>{t('明早 09:00')}</button>
+              <button type="button" className="md-btn is-mini" onClick={() => dateRef.current?.focus()}>{t('自定义')}</button>
+            </div>
+            <input ref={dateRef} type="datetime-local" value={at} onChange={event => setAt(event.target.value)} />
+            <p className="md-field-hint">{t('到点会在应用内提醒，不需要每次再打开开关。')}</p>
+          </div>
           <div className="md-schedulebox-foot">
             {item.scheduledAt ? <button type="button" className="md-btn is-danger" disabled={busy} onClick={unschedule}>{t('取消排期')}</button> : null}
             <span className="md-grow" />

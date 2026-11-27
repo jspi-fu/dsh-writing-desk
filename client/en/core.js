@@ -17,7 +17,6 @@ export const CORE = {
 
   // 示例数据
   '清空示例数据': 'Clear sample data',
-  '清空': 'Clear',
 
   // 记灵感
   '记下一个灵感': 'New idea',
@@ -30,7 +29,6 @@ export const CORE = {
   '留空就自动取名': 'Leave empty and we’ll name it',
   '来源': 'Source',
   '标签': 'Tags',
-  '放到灵感墙': 'Add to wall',
   '正在读页面…': 'Reading the page…',
   '这个链接已经收过。': 'You’ve already saved this link.',
   '保留原有': 'Keep the old one',
@@ -58,16 +56,13 @@ export const CORE = {
   '（无标题）': '(Untitled)',
   '选择': 'Select',
   '取消选择': 'Deselect',
-  '创作': 'Create',
   '更多操作': 'More actions',
   '删除灵感': 'Delete idea',
   '改好灵感': 'Idea updated',
   '全选': 'Select all',
-  '进入创作': 'Start a draft',
   '合成胶囊': 'Merge into a capsule',
   '解散': 'Dissolve',
   '添加灵感': 'Add ideas',
-  '进入创作会话': 'Start a writing session',
   '用《{title}》进入创作': 'Start a draft from “{title}”',
   '{n} 张': '{n} image{s}',
   '{n} 张灵感': '{n} idea{s}',
@@ -89,6 +84,11 @@ export const CORE = {
   '解散胶囊': 'Dissolve capsule',
   '胶囊 {name}': 'Capsule {name}',
   '移出胶囊': 'Remove from capsule',
+  '打开原网页': 'Open original web page',
+  '打开原文件': 'Open original file',
+  '解散 {n} 张胶囊？': 'Dissolve {n} capsule(s)?',
+  '删除 {n} 项？': 'Delete {n} item(s)?',
+  '灵感会被删除，作品仍保留；胶囊只解散，成员灵感仍在。': 'Ideas are deleted, works stay; capsules are only dissolved and their member ideas stay.',
   '上一页': 'Previous page',
   '下一页': 'Next page',
   '第 {page} / {pages} 页': 'Page {page} of {pages}',
@@ -155,6 +155,63 @@ export const CORE = {
   '图文创作台上下文': 'Writing desk context',
   '素材': 'Material',
 
+  // 全局壳、对话框与反馈
+  '内容（导航）': 'Content',
+  '放弃未保存的修改？': 'Discard unsaved changes?',
+  '这些内容还没有保存，关掉后不会保留。': 'These changes are not saved and will be lost if you close.',
+  '继续编辑': 'Keep editing',
+  '放弃修改': 'Discard changes',
+  '查看全部': 'Show all',
+  '重试中…': 'Retrying…',
+  '失败文件已重试成功': 'Failed files were retried successfully',
+  '{n} 个文件还没传上去': '{n} file(s) still failed to upload',
+
+  // 风格提炼与源文件
+  '收起写回目标': 'Hide write-back target',
+  '写回到风格卡（可选）': 'Write back to a style card (optional)',
+  '覆盖风格文件？': 'Overwrite the style file?',
+  '覆盖规则文件？': 'Overwrite the rules file?',
+  '覆盖保存': 'Overwrite and save',
+  '删除风格': 'Delete style',
+  '全部用上规则': 'Use all rules',
+  '笔': 'Pen', '书': 'Book', '报纸': 'News', '火花': 'Spark', '点子': 'Idea',
+  '灯': 'Lamp', '技术': 'Tech', '数据': 'Data', '工作': 'Work',
+  '日历': 'Calendar', '时间': 'Time', '地点': 'Place', '旅行': 'Travel', '夜色': 'Night',
+  '热烈': 'Energy', '星标': 'Star', '图像': 'Image', '视频': 'Video', '生活': 'Life',
+
+  // 示例数据
+  '清空示例数据（{n}）': 'Clear sample data ({n})',
+  '删除 {n} 条': 'Delete {n}',
+
+  // 排期与提醒
+  '今晚 20:00': 'Tonight 20:00',
+  '明早 09:00': 'Tomorrow 09:00',
+  '自定义': 'Custom',
+  '排到今天': 'Schedule today',
+  '排到明天': 'Schedule tomorrow',
+  '本月排期': 'Scheduled this month',
+  '稍后 1 小时': 'Snooze 1 hour',
+  '今天 {n} 条提醒': '{n} reminder(s) today',
+  '已收起「{title}」': 'Dismissed “{title}”',
+  '该写这条了': 'Time to write this',
+  ' · 整张胶囊 {n} 张素材': ' · {n} items in this capsule',
+  '到点会在应用内提醒，不需要每次再打开开关。': 'Reminders appear in the app when due; no switch to enable each time.',
+  '{date} 的排期': 'Schedule for {date}',
+
+  // 设置与连接
+  '浏览器收件': 'Browser inbox',
+  '默认排版风格': 'Default layout style',
+  '跟随作品': 'Use the work’s style',
+  'DSH创作助手': 'DSH Writing Assistant',
+  '已连接': 'Connected',
+  '未连接': 'Not connected',
+  '装好扩展与工作台，两边会自动配对；收录和发布都不经过模型。': 'Install the assistant and desk; they pair automatically. Capture and publish never go through the model.',
+  'DSH 没开着时收录的内容，会在下次启动后出现在灵感墙。': 'Items captured while DSH is closed appear on the idea wall next time it starts.',
+  '没连接时，重启 DeepSeek Harness 会自动修复注册。': 'If not connected, restart DeepSeek Harness to repair registration.',
+  '全部迁移': 'Migrate all',
+  '只迁移部分…': 'Choose what to migrate…',
+  '迁移这 {n} 组': 'Migrate {n} group(s)',
+
   // 设置 · 从自媒体工作台迁移
 
   // 通用
@@ -183,11 +240,9 @@ export const CORE = {
   '博客园': 'Cnblogs',
   '东方财富': 'Eastmoney',
   '阿里云开发者社区': 'Alibaba Cloud Developer Community',
-  '未配对': 'Not paired',
   // 记创作会话与成稿(desk.js 的 op label);词典唯一来源,重复键已被清理
   '{n} 字': '{n} characters',
   '成稿': 'Produce',
   '保存作品': 'Save work',
   '记录创作会话': 'Record writing session',
-  '本周': 'This week',
 }

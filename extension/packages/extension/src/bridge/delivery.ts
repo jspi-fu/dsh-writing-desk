@@ -106,7 +106,11 @@ export class DeliveryPipeline {
         }
       }
       const markdown = inlineImageRefs(decodeUtf8(articleBytes), images)
-      await this.dispatchArticle(task, markdown, platforms)
+      // 模板化 HTML 已由浏览器渲染好(ADR 0024),图片引用同样要内联成 data URI
+      const html = task.articleHtml
+        ? inlineImageRefs(decodeUtf8(await this.fetchBlob(operationId, 'article-html', Math.max(1, task.articleHtml.shards))), images)
+        : ''
+      await this.dispatchArticle(task, markdown, html, platforms)
       logger.debug(`Task dispatched: ${operationId}`)
     } catch (error) {
       const message = ((error as Error).message || String(error)).slice(0, 200)
@@ -145,14 +149,18 @@ export class DeliveryPipeline {
   private async dispatchArticle(
     task: TaskMeta,
     markdown: string,
+    html: string,
     platforms: string[],
   ): Promise<void> {
-    let htmlContent = ''
-    try {
-      htmlContent = markdownToHtml(markdown)
-    } catch (error) {
-      logger.error('Markdown conversion failed:', error)
-      htmlContent = markdown.replace(/\n/g, '<br>')
+    // 宿主带了 HTML 就用它(预览看到的就是公众号收到的);旧宿主没有才回退转换
+    let htmlContent = html
+    if (!htmlContent) {
+      try {
+        htmlContent = markdownToHtml(markdown)
+      } catch (error) {
+        logger.error('Markdown conversion failed:', error)
+        htmlContent = markdown.replace(/\n/g, '<br>')
+      }
     }
 
     const article = {

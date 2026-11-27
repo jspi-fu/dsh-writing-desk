@@ -80,18 +80,23 @@ test('create_work:胶囊整堆立一篇作品,快照带标题,当前稿从来源
   assert.equal(work.published, undefined)
 })
 
-test('create_work:同一批素材可以反复成稿,每篇独立;成稿即消费排期', () => {
+test('create_work:同源未开始的空作品复用,写过正文后仍独立新建;成稿消费排期会说明', () => {
   const state = seed()
   applyOps(state, [{ op: 'schedule_item', id: 'seed_2', scheduledAt: '2026-11-01T12:00:00.000Z' }])
-  const first = applyOps(state, [{ op: 'create_work', itemIds: ['seed_2'] }]).receipts[0].target
+  const firstResult = applyOps(state, [{ op: 'create_work', itemIds: ['seed_2'] }])
+  const first = firstResult.receipts[0].target
+  assert.match(firstResult.receipts[0].text, /已消费 1 条排期/)
   const second = applyOps(state, [{ op: 'create_work', itemIds: ['seed_2'] }]).receipts[0].target
-  assert.notEqual(first, second)
-  assert.equal(state.works.filter(row => !row.demo).length, 2)
-  // 排期是「到点成稿」的提醒,成稿即消费,不会同一张卡反复提醒
+  assert.equal(first, second, '完全未开始的同源空作品直接复用')
+  assert.equal(state.works.filter(row => !row.demo).length, 1)
   assert.ok(!state.items.find(row => row.id === 'seed_2').scheduledAt, '排期被消费掉了')
-  // 删作品不删素材:来源仍在,作品只是少一篇；首次演示作品不参与这个场景计数
+
+  applyOps(state, [{ op: 'update_work', id: first, rev: 0, article: '已经写过正文' }])
+  const third = applyOps(state, [{ op: 'create_work', itemIds: ['seed_2'] }]).receipts[0].target
+  assert.notEqual(first, third, '写过正文的作品不会被复用覆盖')
+  assert.equal(state.works.filter(row => !row.demo).length, 2)
   applyOps(state, [{ op: 'delete_work', id: first }])
-  assert.deepEqual(state.works.filter(row => !row.demo).map(row => row.id), [second])
+  assert.deepEqual(state.works.filter(row => !row.demo).map(row => row.id), [third])
   assert.ok(state.items.some(row => row.id === 'seed_2'))
 })
 

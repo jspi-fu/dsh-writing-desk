@@ -1,31 +1,14 @@
-// 内容栏目:默认是「我的作品」画廊,可切「流程」看板(ADR 0015)。
-// 作品是唯一的内容实体(ADR 0013):素材只提供来源,正文与发布状态都在作品上。
-//
-// 这一页不是数据表,是作品集:刊名与最近更新的一篇构成卷首,
-// 再往下才是按最近更新排的作品目录。搜索与流程切换仍是高效工具。
+// 内容栏目(ADR 0023):只有两个页签——未发布 / 归档,页签就是页题。
+// 未发布是工作清单:一行一件,先看见「还有哪几篇没发出去」,按最近更新倒序。
+// 归档是作品集:已发布是事实,只有这里值得用杂志的仪式感(卷首主打 + 编号目录)。
 import React from 'react'
-import { PUBLICATION_LABEL, workHasText, workState, workTitle } from '../src/work.js'
-import { EMPTY_LIST, openWork, seenRevOf, setDesk, useDesk } from './desk.js'
-import { Icon, Segmented } from './ui.jsx'
+import { hasUnpublishedChange, isArchived, PUBLICATION_LABEL, workHasText, workState, workTitle } from '../src/work.js'
+import { archiveWork, createWork, deleteWork, EMPTY_LIST, openWork, seenRevOf, setDesk, useDesk } from './desk.js'
+import { Dialog, Icon, IconButton, openMenuAt } from './ui.jsx'
 import { plural, t, useLang } from './i18n.js'
 import { relativeDay } from './util.js'
 
-const STATE_ORDER = ['draft', 'submitted', 'published']
-const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
-
-function useWorks() {
-  const works = useDesk(s => s.state?.works ?? EMPTY_LIST)
-  const query = useDesk(s => s.query).trim().toLowerCase()
-  return React.useMemo(() => {
-    const all = [...works.filter(work => !work.archivedAt)]
-      .sort((a, b) => Date.parse(b.updatedAt ?? b.createdAt ?? 0) - Date.parse(a.updatedAt ?? a.createdAt ?? 0))
-    const rows = query
-      ? all.filter(work => [workTitle(work), ...(work.sourceSnapshot ?? []).map(s => s.title)]
-        .some(value => String(value ?? '').toLowerCase().includes(query)))
-      : all
-    return { all, rows }
-  }, [works, query])
-}
+const byUpdatedDesc = (a, b) => Date.parse(b.updatedAt ?? b.createdAt ?? 0) - Date.parse(a.updatedAt ?? a.createdAt ?? 0)
 
 /** 封面:作品自己的封面优先,没有就落回第一份来源素材的图。 */
 function coverOfWork(work) {
@@ -37,13 +20,149 @@ function coverOfWork(work) {
   return null
 }
 
+/** 搜索只认标题与来源;胶囊名已经不在作品上,不拿来凑匹配。 */
+function matchesQuery(work, needle) {
+  if (!needle) return true
+  const fields = [workTitle(work), ...(work.sourceSnapshot ?? []).map(source => source.title)]
+  return fields.some(value => String(value ?? '').toLowerCase().includes(needle))
+}
+
+/** 投递成功且带回执链接的那一行:归档卡据此给「去草稿箱」,没有就不出现。 */
+function draftUrlOf(work) {
+  const rows = work.publication?.dispatches ?? []
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const row = rows[index]
+    if (row?.ok && row.url) return row.url
+  }
+  return null
+}
+
+function useWorks() {
+  const works = useDesk(s => s.state?.works ?? EMPTY_LIST)
+  const settings = useDesk(s => s.settings)
+  const query = useDesk(s => s.query).trim().toLowerCase()
+  return React.useMemo(() => {
+    // 归档是派生的(ADR 0023):设置开关只改这里的过滤谓词,不改任何数据
+    const flag = { autoArchive: settings?.autoArchive !== false }
+    const all = [...works].sort(byUpdatedDesc)
+    return {
+      unpublished: all.filter(work => !isArchived(work, flag)),
+      archive: all.filter(work => isArchived(work, flag)),
+      search: list => (query ? list.filter(work => matchesQuery(work, query)) : list),
+    }
+  }, [works, settings, query])
+}
+
 function StateBadge({ work }) {
   const state = workState(work)
   return (
     <span className={`md-work-state is-${state}`}>
-      <span className={`md-dot status-${state === 'draft' ? 'draft' : state === 'submitted' ? 'ready' : 'published'}`} />
+      <span className={`md-dot status-${state}`} />
       {t(PUBLICATION_LABEL[state])}
     </span>
+  )
+}
+
+function WorksTabs({ tab, counts, onChange }) {
+  const tabs = [
+    { id: 'unpublished', label: t('未发布'), count: counts.unpublished },
+    { id: 'archive', label: t('归档'), count: counts.archive },
+  ]
+  return (
+    <div className="md-works-tabs" role="tablist" aria-label={t('作品页签')}>
+      {tabs.map(entry => (
+        <button
+          key={entry.id}
+          type="button"
+          role="tab"
+          aria-selected={tab === entry.id}
+          className={`md-works-tab ${tab === entry.id ? 'is-on' : ''}`}
+          onClick={() => onChange(entry.id)}
+        >
+          {entry.label}
+          <span className="md-works-tab-count">{entry.count}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** 搜索作用于当前页签;一件作品都没有时整个框不出现,免得给出打不出结果的入口。 */
+function WorksSearch({ query }) {
+  return (
+    <label className="md-search md-works-search">
+      <Icon name="search" size={16} />
+      <input
+        value={query}
+        onChange={event => setDesk({ query: event.target.value })}
+        placeholder={t('搜索作品标题、来源')}
+        aria-label={t('搜索作品')}
+      />
+      {query ? (
+        <button type="button" className="md-search-clear" aria-label={t('清空搜索')} onClick={() => setDesk({ query: '' })}>
+          <Icon name="close" size={12} />
+        </button>
+      ) : null}
+    </label>
+  )
+}
+
+/** 归档卡上的两种注记:改过但没重新发布、以及还停在平台草稿箱里的那一趟。 */
+function ArchiveNotes({ work }) {
+  const url = draftUrlOf(work)
+  return (
+    <>
+      {hasUnpublishedChange(work) ? <span className="md-work-change">{t('有改动·未重新发布')}</span> : null}
+      {url ? (
+        <a
+          className="md-work-draftbox"
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          title={t('去草稿箱')}
+          onClick={event => event.stopPropagation()}
+          onKeyDown={event => event.stopPropagation()}
+        >
+          {t('去草稿箱')}
+          <Icon name="upRight" size={12} />
+        </a>
+      ) : null}
+    </>
+  )
+}
+
+/** 未发布的一行:封面缩略 → 标题 → 状态与时间,右侧 ⋯ 只放归档与删除。 */
+function WorkRow({ work, onDelete }) {
+  const poster = coverOfWork(work)
+  const title = workTitle(work) || t('（无标题）')
+  const fresh = (work.current?.rev ?? 0) > seenRevOf(work.id)
+  const menu = event => openMenuAt(event, [
+    { label: t('归档'), icon: 'folder', onSelect: () => archiveWork(work.id) },
+    { label: t('删除'), icon: 'trash', danger: true, onSelect: () => onDelete(work) },
+  ])
+  return (
+    <div className={`md-work-row ${fresh ? 'is-fresh' : ''}`}>
+      <button
+        type="button"
+        className="md-work-row-open"
+        onClick={() => openWork(work.id)}
+        title={title}
+        aria-label={t('打开作品《{title}》', { title })}
+      >
+        <span className={`md-work-row-art ${poster ? '' : 'is-void'}`}>
+          {poster ? <img src={poster} alt="" loading="lazy" draggable={false} /> : null}
+        </span>
+        <span className="md-work-row-copy">
+          <strong className="md-work-row-title">{title}</strong>
+          <span className="md-work-row-meta">
+            <StateBadge work={work} />
+            <span>{relativeDay(work.updatedAt ?? work.createdAt)}</span>
+            {!workHasText(work) ? <span className="md-work-no-text">{t('还没有正文')}</span> : null}
+          </span>
+        </span>
+      </button>
+      <IconButton icon="more" label={t('更多')} onClick={menu} className="md-work-row-more" />
+    </div>
   )
 }
 
@@ -54,13 +173,23 @@ function WorkCard({ work, index }) {
   const fresh = (work.current?.rev ?? 0) > seenRevOf(work.id)
   const sources = work.sourceSnapshot ?? []
   const firstSource = sources[0]?.title || t('（无标题）')
+  const open = () => openWork(work.id)
   return (
-    <button
-      type="button"
+    <div
       className={`md-work-card ${fresh ? 'is-fresh' : ''}`}
-      onClick={() => openWork(work.id)}
+      role="button"
+      tabIndex={0}
       title={title}
       aria-label={t('打开作品《{title}》', { title })}
+      onClick={open}
+      onKeyDown={event => {
+        // 卡里还有外链与菜单:只有焦点在卡本身时才把回车当成打开
+        if (event.target !== event.currentTarget) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          open()
+        }
+      }}
       style={{ animationDelay: `${Math.min(index, 8) * 35}ms` }}
     >
       <span className={`md-work-art ${poster ? '' : 'is-type'}`}>
@@ -74,19 +203,20 @@ function WorkCard({ work, index }) {
         <span className="md-work-meta">
           <StateBadge work={work} />
           {!workHasText(work) ? <span className="md-work-no-text">{t('还没有正文')}</span> : null}
-          <span className="md-work-date">{relativeDay(work.updatedAt ?? work.createdAt)}</span>
+          <span>{relativeDay(work.updatedAt ?? work.createdAt)}</span>
         </span>
         {sources.length ? (
           <span className="md-work-source-line" title={sources.map(s => s.title || t('（无标题）')).join(' / ')}>
             {t('来自《{title}》', { title: firstSource })}{sources.length > 1 ? ` +${sources.length - 1}` : ''}
           </span>
         ) : null}
+        <span className="md-work-card-foot"><ArchiveNotes work={work} /></span>
       </span>
-    </button>
+    </div>
   )
 }
 
-/** 最近更新的一篇占卷首主打位；状态、日期、来源与目录卡保持同一语义。 */
+/** 最近更新的一篇占卷首主打位;状态、日期、来源与目录卡保持同一语义。 */
 function WorkFeature({ work }) {
   const poster = coverOfWork(work)
   const title = workTitle(work) || t('（无标题）')
@@ -94,13 +224,22 @@ function WorkFeature({ work }) {
   const fresh = (work.current?.rev ?? 0) > seenRevOf(work.id)
   const sources = work.sourceSnapshot ?? []
   const firstSource = sources[0]?.title || t('（无标题）')
+  const open = () => openWork(work.id)
   return (
-    <button
-      type="button"
+    <div
       className={`md-work-feature ${fresh ? 'is-fresh' : ''}`}
-      onClick={() => openWork(work.id)}
+      role="button"
+      tabIndex={0}
       title={title}
       aria-label={t('打开作品《{title}》', { title })}
+      onClick={open}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget) return
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          open()
+        }
+      }}
     >
       <span className="md-work-feature-copy">
         <strong className="md-work-feature-title">{title}</strong>
@@ -111,18 +250,19 @@ function WorkFeature({ work }) {
         ) : null}
         <span className="md-work-feature-foot">
           <StateBadge work={work} />
-          <span className="md-work-date">{relativeDay(work.updatedAt ?? work.createdAt)}</span>
+          <span>{relativeDay(work.updatedAt ?? work.createdAt)}</span>
+          <ArchiveNotes work={work} />
           <span className="md-work-feature-open" aria-hidden="true"><Icon name="chevR" size={15} /></span>
         </span>
       </span>
       <span className="md-work-feature-art">
-        <span className={`md-work-art is-feature ${poster ? '' : 'is-type'}`}>
+        <span className={`md-work-art ${poster ? '' : 'is-type'}`}>
           {poster
             ? <img src={poster} alt="" loading="eager" draggable={false} />
             : <strong>{coverText || title}</strong>}
         </span>
       </span>
-    </button>
+    </div>
   )
 }
 
@@ -148,58 +288,6 @@ function CatalogueHead({ count, query }) {
   )
 }
 
-function WorksHero({ total, query, mode, onMode }) {
-  const now = new Date()
-  const date = `${now.getFullYear()} · ${t('{m} 月 {d} 日', { m: now.getMonth() + 1, d: now.getDate(), mon: now.toLocaleString('en-US', { month: 'short' }) })} · ${t(WEEKDAYS[now.getDay()])}`
-  return (
-    <header className={`md-works-hero ${total ? '' : 'is-empty'}`}>
-      <div className="md-works-masthead">
-        <h1 className="md-works-title">{t('我的作品')}</h1>
-        <p className="md-works-deck">{t('你写下的，会留在这里。')}</p>
-        <time className="md-hero-date" dateTime={now.toISOString()}>{date}</time>
-      </div>
-      {!total ? (
-        <div className="md-works-empty">
-          <span className="md-works-empty-mark" aria-hidden="true"><em>01</em><i /></span>
-          <div className="md-works-empty-copy">
-            <h2>{t('第一篇')}</h2>
-            <p className="md-works-lede">{t('从灵感墙点「成稿」，第一篇作品就会出现在这里。')}</p>
-            <button type="button" className="md-works-go" onClick={() => setDesk({ view: 'home' })}>
-              <Icon name="wall" size={14} />
-              {t('去灵感墙')}
-              <Icon name="chevR" size={12} />
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="md-works-tools">
-          <label className="md-search md-works-search">
-            <Icon name="search" size={16} />
-            <input
-              value={query}
-              onChange={e => setDesk({ query: e.target.value })}
-              placeholder={t('搜索作品标题、来源')}
-              aria-label={t('搜索作品')}
-            />
-            {query ? (
-              <button type="button" className="md-search-clear" aria-label={t('清空搜索')} onClick={() => setDesk({ query: '' })}>
-                <Icon name="close" size={12} />
-              </button>
-            ) : null}
-          </label>
-          <span className="md-works-tools-gap" />
-          <Segmented
-            label={t('显示方式')}
-            value={mode}
-            onChange={onMode}
-            options={[{ value: 'gallery', label: t('我的作品') }, { value: 'pipeline', label: t('流程') }]}
-          />
-        </div>
-      )}
-    </header>
-  )
-}
-
 function NoResults() {
   return (
     <div className="md-works-nomatch">
@@ -209,78 +297,93 @@ function NoResults() {
   )
 }
 
-// 流程看板只按状态列展示,不允许拖拽改状态(ADR 0015):状态是发布结果,不是手动摆位。
-function Pipeline({ works }) {
+/** 未发布空态:先给「写一篇」(无来源的空作品直接进编辑器),再给「去灵感墙」。 */
+function EmptyUnpublished() {
+  const write = async () => {
+    const id = await createWork({})
+    if (id) openWork(id)
+  }
   return (
-    <div className="md-pipeline">
-      {STATE_ORDER.map((state) => {
-        const rows = works.filter(work => workState(work) === state)
-        return (
-          <section key={state} className="md-pipeline-col" aria-label={t(PUBLICATION_LABEL[state])}>
-            <header className="md-pipeline-head">
-              <span className={`md-dot status-${state === 'draft' ? 'draft' : state === 'submitted' ? 'ready' : 'published'}`} />
-              <h3>{t(PUBLICATION_LABEL[state])}</h3>
-              <b>{rows.length}</b>
-            </header>
-            <div className="md-pipeline-list">
-              {rows.map(work => (
-                <button type="button" key={work.id} className="md-pipeline-item" onClick={() => openWork(work.id)}>
-                  <span>{workTitle(work) || t('（无标题）')}</span>
-                  <time>{relativeDay(work.updatedAt ?? work.createdAt)}</time>
-                </button>
-              ))}
-              {!rows.length ? <p className="md-pipeline-empty">{t('这里还是空的。')}</p> : null}
-            </div>
-          </section>
-        )
-      })}
-    </div>
-  )
-}
-
-/** 会话写回签收:rev 比上次签收新的作品以题名签宣布,点开作品即签收。 */
-function IntakeBar({ works }) {
-  const pending = works.filter(work => (work.current?.rev ?? 0) > seenRevOf(work.id))
-  if (!pending.length) return null
-  return (
-    <div className="md-intake" role="region" aria-label={t('写回签收')}>
-      <span className="md-intake-label"><Icon name="spark" size={13} />{t('写回签收')}</span>
-      <div className="md-intake-chips">
-        {pending.map(work => (
-          <button key={work.id} type="button" className="md-intake-chip" title={t('会话写回')} onClick={() => openWork(work.id)}>
-            {workTitle(work) || t('（无标题）')}
-          </button>
-        ))}
+    <div className="md-works-empty">
+      <p className="md-works-empty-said">{t('还没有未发布的作品。')}</p>
+      <div className="md-works-empty-acts">
+        <button type="button" className="md-btn is-primary" onClick={write}>
+          <Icon name="pen" size={14} />
+          {t('写一篇')}
+        </button>
+        <button type="button" className="md-btn" onClick={() => setDesk({ view: 'home' })}>
+          <Icon name="wall" size={14} />
+          {t('去灵感墙')}
+        </button>
       </div>
     </div>
   )
 }
 
+/** 归档空态只说明这里会收到什么:发布是动作,不是这一页的待办。 */
+function EmptyArchive() {
+  return (
+    <div className="md-works-empty">
+      <p className="md-works-empty-said">{t('发布过的作品会收在这里。')}</p>
+    </div>
+  )
+}
+
+function DeleteWorkDialog({ work, onClose }) {
+  useLang()
+  if (!work) return null
+  const title = workTitle(work) || t('（无标题）')
+  return (
+    <Dialog title={t('删除作品')} onClose={onClose} width={420}>
+      <div className="md-form">
+        <p className="md-muted">{t('删除《{title}》？来源素材会留着，还能再成稿。', { title })}</p>
+        <div className="md-form-foot">
+          <span className="md-grow" />
+          <button type="button" className="md-btn" onClick={onClose}>{t('取消')}</button>
+          <button
+            type="button"
+            className="md-btn is-danger"
+            onClick={() => { onClose(); deleteWork(work.id) }}
+          >
+            {t('删除')}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
 export function ContentView() {
   useLang()
-  const [mode, setMode] = React.useState('gallery')
-  const { all, rows } = useWorks()
+  // 默认停在「未发布」:没发出去的那几篇才是这一页的活儿
+  const [tab, setTab] = React.useState('unpublished')
+  const [pendingDelete, setPendingDelete] = React.useState(null)
+  const { unpublished, archive, search } = useWorks()
   const query = useDesk(s => s.query)
-  const total = all.length
+  const pool = tab === 'archive' ? archive : unpublished
+  const rows = search(pool)
   return (
     <div className="md-page md-works-page">
-      <WorksHero total={total} query={query} mode={mode} onMode={setMode} />
-      {total ? (
+      <header className="md-works-head">
+        <WorksTabs tab={tab} counts={{ unpublished: unpublished.length, archive: archive.length }} onChange={setTab} />
+        {pool.length ? <WorksSearch query={query} /> : null}
+      </header>
+      {!pool.length ? (
+        tab === 'archive' ? <EmptyArchive /> : <EmptyUnpublished />
+      ) : !rows.length ? (
+        <NoResults />
+      ) : tab === 'archive' ? (
         <>
-          {rows.length ? <IntakeBar works={rows} /> : null}
-          {mode === 'gallery' ? (
-            <>
-              <CatalogueHead count={rows.length} query={Boolean(query.trim())} />
-              {rows.length ? (
-                <>
-                  <WorkFeature work={rows[0]} />
-                  {rows.length > 1 ? <Gallery works={rows.slice(1)} offset={1} /> : null}
-                </>
-              ) : <NoResults />}
-            </>
-          ) : rows.length ? <Pipeline works={rows} /> : <NoResults />}
+          <CatalogueHead count={rows.length} query={Boolean(query.trim())} />
+          <WorkFeature work={rows[0]} />
+          {rows.length > 1 ? <Gallery works={rows.slice(1)} offset={1} /> : null}
         </>
-      ) : null}
+      ) : (
+        <div className="md-work-list">
+          {rows.map(work => <WorkRow key={work.id} work={work} onDelete={setPendingDelete} />)}
+        </div>
+      )}
+      <DeleteWorkDialog work={pendingDelete} onClose={() => setPendingDelete(null)} />
     </div>
   )
 }

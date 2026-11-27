@@ -1,7 +1,8 @@
 // Markdown 编辑区：单个 CodeMirror 6 视图，光标行露出原文，其余行就地渲染。
+// mode='source'（ADR 0024 双栏左栏）只做语法高亮，不隐去任何标记——右边已经在渲染了。
 import React, { useEffect, useRef, useState } from 'react'
 import css from './md-cm.css'
-import { Annotation, Compartment, EditorState, RangeSetBuilder } from '@codemirror/state'
+import { Annotation, Compartment, EditorState, Facet, RangeSetBuilder } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, drawSelection, highlightActiveLine, keymap } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 
@@ -18,6 +19,10 @@ const FENCE = /^\s*```/
 const FRONTMATTER_EDGE = /^---\s*$/
 const FENCE_LOOKBACK = 400 // 回溯围栏状态的上限，避免全文档遍历
 const FRONTMATTER_LIMIT = 100 // 查找 frontmatter 结束行的上限
+
+// 源码模式随 Compartment 切换，装饰插件按 Facet 读当前模式，
+// 这样宽窄屏跨界时只重算装饰，不重建视图（undo 历史、光标、滚动都在）。
+const sourceMode = Facet.define({ combine: values => values[values.length - 1] ?? false })
 
 // 同一位置上的排序权重：行装饰先挂、被隐去的语法符其次、行内标记最后。
 const RANK_LINE = 0
@@ -78,11 +83,12 @@ function fenceOpenBefore(state, lineNumber) {
 }
 
 // 行内语法：代码优先解析，后解析的匹配不跨越已占用的区间
-function addInline(items, line) {
+function addInline(items, line, source) {
   const text = line.text
   const used = new Uint8Array(text.length)
   const mark = (deco, from, to) => items.push({ from: line.from + from, to: line.from + to, rank: RANK_MARK, deco })
-  const hide = (from, to) => items.push({ from: line.from + from, to: line.from + to, rank: RANK_REPLACE, deco: HIDDEN })
+  // 源码模式只给语法上色，一个字符都不隐去
+  const hide = source ? () => {} : (from, to) => items.push({ from: line.from + from, to: line.from + to, rank: RANK_REPLACE, deco: HIDDEN })
 
   const code = /`([^`\n]+)`/g
   for (let match = code.exec(text); match; match = code.exec(text)) {
@@ -146,7 +152,7 @@ function addInline(items, line) {
 }
 
 // 行级语法。光标/选区覆盖的行只上加行类，不隐藏任何标记
-function addLine(items, line, selection, frontmatterEnd, inFence) {
+function addLine(items, line, selection, frontmatterEnd, inFence, source) {
   const text = line.text
   const active = selection.some(range => range.from <= line.to && range.to >= line.from)
   const lineDeco = deco => items.push({ from: line.from, to: line.from, rank: RANK_LINE, deco })
@@ -170,23 +176,23 @@ function addLine(items, line, selection, frontmatterEnd, inFence) {
   const bullet = BULLET.exec(text)
   if (heading) {
     lineDeco(headingLines[heading[1].length])
-    if (!active) hidePrefix(heading[0].length)
+    if (!active && !source) hidePrefix(heading[0].length)
   } else if (quote) {
     lineDeco(QUOTE_LINE)
-    if (!active) hidePrefix(quote[0].length)
+    if (!active && !source) hidePrefix(quote[0].length)
   } else if (bullet) {
     const indent = bullet[1].length
     lineDeco(bulletLine(indent))
     // 只隐去标记字符，标记后的空格留下，圆点由 CSS 画在同一缩进处
-    if (!active) items.push({ from: line.from + indent, to: line.from + indent + 1, rank: RANK_REPLACE, deco: HIDDEN })
+    if (!active && !source) items.push({ from: line.from + indent, to: line.from + indent + 1, rank: RANK_REPLACE, deco: HIDDEN })
   } else if (ORDERED.test(text)) {
     lineDeco(ORDERED_LINE)
   } else if (text.includes('|')) {
     lineDeco(TABLE_LINE)
   }
 
-  if (active) lineDeco(RAW_LINE)
-  else addInline(items, line)
+  if (active && !source) lineDeco(RAW_LINE)
+  else addInline(items, line, source)
 }
 
 // 只扫描可见区域，避免全文档遍历；RangeSetBuilder 按 from 升序写入
@@ -194,6 +200,7 @@ function buildDecorations(view) {
   const state = view.state
   const selection = state.selection.ranges
   const frontmatterEnd = findFrontmatterEnd(state)
+  const source = state.facet(sourceMode)
   const items = []
 
   for (const range of view.visibleRanges) {
@@ -202,7 +209,7 @@ function buildDecorations(view) {
     let pos = range.from
     while (pos <= range.to) {
       const line = state.doc.lineAt(pos)
-      addLine(items, line, selection, frontmatterEnd, inFence)
+      addLine(items, line, selection, frontmatterEnd, inFence, source)
       if (line.number > frontmatterEnd && FENCE.test(line.text)) inFence = !inFence
       if (line.to >= state.doc.length) break
       pos = line.to + 1
@@ -227,7 +234,9 @@ class LivePreview {
       return
     }
     const forced = update.transactions.some(tr => tr.annotation(forceRefresh))
-    if (forced || update.docChanged || update.selectionSet || update.viewportChanged) {
+    // 换模式是一次 reconfigure：文档与选区都没动，但装饰必须按新模式重算
+    const switched = update.transactions.some(tr => tr.reconfigured)
+    if (forced || switched || update.docChanged || update.selectionSet || update.viewportChanged) {
       this.decorations = buildDecorations(update.view)
     }
   }
@@ -239,16 +248,56 @@ function labelAttributes(label) {
   return EditorView.contentAttributes.of(label ? { 'aria-label': label } : {})
 }
 
-export function MarkdownEditorPane({ value = '', onChange, placeholder, ariaLabel, className = '', minHeight = 320, footer = null }) {
+export const MarkdownEditorPane = React.forwardRef(function MarkdownEditorPane({ value = '', onChange, placeholder, ariaLabel, className = '', minHeight = 320, footer = null, readOnly = false, mode = 'rich' }, ref) {
   const hostRef = useRef(null)
   const viewRef = useRef(null)
   const compartmentRef = useRef(null)
+  const modeCompartmentRef = useRef(null)
   const composingRef = useRef(false)
   const lastReportedRef = useRef(value ?? '')
   // 组合期间父组件回写的值先记下来，组合结束再补一次，不能就地丢弃
   const pendingValueRef = useRef(null)
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
+
+  // 格式工具条的命令口：一次 CM 事务，回声走 updateListener → onChange，与打字同一条路。
+  React.useImperativeHandle(ref, () => ({
+    wrap(before, after = before, placeholder = '') {
+      const view = viewRef.current
+      if (!view || view.destroyed || view.composing || composingRef.current) return
+      const { from, to } = view.state.selection.main
+      const selected = view.state.doc.sliceString(from, to)
+      const unwrapped = selected.length >= before.length + after.length &&
+        selected.startsWith(before) && selected.endsWith(after)
+      const inner = unwrapped ? selected.slice(before.length, selected.length - after.length) : (selected || placeholder)
+      const insert = unwrapped ? inner : before + inner + after
+      view.dispatch({
+        changes: { from, to, insert },
+        selection: {
+          anchor: from + (unwrapped ? 0 : before.length),
+          head: from + (unwrapped ? inner.length : before.length + inner.length),
+        },
+        scrollIntoView: true,
+      })
+      view.focus()
+    },
+    line(prefix, strip) {
+      const view = viewRef.current
+      if (!view || view.destroyed || view.composing || composingRef.current) return
+      const { from, to } = view.state.selection.main
+      const first = view.state.doc.lineAt(from).number
+      const last = view.state.doc.lineAt(to).number
+      const changes = []
+      for (let n = first; n <= last; n++) {
+        const line = view.state.doc.line(n)
+        const body = line.text.replace(strip, '')
+        const next = prefix + body
+        if (next !== line.text) changes.push({ from: line.from, to: line.to, insert: next })
+      }
+      if (changes.length) view.dispatch({ changes, scrollIntoView: true })
+      view.focus()
+    },
+  }), [])
 
   // 空文状态只决定占位符是否显示，变动时才 setState
   const [empty, setEmpty] = useState((value ?? '') === '')
@@ -264,16 +313,21 @@ export function MarkdownEditorPane({ value = '', onChange, placeholder, ariaLabe
     if (!host) return
     const labelCompartment = new Compartment()
     compartmentRef.current = labelCompartment
+    const modeCompartment = new Compartment()
+    modeCompartmentRef.current = modeCompartment
     const view = new EditorView({
       state: EditorState.create({
         doc: value ?? '',
         extensions: [
           history(),
+          EditorState.readOnly.of(readOnly),
+          EditorView.editable.of(!readOnly),
           drawSelection(),
           highlightActiveLine(),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           EditorView.lineWrapping,
           livePreview,
+          modeCompartment.of(sourceMode.of(mode === 'source')),
           labelCompartment.of(labelAttributes(ariaLabel)),
           EditorView.updateListener.of(update => {
             if (!update.docChanged) return
@@ -356,9 +410,17 @@ export function MarkdownEditorPane({ value = '', onChange, placeholder, ariaLabe
       view.destroy()
       viewRef.current = null
       compartmentRef.current = null
+      modeCompartmentRef.current = null
       composingRef.current = false
     }
   }, [])
+
+  useEffect(() => {
+    const view = viewRef.current
+    const compartment = modeCompartmentRef.current
+    if (!view || !compartment) return
+    view.dispatch({ effects: compartment.reconfigure(sourceMode.of(mode === 'source')) })
+  }, [mode])
 
   useEffect(() => {
     const view = viewRef.current
@@ -391,4 +453,4 @@ export function MarkdownEditorPane({ value = '', onChange, placeholder, ariaLabe
       {footer}
     </div>
   )
-}
+})

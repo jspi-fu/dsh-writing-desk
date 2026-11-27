@@ -4,22 +4,47 @@
 
 const hasText = value => typeof value === 'string' && value.trim().length > 0
 
-/** 发布记录的三态(ADR 0013):草稿 → 已投递(机器回执)→ 已发布(用户确认)。 */
-const PUBLICATION_STATES = ['draft', 'submitted', 'published']
-export const PUBLICATION_LABEL = { draft: '草稿', submitted: '已投递', published: '已发布' }
+/** 发布记录只有两态(ADR 0023):投递即发布,逐平台结果留在 publication.dispatches 里。 */
+const PUBLICATION_STATES = ['draft', 'published']
+export const PUBLICATION_LABEL = { draft: '草稿', published: '已发布' }
 
-/** current 里允许写、允许冻结的字段;rev 与时间戳由写入口维护。 */
-export const CURRENT_FIELDS = ['title', 'coverText', 'article', 'cover', 'images', 'intent', 'review']
+/** current 里允许写、允许冻结的字段;rev 与时间戳由写入口维护。themeId 是这套模板(ADR 0024)。 */
+export const CURRENT_FIELDS = ['title', 'coverText', 'article', 'cover', 'images', 'intent', 'review', 'themeId']
+
+/** 从请求/回执里取当前稿快照,只保留可冻结字段;rev 单独随快照传递。 */
+export function currentSnapshot(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const snapshot = { rev: value.rev }
+  for (const field of CURRENT_FIELDS) if (value[field] !== undefined) snapshot[field] = value[field]
+  return snapshot
+}
 
 /** 一篇作品是否已有正文(空草稿可以在作品页直接删,不算写过)。 */
 export function workHasText(work) {
   return hasText(work?.current?.article)
 }
 
-/** 作品状态:发布记录说了算,缺省是草稿。 */
+/** 同源空作品是否完全没开始:可安全复用,不覆盖用户已经写下的任何内容。 */
+export function isUntouchedEmptyWork(work, sourceItemIds, sourceCapsuleIds) {
+  if (!work || work.archivedAt || work.published || workState(work) !== 'draft') return false
+  if ((work.publication?.dispatches ?? []).length || (work.sessionIds ?? []).length) return false
+  if (workHasText(work)) return false
+  const current = work.current ?? {}
+  if (current.cover || (current.images ?? []).length || current.intent || current.review || hasText(current.coverText)) return false
+  const same = (a, b) => [...a].sort().join('\u0000') === [...b].sort().join('\u0000')
+  if (!same(work.sourceItemIds ?? [], sourceItemIds) || !same(work.sourceCapsuleIds ?? [], sourceCapsuleIds)) return false
+  const expectedTitle = (work.sourceSnapshot ?? [])[0]?.title ?? ''
+  return !hasText(current.title) || current.title === expectedTitle
+}
+
+/**
+ * 作品状态:发布记录说了算,缺省是草稿。
+ * 认不出的历史值(submitted 等)当成已发布:那个值只可能由成功回执写过(ADR 0023)。
+ */
 export function workState(work) {
   const status = work?.publication?.status
-  return PUBLICATION_STATES.includes(status) ? status : 'draft'
+  if (status === undefined || status === null) return 'draft'
+  return PUBLICATION_STATES.includes(status) ? status : 'published'
 }
 
 /** 作品标题:当前稿标题;新作品还没写标题时退回来源标题。 */
@@ -34,14 +59,25 @@ function sourceTitle(work) {
   return hasText(first?.title) ? first.title : ''
 }
 
-/** 一个素材被哪些作品引用(只算没归档的)。蓝点与成稿历史都按它派生。 */
+/**
+ * 一个素材被哪些作品引用。归档不解绑素材(ADR 0023):归档一篇不能让它掉回「未用」,
+ * 所以这里只看引用,不看 archivedAt。
+ */
 export function worksOfItem(state, itemId) {
-  return (state?.works ?? []).filter(work => !work.archivedAt && (work.sourceItemIds ?? []).includes(itemId))
+  return (state?.works ?? []).filter(work => (work.sourceItemIds ?? []).includes(itemId))
 }
 
 /** 素材是否已用:只要任一作品引用它,就派生为已用(ADR 0013,不存布尔值)。 */
 export function isUsed(state, itemId) {
   return worksOfItem(state, itemId).length > 0
+}
+
+/**
+ * 作品是否算归档(ADR 0023):归档是派生的——已发布就是归档,手动归档另写 archivedAt。
+ * 开关由调用方传进来,这里不读 settings,纯函数才能被 Host 与 Client 共用。
+ */
+export function isArchived(work, { autoArchive = true } = {}) {
+  return Boolean(work?.archivedAt) || (autoArchive && workState(work) === 'published')
 }
 
 /** 当前稿与冻结的发布稿是否已经不一致——作品页据此标「有未发布改动」。 */

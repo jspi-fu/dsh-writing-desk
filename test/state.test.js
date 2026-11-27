@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { EVENTS, awaitingSchedule, isScheduled, reduce, reminderDue } from '../src/state.js'
 import { migrateState } from '../src/seed.js'
+import { hasUnpublishedChange } from '../src/work.js'
 
 const NOW = '2026-11-17T10:00:00.000Z'
 
@@ -90,7 +91,7 @@ test('到点该提醒:排期已过、没关提示、没确认过才亮', () => {
   assert.equal(reminderDue({ ...due, remindedAt: '2026-11-17T08:30:00.000Z' }, new Date(NOW)), true, '回执早于这一次排期')
 })
 
-test('待排期:没父条目、没排期、也没被任何未归档作品引用', () => {
+test('待排期:没父条目、没排期、也没被任何作品引用', () => {
   const state = { items: [{ ...item({ id: 'it_a' }) }, { ...item({ id: 'it_b' }) }], works: [] }
   assert.equal(awaitingSchedule(state, state.items[0]), true)
   // 有父条目(胶囊成员的线索)不进待排期
@@ -101,9 +102,9 @@ test('待排期:没父条目、没排期、也没被任何未归档作品引用'
   state.works = [{ id: 'w1', sourceItemIds: ['it_a'], current: { rev: 0 } }]
   assert.equal(awaitingSchedule(state, state.items[0]), false)
   assert.equal(awaitingSchedule(state, state.items[1]), true)
-  // 归档作品不算「已用」,素材回来
+  // 归档与已用解耦(ADR 0023):引用它的作品归档了,素材照样算已用
   state.works = [{ id: 'w1', sourceItemIds: ['it_a'], archivedAt: NOW, current: { rev: 0 } }]
-  assert.equal(awaitingSchedule(state, state.items[0]), true)
+  assert.equal(awaitingSchedule(state, state.items[0]), false)
 })
 
 test('无效状态事件、找不到的灵感都直接报错', () => {
@@ -124,4 +125,20 @@ test('migrateState 无害清除旧数据里的遗留草稿字段与 production',
   assert.equal(state.works.length, 1)
   assert.equal(state.works[0].current.article, '旧成稿')
   assert.equal(state.works[0].publication.status, 'published')
+})
+
+test('migrateState:历史「已投递」归一成已发布,没有可确认的冻结稿就不写', () => {
+  const state = {
+    items: [],
+    works: [
+      { id: 'w_old', sourceItemIds: [], current: { title: '旧稿', rev: 1 }, publication: { status: 'submitted', submittedAt: NOW } },
+      { id: 'w_draft', sourceItemIds: [], current: { rev: 0 }, publication: { status: 'draft' } },
+    ],
+  }
+  migrateState(state)
+  // 投递即发布(ADR 0023):submitted 退场后按已发布读
+  assert.equal(state.works[0].publication.status, 'published')
+  assert.equal(state.works[0].published, undefined, '没有可确认的发布稿就不伪造')
+  assert.equal(hasUnpublishedChange(state.works[0]), false, '降级为「没有未发布改动」')
+  assert.equal(state.works[1].publication.status, 'draft')
 })

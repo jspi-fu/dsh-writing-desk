@@ -17,6 +17,15 @@ let snapshot = {
 // 每次返回新 [] 会让 useSyncExternalStore 认为快照一直在变,触发 React #185 无限渲染
 export const EMPTY_LIST = []
 const listeners = new Set()
+let workFlush = null
+
+export function setWorkFlush(fn) {
+  workFlush = fn
+}
+
+export async function flushWork() {
+  return workFlush ? workFlush() : true
+}
 
 export function getDesk() {
   return snapshot
@@ -52,14 +61,14 @@ async function request(path, body) {
 }
 
 let toastTimer = null
-export function toast(text, { undo = false, error = false } = {}) {
+export function toast(text, { undo = false, error = false, details = [], retry = null } = {}) {
   clearTimeout(toastTimer)
-  setDesk({ toast: { text, undo, error, key: Date.now() } })
-  toastTimer = setTimeout(() => setDesk({ toast: null }), undo || text.length > 24 ? 6000 : 3200)
+  setDesk({ toast: { text, undo, error, details, retry, key: Date.now() } })
+  if (!error) toastTimer = setTimeout(() => setDesk({ toast: null }), undo || text.length > 24 ? 6000 : 3200)
 }
 
-export function report(err) {
-  toast(err.message || String(err), { error: true })
+export function report(err, options = {}) {
+  toast(err.message || String(err), { error: true, ...options })
 }
 
 export async function loadDesk() {
@@ -89,16 +98,16 @@ export async function refreshState() {
   }
 }
 
-export async function dispatchOps(ops, { label = t('操作'), undoable = true, silent = false, quiet = false } = {}) {
+export async function dispatchOps(ops, { label = t('操作'), undoable = true, silent = false, quiet = false, retry = null } = {}) {
   try {
     const data = await request('ops', { ops, label, undoable })
     // 整批失败时没有产生撤销记录,canUndo 保持原值——否则 Ctrl+Z 撤的是上一条无关操作
     setDesk({ state: data.state, canUndo: data.errors?.length ? snapshot.canUndo : (undoable || snapshot.canUndo) })
-    if (!quiet && data.errors?.length) toast(data.errors[0], { error: true })
+    if (!quiet && data.errors?.length) toast(data.errors[0], { error: true, details: data.errors, retry })
     else if (!silent && data.receipts?.[0]) toast(data.receipts[0].text, { undo: undoable })
     return data
   } catch (err) {
-    if (!quiet) report(err)
+    if (!quiet) report(err, { retry })
     return null
   }
 }
@@ -121,7 +130,7 @@ export function openItem(id) {
 // 作品编辑器(ADR 0014/0015):作品的唯一人工入口。素材本身仍走统一编辑对话框(ADR 0007)。
 export function openWork(id) {
   setDesk(s => {
-    markIntake(id, readWorkRev(s.state, id))
+    markSeen(id, readWorkRev(s.state, id))
     return { workId: id }
   })
 }
@@ -134,8 +143,9 @@ function readWorkRev(state, workId) {
   return (state?.works ?? []).find(work => work.id === workId)?.current?.rev ?? 0
 }
 
-// 已读签收记录:作品 id → 已看过的 rev,内容页据此宣布「已写回」
-function readIntake() {
+// 已读水位:作品 id → 打开时看到的 rev。只服务作品页那个「会话又写回了一版」的细环,
+// 不再有签收动作(ADR 0023)。键名沿用旧称 writing-desk-intake——改名等于把所有人已读水位清零。
+function readSeen() {
   try {
     const raw = JSON.parse(localStorage.getItem('writing-desk-intake') ?? '{}')
     return raw && typeof raw === 'object' ? raw : {}
@@ -145,15 +155,15 @@ function readIntake() {
 }
 
 export function seenRevOf(id) {
-  return readIntake()[id] ?? 0
+  return readSeen()[id] ?? 0
 }
 
-function markIntake(id, rev) {
+function markSeen(id, rev) {
   if (!id || typeof rev !== 'number') return
-  const intake = readIntake()
-  if ((intake[id] ?? 0) >= rev) return
-  intake[id] = rev
-  try { localStorage.setItem('writing-desk-intake', JSON.stringify(intake)) } catch { /* 隐私模式等存不进就当作没签收 */ }
+  const seen = readSeen()
+  if ((seen[id] ?? 0) >= rev) return
+  seen[id] = rev
+  try { localStorage.setItem('writing-desk-intake', JSON.stringify(seen)) } catch { /* 隐私模式等存不进就当作没看过 */ }
 }
 
 // 胶囊对话框:重命名、看成员、解散
@@ -221,41 +231,7 @@ export async function pickFolder(initial = '') {
   }
 }
 
-export async function saveWorkFiles(id, { pick = false } = {}) {
-  try {
-    const data = await request('work/save', pick ? { id, pick: true } : { id })
-    if (data.canceled) return false
-    setDesk({ state: data.state })
-    const where = data.backups?.length
-      ? t('已保存到 {path}。你在文件夹里改过的稿子另存成了 {names}', { path: data.path, names: data.backups.join(lang() === 'en' ? ', ' : '、') })
-      : t('已保存到 {path}', { path: data.path })
-    toast(where)
-    return true
-  } catch (err) {
-    report(err)
-    return false
-  }
-}
-
-export async function revealWorkFiles(id) {
-  try {
-    await request('work/reveal', { id })
-  } catch (err) {
-    report(err)
-  }
-}
-
-// 发布交接(工单 #9):导出发布包(article.md + images/)。只出文件,是否已发布由用户在确认框里决定。
-export async function exportForPublish(id) {
-  try {
-    const data = await request('work/export', { id })
-    setDesk({ state: data.state })
-    return data
-  } catch (err) {
-    report(err)
-    return null
-  }
-}
+// 发布交接(工单 #9):浏览器侧渲染 HTML 后写 outbox,回执由 host 消化成发布记录。
 
 // 投递目标(ADR 0017):扩展上报的登录态与自建站快照;读不到就返回 null,
 // 发布对话框退回静态平台表。只读,不写 Store。
@@ -269,10 +245,14 @@ export async function fetchDispatchTargets() {
 }
 
 // 一键投递(ADR 0009/0012):发布包导出后把任务写进 outbox,本地助手(NM)分片下发浏览器扩展,
-// 扩展只到草稿箱;回执由 host 消化成 item.dispatches,状态仍由用户确认。
-export async function dispatchPublish(id, platforms) {
+// 扩展只到草稿箱;回执由 host 消化成 publication.dispatches,成功即发布(ADR 0023)。
+// html 与 snapshot 都由编辑器侧按同一份当前稿渲染/采集后送来(ADR 0024):宿主不渲染。
+export async function dispatchPublish(id, platforms, html, snapshot) {
   try {
-    const data = await request('work/dispatch', { id, platforms })
+    const body = { id, platforms }
+    if (typeof html === 'string' && html) body.html = html
+    if (snapshot && typeof snapshot === 'object') body.snapshot = snapshot
+    const data = await request('work/dispatch', body)
     setDesk({ state: data.state })
     return data
   } catch (err) {
@@ -315,23 +295,6 @@ export async function saveWorkFields(workId, fields, { silent = true } = {}) {
   }
 }
 
-// 发布(ADR 0013):发布即冻结,current 深拷贝成 published。发布与否由用户点确认,机器不代劳。
-export async function publishWork(workId) {
-  try {
-    const data = await request('ops', { ops: [{ op: 'publish_work', id: workId }], label: t('标记已发布') })
-    setDesk({ state: data.state })
-    if (data.errors?.length) {
-      report(new Error(data.errors[0]))
-      return false
-    }
-    if (data.receipts?.[0]) toast(data.receipts[0].text)
-    return true
-  } catch (err) {
-    report(err)
-    return false
-  }
-}
-
 export async function deleteWork(workId) {
   try {
     const data = await request('ops', { ops: [{ op: 'delete_work', id: workId }], label: t('删除作品') })
@@ -342,6 +305,13 @@ export async function deleteWork(workId) {
     report(err)
     return false
   }
+}
+
+// 手动归档(ADR 0023):「这篇我不打算发了」。归档是派生视图,这一下只写 archivedAt,
+// 不碰当前稿、不动 rev,所以也不需要乐观锁。
+export async function archiveWork(workId) {
+  const data = await dispatchOps([{ op: 'archive_work', id: workId }], { label: t('归档作品') })
+  return Boolean(data && !data.errors?.length)
 }
 
 // 创作会话指针(ADR 0014):只存 ID;风格学习靠它回读转录。丢一次不致命,静默。
@@ -367,7 +337,7 @@ export async function captureUrl(url, extra = {}) {
   try {
     const data = await request('capture-url', { url, ...extra })
     setDesk({ state: data.state, canUndo: true })
-    toast(t('已收藏到灵感墙'), { undo: true })
+    toast(t('已收下'), { undo: true })
     return data.id
   } catch (err) {
     report(err)

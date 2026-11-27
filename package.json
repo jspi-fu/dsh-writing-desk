@@ -10,6 +10,8 @@
     "./preset-tool": "./src/preset-tool.js",
     "./preset-skill": "./src/preset-skill.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./docs/logo-final/icon-256.png",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -54,7 +56,9 @@
     "@codemirror/view": "^6.43.15",
     "@deepseek-ai/dsh-plugin-market-index": "^0.2.1-rc.2",
     "esbuild": "^0.25.10",
-    "lucide-react": "^1.79.0"
+    "juice": "^11.1.1",
+    "lucide-react": "^1.79.0",
+    "markdown-it": "^14.3.3"
   },
   "files": [
     "src",
@@ -63,6 +67,8 @@
     "native/helper.bat",
     "native/helper.mjs",
     "cordis.patch.yml",
+    "locale/*.json",
+    "docs/logo-final/icon-256.png",
     "README.md",
     "LICENSE"
   ]

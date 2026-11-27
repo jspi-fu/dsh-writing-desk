@@ -8,9 +8,9 @@ const DIR = new URL('../client/', import.meta.url)
 
 // 各模块导出的 API 与组件用法：openCapsule 等是函数调用，CapsuleCard 等是 JSX 组件
 // 工单 #6：统一成稿入口——编辑界面 / 画布多选 / 胶囊对话框 / 标签资料架都经 session-link 进创作会话
-// 工单 #9：发布交接——作品编辑器经 desk.js 的 exportForPublish 导出发布包
+// 工单 #9：发布交接——作品编辑器经 desk.js 的 dispatchPublish 写 outbox
 const WIRED = [
-  ['./desk.js', ['openItem', 'openCapsule', 'openWork', 'toggleSelect', 'clearSelection', 'exportForPublish'], name => `${name}(`],
+  ['./desk.js', ['openItem', 'openCapsule', 'openWork', 'toggleSelect', 'clearSelection'], name => `${name}(`],
   ['./capsule.jsx', ['CapsuleCard', 'CapsuleView'], name => `<${name}`],
 ]
 
@@ -89,7 +89,9 @@ test('校样浮层已换成作品编辑器,不再有旧快照口径', () => {
   assert.doesNotMatch(source, /production\??\.status\s*===\s*'(running|done)'/, 'work-editor.jsx 内联了 production.status 判断')
   assert.doesNotMatch(source, /\bdrafts\??\.article/, 'work-editor.jsx 内联了遗留草稿口径')
   assert.doesNotMatch(source, /snapshots/, '作品编辑器不再有快照相位(ADR 0014)')
-  assert.match(source, /saveWorkFiles/, '保存走作品落盘接口')
+  // ADR 0024 撤了「保存文件夹/导出发布包」两个按钮：稿子的落盘口收窄成 update_work
+  // （saveWorkFields，带 rev 乐观锁），只剩这一条路径才算「保存」。
+  assert.match(source, /saveWorkFields/, '保存走作品落盘接口')
 })
 
 // 复盘与 Monid 已整体裁剪(ADR 0005):导航、数据采集入口与相关路由都不再出现
@@ -179,6 +181,71 @@ test('灵感来源文字与箭头共用打开入口，胶囊内不冒泡成编�
 
   const capsule = readFileSync(new URL('./capsule.jsx', DIR), 'utf8')
   assert.match(capsule, /if \(event\.target !== event\.currentTarget\) return/, '成员卡键盘事件只处理当前包装格，不抢来源按钮的事件')
+})
+
+test('作品编辑器:窄屏即写即渲染,模板与正文共用保存队列', () => {
+  const source = readFileSync(new URL('./work-editor.jsx', DIR), 'utf8')
+  assert.match(source, /mode=\{wide \? 'source' : 'rich'\}/, '窄屏编辑态要隐藏 Markdown 标记')
+  assert.match(source, /shape=\{shape\}/, '窄屏预览仍可切手机/桌面')
+  assert.doesNotMatch(source, /saveWorkFields\(work\.id, \{ themeId/, '模板不能绕过保存队列单独写 rev')
+  assert.match(source, /revRef\.current = result\.rev/, '保存成功要同步刷新 rev，队列后一次不能继续用旧 rev')
+  assert.match(source, /const fields = flushed\.fields/, '发布必须使用 flush 实际保存的快照')
+})
+
+test('灵感墙与胶囊审计接线:危险确认、触屏常显、胶囊名搜索与成员返回', () => {
+  const wall = readFileSync(new URL('./wall.jsx', DIR), 'utf8')
+  assert.ok(wall.includes("setConfirming(true)"), '批量删除先进入确认')
+  assert.ok(wall.includes("capsule.name.toLowerCase().includes(word)"), '搜索命中胶囊名')
+  assert.ok(wall.includes("entryTagShelf(entries)"), '标签计数按墙面条目')
+  assert.ok(wall.includes("t('已排期')"), '时间轴文案与排期口径一致')
+
+  const capsule = readFileSync(new URL('./capsule.jsx', DIR), 'utf8')
+  assert.ok(capsule.includes('md-capsule-member-remove'), '成员有移出入口')
+  const openMember = capsule.slice(capsule.indexOf('const openMember'), capsule.indexOf('const pageItems'))
+  assert.ok(!openMember.includes('closeCapsule()'), '编辑成员后保留原胶囊与原页码')
+
+  const styles = readFileSync(new URL('./styles.css', DIR), 'utf8')
+  assert.ok(styles.includes('@media (hover: none)'), '触屏常显勾选与删除')
+  assert.ok(styles.includes('touch-action: pan-y'), '胶囊成员拖拽不抢页面滚动')
+})
+
+test('排期/提醒/设置审计接线:统一时段、快捷排期、静默迁移与简化桥接', () => {
+  const schedule = readFileSync(new URL('./schedule.jsx', DIR), 'utf8')
+  assert.ok(schedule.includes('nextSlot(new Date(), date)'), '拖放排期走统一时段')
+  assert.ok(schedule.includes("t('本月排期')"), '统计文案不再冒充发布')
+  assert.ok(schedule.includes('<button type="button" className="md-cal-more"'), '日历溢出可点开')
+  assert.ok(schedule.includes("t('排到今天')"), '托盘点按排期')
+  const form = readFileSync(new URL('./schedule-form.jsx', DIR), 'utf8')
+  assert.ok(form.includes('nextSlot()'), '表单默认走统一时段')
+  assert.ok(!form.includes('type="checkbox"'), '提醒开关改为默认值')
+  const takeIn = readFileSync(new URL('./take-in.js', DIR), 'utf8')
+  assert.ok(takeIn.includes('nextSlot(new Date(), day)'), '文件拖落也走统一时段')
+  const settings = readFileSync(new URL('./settings.jsx', DIR), 'utf8')
+  assert.ok(settings.includes('previewMediaDesk().then'), '打开设置静默探测迁移')
+  assert.ok(settings.includes("saveSettings({ language: option.value })"), '语言选中即生效')
+  assert.ok(!settings.includes('<strong>DSwritesync</strong>'), '桥接不再暴露旧内部名')
+})
+
+test('全局壳与风格页审计接线:错误边界、切页 flush、未保存保护与安全反馈', () => {
+  const ui = readFileSync(new URL('./ui.jsx', DIR), 'utf8')
+  assert.ok(ui.includes('event.stopImmediatePropagation()'), 'Esc 层栈要阻止同窗口后续监听器')
+  assert.ok(ui.includes('enabled = true'), '层栈支持只在顶层启用')
+  assert.ok(ui.includes('dirty = false'), 'Dialog 支持未保存拦截')
+  assert.ok(ui.includes('md-toast-details'), '错误可展开')
+  assert.ok(ui.includes('toast.retry'), '错误可安全重试')
+
+  const index = readFileSync(new URL('./index.jsx', DIR), 'utf8')
+  assert.ok(index.includes('class DeskErrorBoundary'), 'Desk 有错误边界')
+  assert.ok(index.includes('await flushWork()'), '切页前等待作品保存')
+  assert.ok(!index.includes('function SampleBadge'), '示例清理不再占顶栏')
+
+  const style = readFileSync(new URL('./style.jsx', DIR), 'utf8')
+  assert.ok(!style.includes('window.confirm'), '风格源文件确认走统一 Dialog')
+  assert.ok(style.includes('styles.filter(row => !row.preset)'), '提炼写回不覆盖预设卡')
+  assert.ok(style.includes('onTakeAll={takeAll}'), '全部用上只提交一次')
+
+  const dock = readFileSync(new URL('./dock.jsx', DIR), 'utf8')
+  assert.ok(!dock.includes("phase === 'dormant' ? null"), '接驳条空闲也有提示')
 })
 
 // 胶囊成员是等宽等高的两列网格，不用瀑布流或取消两行标题最低高度来制造参差。

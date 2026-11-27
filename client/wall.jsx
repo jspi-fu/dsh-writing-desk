@@ -7,8 +7,8 @@ import { CapsuleCard } from './capsule.jsx'
 import { clearSelection, createWork, dispatchOps, EMPTY_LIST, openCapsule, openItem, openWork, setDesk, useDesk } from './desk.js'
 import { addReferenceToCurrentSession, copyReferenceForAI } from './session-link.js'
 import { t } from './i18n.js'
-import { Icon, IconButton, openMenuAt } from './ui.jsx'
-import { tagShelf } from './tags.js'
+import { Icon, IconButton, Dialog, openMenuAt, useEscapeLayer } from './ui.jsx'
+import { entryTagShelf } from './tags.js'
 import { railOrder } from './rail-order.js'
 import { capsuleMembers, categoryOf, isIdea, itemIcon, posterOf } from './util.js'
 
@@ -129,7 +129,7 @@ function ThumbRail({ entries, cut, onOpen, total }) {
             <React.Fragment key={index}>
               {index === 1 ? (
                 <span className="md-railsplit" aria-hidden="true">
-                  <em className="md-railsplit-label is-left">{t('本周')}</em>
+                  <em className="md-railsplit-label is-left">{t('已排期')}</em>
                   <i className="md-railsplit-bar" />
                   <em className="md-railsplit-label is-right">{t('未排期')}</em>
                 </span>
@@ -145,7 +145,7 @@ function ThumbRail({ entries, cut, onOpen, total }) {
                       type="button"
                       className="md-rail-plus"
                       aria-label={t('用《{title}》进入创作', { title: entry.title })}
-                      title={t('进入创作会话')}
+                      title={t('成稿')}
                       onClick={async () => {
                         const workId = await createWork(entry.type === 'capsule' ? { capsuleIds: [entry.id] } : { itemIds: [entry.id] })
                         if (workId) openWork(workId)
@@ -172,22 +172,16 @@ function ThumbRail({ entries, cut, onOpen, total }) {
 /** 标签筛选:锚在底栏按钮上的小面板,单选、带计数;行尾「⋯」可重命名/删除标签。
  * 与参考项目 StashDock 的 ShelfTagFilter 同一套信息(All tags + 每项计数 + 勾),
  * 但这里从按钮上方展开,不覆盖下半屏。 */
-function TagFilter() {
+function TagFilter({ shelf, total }) {
   const open = useDesk(s => s.wallTagsOpen)
   const tag = useDesk(s => s.tagFilter)
-  const items = useDesk(s => s.state?.items ?? EMPTY_LIST)
-  const shelf = React.useMemo(() => tagShelf(items), [items])
   const panelRef = React.useRef(null)
+  useEscapeLayer(() => setDesk({ wallTagsOpen: false }), open)
   React.useEffect(() => {
     if (!open) return undefined
     const onPointerDown = event => { if (!panelRef.current?.contains(event.target)) setDesk({ wallTagsOpen: false }) }
-    const onKey = event => { if (event.key === 'Escape') setDesk({ wallTagsOpen: false }) }
     window.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('keydown', onKey, true)
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('keydown', onKey, true)
-    }
+    return () => window.removeEventListener('pointerdown', onPointerDown, true)
   }, [open])
   const pick = (value) => setDesk({ tagFilter: value, wallTagsOpen: false })
   const rename = (name) => setDesk({
@@ -224,7 +218,7 @@ function TagFilter() {
             <div className="md-tagrow">
               <button type="button" role="radio" aria-checked={!tag} className={tag ? 'md-tagrow-main' : 'md-tagrow-main is-on'} onClick={() => pick(null)}>
                 <span className="md-tagrow-label">{t('全部标签')}</span>
-                <b>{items.filter(isIdea).length}</b>
+                <b>{total}</b>
                 {tag ? null : <Icon name="check" size={12} />}
               </button>
             </div>
@@ -248,6 +242,7 @@ function TagFilter() {
 
 /** 多选条:挂在底栏上方,和参考项目的选择条同一组动作。 */
 function SelectionBar({ selection, allItems, allCapsules }) {
+  const [confirming, setConfirming] = React.useState(false)
   const pickedItems = selection.items
   const pickedCapsules = selection.capsules
   const count = pickedItems.length + pickedCapsules.length
@@ -255,32 +250,49 @@ function SelectionBar({ selection, allItems, allCapsules }) {
   const toChat = () => addReferenceToCurrentSession({ itemIds: pickedItems, capsuleIds: pickedCapsules })
   const toCopy = () => copyReferenceForAI({ itemIds: pickedItems, capsuleIds: pickedCapsules })
   const toCreate = async () => {
-    // 多选成稿:选中素材合成一篇作品的来源,再打开作品编辑器(ADR 0013)
     const workId = await createWork({ itemIds: pickedItems, capsuleIds: pickedCapsules })
     if (workId) { clearSelection(); openWork(workId) }
   }
   const merge = () => dispatchOps([{ op: 'add_capsule', itemIds: pickedItems }], { label: t('合成胶囊') }).then(() => clearSelection())
-  const remove = async () => {
+  const confirmRemove = async () => {
     const ops = [
       ...pickedItems.map(id => ({ op: 'delete_item', id })),
       ...pickedCapsules.map(id => ({ op: 'delete_capsule', id })),
     ]
+    setConfirming(false)
     if (ops.length) await dispatchOps(ops, { label: pickedCapsules.length ? t('解散胶囊') : t('删除灵感') })
     clearSelection()
   }
   if (!count) return null
+  const onlyCapsules = pickedCapsules.length > 0 && !pickedItems.length
   return (
-    <div className="md-selectbar" role="toolbar" aria-label={t('已选灵感')}>
-      <span className="md-selectbar-count">{t('已选 {n} 项', { n: count })}</span>
-      <button type="button" className="md-selectbar-btn" onClick={selectAll} aria-label={t('全选')}><Icon name="check" size={13} /><span className="md-selectbar-label">{t('全选')}</span></button>
-      <span className="md-selectbar-sep" />
-      <button type="button" className="md-selectbar-btn" onClick={toChat} aria-label={t('添加到当前会话')}><Icon name="link" size={13} /><span className="md-selectbar-label">{t('添加到当前会话')}</span></button>
-      <button type="button" className="md-selectbar-btn" onClick={toCopy} aria-label={t('复制给 AI')}><Icon name="copy" size={13} /><span className="md-selectbar-label">{t('复制给 AI')}</span></button>
-      <button type="button" className="md-selectbar-btn is-primary" onClick={toCreate} aria-label={t('进入创作')}><Icon name="bolt" size={13} /><span className="md-selectbar-label">{t('进入创作')}</span></button>
-      {pickedItems.length > 1 && !pickedCapsules.length ? <button type="button" className="md-selectbar-btn" onClick={merge} aria-label={t('合成胶囊')}><Icon name="scatter" size={13} /><span className="md-selectbar-label">{t('合成胶囊')}</span></button> : null}
-      <button type="button" className="md-selectbar-btn is-danger" onClick={remove} aria-label={pickedCapsules.length && !pickedItems.length ? t('解散') : t('删除')}><Icon name="trash" size={13} /><span className="md-selectbar-label">{pickedCapsules.length && !pickedItems.length ? t('解散') : t('删除')}</span></button>
-      <button type="button" className="md-selectbar-btn" onClick={clearSelection} aria-label={t('取消')}><Icon name="close" size={13} /><span className="md-selectbar-label">{t('取消')}</span></button>
-    </div>
+    <>
+      <div className="md-selectbar" role="toolbar" aria-label={t('已选灵感')}>
+        <span className="md-selectbar-count">{t('已选 {n} 项', { n: count })}</span>
+        <button type="button" className="md-selectbar-btn" onClick={selectAll} aria-label={t('全选')}><Icon name="check" size={13} /><span className="md-selectbar-label">{t('全选')}</span></button>
+        <span className="md-selectbar-sep" />
+        <button type="button" className="md-selectbar-btn" onClick={toChat} aria-label={t('添加到当前会话')}><Icon name="link" size={13} /><span className="md-selectbar-label">{t('添加到当前会话')}</span></button>
+        <button type="button" className="md-selectbar-btn" onClick={toCopy} aria-label={t('复制给 AI')}><Icon name="copy" size={13} /><span className="md-selectbar-label">{t('复制给 AI')}</span></button>
+        <button type="button" className="md-selectbar-btn is-primary" onClick={toCreate} aria-label={t('成稿')}><Icon name="bolt" size={13} /><span className="md-selectbar-label">{t('成稿')}</span></button>
+        {pickedItems.length > 1 && !pickedCapsules.length ? <button type="button" className="md-selectbar-btn" onClick={merge} aria-label={t('合成胶囊')}><Icon name="scatter" size={13} /><span className="md-selectbar-label">{t('合成胶囊')}</span></button> : null}
+        <button type="button" className="md-selectbar-btn" onClick={clearSelection} aria-label={t('取消')}><Icon name="close" size={13} /><span className="md-selectbar-label">{t('取消')}</span></button>
+        <span className="md-grow" />
+        <span className="md-selectbar-sep" />
+        <button type="button" className="md-selectbar-btn is-danger md-selectbar-danger" onClick={() => setConfirming(true)} aria-label={onlyCapsules ? t('解散') : t('删除')}><Icon name="trash" size={13} /><span className="md-selectbar-label">{onlyCapsules ? t('解散') : t('删除')}</span></button>
+      </div>
+      {confirming ? (
+        <Dialog title={onlyCapsules ? t('解散 {n} 张胶囊？', { n: pickedCapsules.length }) : t('删除 {n} 项？', { n: count })} onClose={() => setConfirming(false)}>
+          <div className="md-form">
+            <p>{t('灵感会被删除，作品仍保留；胶囊只解散，成员灵感仍在。')}</p>
+            <div className="md-form-foot">
+              <span className="md-grow" />
+              <button type="button" className="md-btn" onClick={() => setConfirming(false)}>{t('取消')}</button>
+              <button type="button" className="md-btn is-danger" onClick={confirmRemove}>{onlyCapsules ? t('解散') : t('删除')}</button>
+            </div>
+          </div>
+        </Dialog>
+      ) : null}
+    </>
   )
 }
 
@@ -294,6 +306,7 @@ export function Wall() {
   const selection = useDesk(s => s.selection)
   const pickedItems = React.useMemo(() => new Set(selection?.items ?? []), [selection])
   const pickedCapsules = React.useMemo(() => new Set(selection?.capsules ?? []), [selection])
+  React.useEffect(() => { clearSelection() }, [category, tag, query])
 
   const inCapsule = React.useMemo(() => {
     const set = new Set()
@@ -313,9 +326,11 @@ export function Wall() {
     for (const capsule of capsules) {
       const members = capsuleMembers(capsule, items)
       if (!members.length) continue
-      if (tag || query || category !== 'all') {
-        if (!members.some(member => matches(member))) continue
-      }
+      const memberHit = members.some(member => matches(member))
+      const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+      const nameHit = !tag && category === 'all' && words.length > 0
+        && words.every(word => capsule.name.toLowerCase().includes(word))
+      if (!memberHit && !nameHit) continue
       list.push({ type: 'capsule', id: capsule.id, at: capsule.createdAt, title: capsule.name, capsule, members })
     }
     const byNew = (a, b) => Date.parse(b.at) - Date.parse(a.at)
@@ -328,6 +343,7 @@ export function Wall() {
   const allCapsuleIds = entries.filter(entry => entry.type === 'capsule').map(entry => entry.id)
   // 缩略图那排固定按排期先后走,不跟墙上的排序
   const rail = React.useMemo(() => railOrder(entries), [entries])
+  const shelf = React.useMemo(() => entryTagShelf(entries), [entries])
   const openEntry = (entry) => { if (entry.type === 'capsule') openCapsule(entry.id); else openItem(entry.id) }
 
   // 卡到卡:把一张灵感拖到另一张上就合成胶囊,和「多选后点合成胶囊」是同一个 op
@@ -467,7 +483,7 @@ export function Wall() {
           ))}
         </div>
         <span className="md-dockbar-sep" />
-        <TagFilter />
+        <TagFilter shelf={shelf} total={entries.length} />
         <span className="md-dockbar-sep" />
         <button type="button" className="md-round is-primary" aria-label={t('记下灵感')} title={t('记下灵感')} onClick={() => openCapture('note')}><Icon name="plus" size={18} /></button>
       </div>

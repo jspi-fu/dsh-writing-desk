@@ -39,10 +39,11 @@ export function reminderDue(item, now = new Date()) {
 /**
  * 待排期:没有父条目、没排期、也还没被任何作品引用。
  * 已用素材默认从托盘收起(ADR 0013),所以这里要把 works 一起看。
+ * 已用与归档无关(ADR 0023):引用它的作品归档了也还是已用,否则素材会莫名其妙回来。
  */
 export function awaitingSchedule(state, item) {
   if (item.parentId || isScheduled(item)) return false
-  return !(state?.works ?? []).some(work => !work.archivedAt && (work.sourceItemIds ?? []).includes(item.id))
+  return !(state?.works ?? []).some(work => (work.sourceItemIds ?? []).includes(item.id))
 }
 
 /**

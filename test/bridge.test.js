@@ -199,20 +199,23 @@ test('data URI 封面落成 files 素材,media.src 指向本插件目录', async
 })
 
 test('发布任务写进 outbox,未知平台被过滤', async () => {
+  const snapshot = { rev: 3, title: '快照标题', article: '快照正文', themeId: 'paper' }
   const task = await writePublishTask({
     itemId: 'it_x',
     title: '一篇稿子',
     articleMd: '# 正文',
     images: { 'images/cover.jpg': join(root, 'cover.jpg') },
     platforms: ['zhihu', 'weixin', 'xiaohongshu', 'unknown-platform'],
+    snapshot,
   })
   assert.match(task.file, /publish-[\w-]+\.json$/)
   const raw = JSON.parse(await readFile(task.file, 'utf8'))
   assert.deepEqual(raw.platforms, ['zhihu', 'weixin', 'xiaohongshu'])
   assert.equal(raw.itemId, 'it_x')
+  assert.deepEqual(raw.snapshot, snapshot)
 })
 
-test('发布回执落成作品 dispatches,投递不改发布状态', async () => {
+test('发布回执落成作品 dispatches,投递成功即发布', async () => {
   // 作品才是投递目标(ADR 0013):素材开一篇作品,回执按作品 id 落 publication.dispatches
   await store.mutate('建作品', (draft) => {
     const { receipts } = applyOps(draft, [{ op: 'add_item', title: '投递目标', body: '素材正文' }])
@@ -228,6 +231,7 @@ test('发布回执落成作品 dispatches,投递不改发布状态', async () =>
   await writeFile(join(paths.receipts, 'dispatch-r1.json'), JSON.stringify({
     operationId: 'r1',
     itemId: work0.id,
+    snapshot: { rev: work0.current.rev, title: '回执快照', article: '回执正文', themeId: 'paper' },
     results: [
       { platform: 'zhihu', ok: true, url: 'https://zhuanlan.zhihu.com/p/1/edit' },
       { platform: 'juejin', ok: false, error: '未登录' },
@@ -242,9 +246,11 @@ test('发布回执落成作品 dispatches,投递不改发布状态', async () =>
   assert.equal(work.publication.dispatches[0].label, undefined, 'DSL 显示名由静态表提供,不写进历史')
   assert.equal(work.publication.dispatches[1].ok, false)
   assert.equal(work.publication.dispatches[1].error, '未登录')
-  // 成功投递只推到「已投递」,发布仍等用户确认
-  assert.equal(work.publication.status, 'submitted')
-  assert.equal(work.published, undefined, '投递不得写发布稿')
+  // 投递即发布(ADR 0023):成功回执同时把状态推到已发布并冻结当时的当前稿
+  assert.equal(work.publication.status, 'published')
+  assert.ok(work.publication.publishedAt)
+  assert.equal(work.published.title, '回执快照', '投递成功即冻结实际投递快照')
+  assert.equal(work.published.article, '回执正文')
   const item = state.items.find(row => row.title === '投递目标')
   assert.equal(item.dispatches, undefined, '回执不再挂到素材上')
   // 回执文件消化后消失

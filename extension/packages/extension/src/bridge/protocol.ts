@@ -22,6 +22,8 @@ export interface TaskMeta {
   title: string
   platforms: string[]
   article: { shards: number }
+  /** 浏览器侧渲染并内联好的 HTML(ADR 0024);旧宿主不写,缺省时回退 markdownToHtml */
+  articleHtml?: { shards: number }
   images: Array<{ ref: string; mime: string; shards: number }>
 }
 
@@ -64,6 +66,8 @@ export function decodeUtf8(bytes: Uint8Array): string {
  * 把任务 images 映射里的本地引用替换成 data URI,复刻 serve 端 inlineTaskImages
  * 的 data-URI 路径:平台适配器自己转存图床。只替换任务映射里列出的 ref,
  * 未拉到的图保留原引用(不静默丢内容,适配器会按失败上报)。
+ * 按 ref 子串整体替换,Markdown 的 ![](...) 与 HTML 的 <img src="images/...">
+ * 都走同一条路,不需要按语法分支。
  */
 export function inlineImageRefs(markdown: string, images: Map<string, { bytes: Uint8Array; mime: string }>): string {
   let content = markdown

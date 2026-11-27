@@ -4,6 +4,8 @@ import { EN } from './en/index.js'
 
 let preference = 'auto'
 let hostLang = readHostLang()
+let hostTranslate = null
+let hostSetLocale = null
 const listeners = new Set()
 
 function readHostLang() {
@@ -37,7 +39,18 @@ export function setLanguagePreference(value) {
   if (next === preference) return
   const before = lang()
   preference = next
+  hostSetLocale?.(next === 'auto' ? readHostLang() : next)
   if (lang() !== before) notify()
+}
+
+/** 接入宿主 Client locale 服务；词典与语言切换都由宿主统一持有。 */
+export function setHostLocaleBridge({ translate = null, setLocale = null } = {}) {
+  hostTranslate = translate
+  hostSetLocale = setLocale
+}
+
+export function notifyLangChange() {
+  notify()
 }
 
 export function subscribeLang(fn) {
@@ -56,8 +69,8 @@ export function useLang() {
  * @returns {string} 当前语言的文字。
  */
 export function t(zh, vars) {
-  const text = lang() === 'en' ? (EN[zh] ?? zh) : zh
-  return vars ? text.replace(/\{(\w+)\}/g, (match, key) => (vars[key] === undefined ? match : String(vars[key]))) : text
+  const text = hostTranslate ? hostTranslate(zh, vars) : (lang() === 'en' ? (EN[zh] ?? zh) : zh)
+  return vars && !hostTranslate ? text.replace(/\{(\w+)\}/g, (match, key) => (vars[key] === undefined ? match : String(vars[key]))) : text
 }
 
 /** 英文要加空格和复数的地方用这个：n 为 1 时取 one，否则取 other。 */

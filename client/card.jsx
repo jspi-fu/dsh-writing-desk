@@ -33,8 +33,28 @@ function defaultFace(item) {
   }
 }
 
-/** 没有封面时的类型底图:图标在上、类型名在下,参考项目的默认封面同一套信息。 */
+/** 封面位的正文预览:去掉标题本身(自动标题就是正文第一句),免得和卡上的标题重复。 */
+function bodyPreview(item) {
+  let text = String(item.body ?? '').trim()
+  const title = String(item.title ?? '').trim()
+  if (!text || !title) return text
+  const first = text.split('\n', 1)[0].replace(/^#{1,4}\s*/, '').trim()
+  if (text.startsWith(title)) text = text.slice(title.length)
+  else if (first === title) text = text.slice(text.indexOf('\n') + 1)
+  else return text
+  return text.replace(/^[\s。！？；：、,.!?;:-]+/, '').trim()
+}
+
+/** 没有封面时的底图:有正文就把片段居中铺在封面位,没有才退回类型图标 + 类型名。 */
 export function DefaultCover({ item, compact = false }) {
+  const preview = bodyPreview(item)
+  if (preview) {
+    return (
+      <div className={`md-tile-void is-text is-${categoryOf(item)}`} aria-hidden="true">
+        <span className="md-tile-excerpt">{preview}</span>
+      </div>
+    )
+  }
   const face = defaultFace(item)
   return (
     <div className={`md-tile-void is-${categoryOf(item)}`} aria-hidden="true">
@@ -61,13 +81,14 @@ function SiteRow({ item, category }) {
     const target = url || (file ? absoluteUrl(file) : null)
     if (target) window.open(target, '_blank', 'noopener,noreferrer')
   }
+  const actionLabel = category === 'link' ? t('打开原网页') : category === 'file' ? t('打开原文件') : t('打开原件')
   const source = <><Icon name={itemIcon(item)} size={12} /><span>{label}</span></>
   return url || file ? (
-    <button type="button" className="md-tile-site md-tile-source" aria-label={`${t('打开原件')}：${label}`} title={`${t('打开原件')}：${label}`} onPointerDown={event => event.stopPropagation()} onClick={open}>
+    <button type="button" className="md-tile-site md-tile-source" aria-label={`${actionLabel}：${label}`} title={`${actionLabel}：${label}`} onPointerDown={event => event.stopPropagation()} onClick={open}>
       {source}<Icon name="upRight" size={12} />
     </button>
   ) : (
-    <span className="md-tile-site" title={label}>{source}</span>
+    <span className="md-tile-site is-static" title={label}>{source}</span>
   )
 }
 
@@ -91,7 +112,7 @@ export function Card({ item: raw, selected = false, compact = false, bare = fals
   const compose = async (event) => {
     event.preventDefault()
     event.stopPropagation()
-    // 成稿=建一篇空作品再打开作品编辑器(ADR 0013):素材因此变「已用」,同一批还能再成稿
+    // 成稿=建一篇空作品再打开作品编辑器;同源未开始的空作品会直接复用。
     const workId = await createWork({ itemIds: [raw.id] })
     if (workId) openWork(workId)
   }
@@ -158,7 +179,7 @@ export function Card({ item: raw, selected = false, compact = false, bare = fals
           <SiteRow item={raw} category={category} />
           {bare ? null : (
             <div className="md-tile-pill">
-              <button type="button" className="md-pill-main" onClick={compose} title={t('进入创作会话')}>{t('创作')}</button>
+              <button type="button" className="md-pill-main" onClick={compose} title={t('成稿')}>{t('成稿')}</button>
               <button type="button" className="md-pill-caret" aria-label={t('更多操作')} onClick={more}><Icon name="chevD" size={12} /></button>
             </div>
           )}

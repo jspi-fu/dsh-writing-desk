@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { railOrder } from '../client/rail-order.js'
+import { nextSlot } from '../client/schedule-time.js'
 
 const item = (id, scheduledAt, at) => ({ type: 'item', id, at, item: { id, scheduledAt } })
 const capsule = (id, times, at) => ({ type: 'capsule', id, at, members: times.map((time, index) => ({ id: `m${index}`, scheduledAt: time })) })
@@ -33,6 +34,20 @@ test('一条都没排期就没有分界;全排了也没有', () => {
   assert.equal(railOrder([item('a', null, '2026-11-18T10:00:00.000Z')]).cut, 0)
   assert.equal(railOrder([item('a', '2026-11-18T10:00:00.000Z')]).cut, 1)
   assert.deepEqual(railOrder([]).list, [])
+})
+
+test('nextSlot:今天 20:00 前排今天,过后排明天 09:00;指定未来日仍 20:00', () => {
+  const before = new Date(2026, 10, 26, 19, 30)
+  const tonight = nextSlot(before)
+  assert.equal(tonight.getDate(), 26)
+  assert.equal(tonight.getHours(), 20)
+  const after = new Date(2026, 10, 26, 21, 0)
+  const tomorrow = nextSlot(after)
+  assert.equal(tomorrow.getDate(), 27)
+  assert.equal(tomorrow.getHours(), 9)
+  const future = nextSlot(after, new Date(2026, 10, 28))
+  assert.equal(future.getDate(), 28)
+  assert.equal(future.getHours(), 20)
 })
 
 test('同一天同一时刻的两张卡:新的排前面,顺序稳定不随墙上排序跳', () => {

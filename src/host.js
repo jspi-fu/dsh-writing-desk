@@ -19,7 +19,7 @@ import { dshHome, Store } from './store.js'
 import { currentLang, tr, withLang } from './i18n.js'
 import { localizeSamples, samplesNeedLocale } from './seed.js'
 import { createVersionCheck } from './version.js'
-import { workDoc, workHasText, workOfId, workTitle } from './work.js'
+import { currentSnapshot, workDoc, workHasText, workOfId, workTitle } from './work.js'
 
 const ASSETS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets')
 const MAX_JSON = 4_000_000
@@ -277,12 +277,18 @@ function digestBridge(store) {
 }
 
 /** work/export 与 work/dispatch 的公共体:导出发布包并把落盘记录写回作品。 */
-async function exportWorkPackage(store, desk, workId) {
+async function exportWorkPackage(store, desk, workId, snapshot) {
   const settings = await desk.settings.read()
   const state = await store.read()
   const work = workOfId(state, workId)
-  if (!workHasText(work)) throw Object.assign(new Error(tr('这份作品还没有正文')), { status: 400 })
-  const exported = await exportPublishPackage(workDoc(work), {
+  if (!work) throw Object.assign(new Error(tr('找不到这篇作品')), { status: 400 })
+  // 发布走浏览器渲染的同一份快照;旧客户端没带快照时才退回服务端当前稿。
+  if (snapshot && !String(snapshot.title ?? '').trim()) snapshot.title = workTitle(work)
+  const source = snapshot ? { ...workDoc(work), ...snapshot } : workDoc(work)
+  if (typeof source.article !== 'string' || !source.article.trim()) {
+    throw Object.assign(new Error(tr('这份作品还没有正文')), { status: 400 })
+  }
+  const exported = await exportPublishPackage(source, {
     filesDir: store.filesDir,
     exportDir: resolveExportDir(settings.exportDir),
   })
@@ -442,12 +448,23 @@ case 'pick-folder': {
       const targets = await readDispatchTargets()
       const platforms = (Array.isArray(body.platforms) ? body.platforms : []).filter(p => isDispatchTarget(p, targets))
       if (!platforms.length) return json(res, 400, { error: tr('至少选一个可投递的平台') })
-      const { exported, next, work } = await exportWorkPackage(store, desk, body.id)
+      const snapshot = currentSnapshot(body.snapshot)
+      const { exported, next, work } = await exportWorkPackage(store, desk, body.id, snapshot)
       const articleMd = await readFile(exported.articlePath, 'utf8')
+      // 模板 HTML 由浏览器侧渲染并内联后随请求体 POST(ADR 0024),宿主不渲染;空串/非字符串当没有
+      const articleHtml = typeof body.html === 'string' && body.html ? body.html : undefined
       // 任务里的图片键与正文里的相对引用一致(images/xxx),桥读文件转 data URI 后才下发扩展
       const images = Object.fromEntries(exported.imageFiles.map(ref => [ref, join(exported.dir, ref)]))
       // 桥协议的 itemId 字段沿用旧名,值是作品 id(扩展侧读的是同一字段,不用跟着改)
-      const task = await writePublishTask({ itemId: work.id, title: workTitle(work), articleMd, images, platforms })
+      const task = await writePublishTask({
+        itemId: work.id,
+        title: snapshot?.title || workTitle(work),
+        articleMd,
+        articleHtml,
+        images,
+        platforms,
+        snapshot,
+      })
       return json(res, 200, { operationId: task.operationId, dir: exported.dir, state: next })
     }
     // 风格学习(ADR 0014):把选中作品的创作会话转录 + 发布稿拼成一段材料,

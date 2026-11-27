@@ -8,6 +8,7 @@ import { test } from 'node:test'
 import { exportPublishPackage } from '../src/publish.js'
 import { applyOps } from '../src/ops.js'
 import { buildSeed } from '../src/seed.js'
+import { hasUnpublishedChange, isArchived, workState as publicationState } from '../src/work.js'
 import hostPlugin from '../src/host.js'
 
 const NOW = new Date('2026-10-31T15:00:00+08:00')
@@ -112,16 +113,89 @@ test('没确认就什么也不发生:空稿与找不到的作品都拒绝发布'
   assert.equal(empty.published, undefined)
 })
 
-test('投递回执:成功推到「已投递」,失败只记回执,发布状态仍只由用户确认', () => {
+test('投递回执:成功即发布并冻结当时的当前稿,失败只记回执', () => {
   const { state, work } = workState()
   applyOps(state, [{ op: 'record_work_dispatch', id: work.id, dispatch: { platform: 'zhihu', ok: true, url: 'https://example.com/draft' } }])
-  assert.equal(work.publication.status, 'submitted')
-  assert.ok(work.publication.submittedAt)
-  assert.equal(work.published, undefined, '投递不等于发布')
+  assert.equal(work.publication.status, 'published')
+  assert.ok(work.publication.publishedAt)
+  // 投递即发布(ADR 0023):成功回执与 publish_work 做的是同一件事
+  assert.equal(work.published.title, '已排期的稿')
+  assert.equal(work.published.article, '正文')
+  // 失败的平台只留回执,不改状态也不回退已成功的部分
   applyOps(state, [{ op: 'record_work_dispatch', id: work.id, dispatch: { platform: 'juejin', ok: false, error: '没登录' } }])
-  assert.equal(work.publication.status, 'submitted')
+  assert.equal(work.publication.status, 'published')
   assert.equal(work.publication.dispatches.length, 2)
   assert.equal(work.publication.dispatches[1].error, '没登录')
+  // 之后再改当前稿:冻结稿原地不动,只算「有改动·未重新发布」
+  applyOps(state, [{ op: 'update_work', id: work.id, rev: work.current.rev, article: '改过的正文' }])
+  assert.equal(work.published.article, '正文')
+  assert.equal(hasUnpublishedChange(work), true)
+})
+
+test('投递回执按实际快照冻结,旧回执不覆盖新发布', () => {
+  const { state, work } = workState()
+  applyOps(state, [{ op: 'update_work', id: work.id, rev: 0, article: '第一版' }])
+  applyOps(state, [{ op: 'update_work', id: work.id, rev: work.current.rev, article: '第二版' }])
+  applyOps(state, [{
+    op: 'record_work_dispatch',
+    id: work.id,
+    snapshot: { rev: 1, title: '发出时', article: '第一版', themeId: 'paper' },
+    dispatch: { platform: 'zhihu', ok: true },
+  }])
+  assert.equal(work.published.title, '发出时')
+  assert.equal(work.published.article, '第一版')
+  assert.equal(work.publication.publishedRev, 1)
+  assert.equal(hasUnpublishedChange(work), true, '当前稿已继续改,发布稿仍是实际投递快照')
+
+  applyOps(state, [{
+    op: 'record_work_dispatch',
+    id: work.id,
+    snapshot: { rev: 0, title: '更旧', article: '第零版' },
+    dispatch: { platform: 'juejin', ok: true },
+  }])
+  assert.equal(work.published.article, '第一版', '乱序到达的旧投递不能覆盖新发布稿')
+
+  applyOps(state, [{
+    op: 'record_work_dispatch',
+    id: work.id,
+    snapshot: { rev: work.current.rev, title: '第二版', article: '第二版' },
+    dispatch: { platform: 'weixin', ok: true },
+  }])
+  assert.equal(work.published.article, '第二版')
+})
+
+test('archive_work:写 archivedAt,已经归档过就不动', () => {
+  const { state, work } = workState()
+  const rev = work.current.rev
+  const { receipts, errors } = applyOps(state, [{ op: 'archive_work', id: work.id }])
+  assert.deepEqual(errors, [])
+  assert.equal(receipts[0].target, work.id)
+  assert.ok(work.archivedAt)
+  assert.equal(isArchived(work), true, '手写 archivedAt 的草稿也算归档')
+  // 归档只写根字段:当前稿与 rev 都不动,所以也不需要乐观锁
+  assert.equal(work.current.rev, rev)
+  assert.equal(work.publication.status, 'draft')
+  const first = work.archivedAt
+  assert.deepEqual(applyOps(state, [{ op: 'archive_work', id: work.id }]).receipts, [])
+  assert.equal(work.archivedAt, first, '重复归档是无操作')
+  assert.match(applyOps(state, [{ op: 'archive_work', id: 'nope' }]).errors[0], /找不到这篇作品/)
+})
+
+test('workState:历史值一律按已发布读,没有发布记录仍是草稿', () => {
+  assert.equal(publicationState({ publication: { status: 'submitted' } }), 'published', 'submitted 不再是一个状态(ADR 0023)')
+  assert.equal(publicationState({ publication: { status: 'draft' } }), 'draft')
+  assert.equal(publicationState({}), 'draft')
+  assert.equal(isArchived({ publication: { status: 'submitted' } }), true, '归成已发布后也就落在归档页')
+})
+
+test('归档是派生的:已发布即归档,autoArchive 关掉时只认手写的 archivedAt', () => {
+  const { state, work } = workState()
+  assert.equal(isArchived(work), false, '草稿不在归档页')
+  applyOps(state, [{ op: 'publish_work', id: work.id }])
+  assert.equal(isArchived(work), true, '发布过就进归档页')
+  assert.equal(isArchived(work, { autoArchive: false }), false, '关掉自动归档后已发布也不进')
+  applyOps(state, [{ op: 'update_work', id: work.id, rev: work.current.rev, article: '改过的正文' }])
+  assert.equal(isArchived(work), true, '回归档页的作品改过也还留在归档页')
 })
 
 function hostCtx() {
@@ -208,6 +282,58 @@ test('work/dispatch 路由:按选中平台写 outbox 任务(itemId 是作品 id)
     // 没有可用平台 / 作品不存在都拒绝
     assert.equal((await post('work/dispatch', { id: home.workId, platforms: ['unknown-platform'] })).status, 400)
     assert.equal((await post('work/dispatch', { id: 'w_nope', platforms: ['zhihu'] })).status, 400)
+  } finally {
+    home.restore()
+    await rm(home.dir, { recursive: true, force: true })
+  }
+})
+
+test('work/dispatch 路由:空标题快照归一化为来源标题,Markdown 与任务标题一致', async () => {
+  const home = await seedHome()
+  try {
+    const { post } = hostCtx()
+    assert.equal((await post('settings', { exportDir: join(home.dir, 'out') })).status, 200)
+    const result = await post('work/dispatch', {
+      id: home.workId,
+      platforms: ['zhihu'],
+      html: '<section id="wd"><p>快照正文</p></section>',
+      snapshot: { rev: 0, title: '', article: '快照正文' },
+    })
+    assert.equal(result.status, 200)
+    const outbox = join(home.dir, 'writing-desk', 'bridge', 'outbox')
+    const files = (await readdir(outbox)).filter(name => /^publish-[\w-]+\.json$/.test(name))
+    const task = JSON.parse(await readFile(join(outbox, files[0]), 'utf8'))
+    assert.equal(task.title, '已排期的稿')
+    assert.equal(task.snapshot.title, '已排期的稿')
+    assert.match(task.articleMd, /^# 已排期的稿\n/)
+  } finally {
+    home.restore()
+    await rm(home.dir, { recursive: true, force: true })
+  }
+})
+
+test('work/dispatch 路由:标题、Markdown、HTML 与冻结快照来自同一份当前稿', async () => {
+  const home = await seedHome()
+  try {
+    const { post } = hostCtx()
+    assert.equal((await post('settings', { exportDir: join(home.dir, 'out') })).status, 200)
+    const snapshot = { rev: 0, title: '快照标题', article: '快照正文', themeId: 'paper' }
+    const result = await post('work/dispatch', {
+      id: home.workId,
+      platforms: ['zhihu'],
+      html: '<section id="wd"><p>快照正文</p></section>',
+      snapshot,
+    })
+    assert.equal(result.status, 200)
+    const outbox = join(home.dir, 'writing-desk', 'bridge', 'outbox')
+    const files = (await readdir(outbox)).filter(name => /^publish-[\w-]+\.json$/.test(name))
+    assert.equal(files.length, 1)
+    const task = JSON.parse(await readFile(join(outbox, files[0]), 'utf8'))
+    assert.equal(task.title, '快照标题')
+    assert.match(task.articleMd, /快照正文/)
+    assert.doesNotMatch(task.articleMd, /已排期的稿/)
+    assert.match(task.articleHtml, /快照正文/)
+    assert.deepEqual(task.snapshot, snapshot)
   } finally {
     home.restore()
     await rm(home.dir, { recursive: true, force: true })
