@@ -335,6 +335,16 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, 
     const timer = setTimeout(() => setHeadInfo({ title, accountName }), 150)
     return () => clearTimeout(timer)
   }, [title, accountName])
+  // 头部日期(进预览那一刻定死,像公众号的发表时间):模块加载时算一次。
+  // 必须先于 srcDoc 声明——srcDoc 的 useMemo 回调在渲染期读它,后声明就是 TDZ。
+  const dateLabel = React.useMemo(
+    () => {
+      const now = new Date()
+      const pad = n => String(n).padStart(2, '0')
+      return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+    },
+    [],
+  )
   const srcDoc = React.useMemo(
     () => renderPage(deferred, theme, {
       resolveImage: src => /^images\//.test(src)
@@ -353,15 +363,6 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, 
     const body = iframeRef.current?.contentDocument?.body
     if (body) onBodyReady(body)
   }
-  // 头部日期(进预览那一刻定死,像公众号的发表时间):模块加载时算一次
-  const dateLabel = React.useMemo(
-    () => {
-      const now = new Date()
-      const pad = n => String(n).padStart(2, '0')
-      return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
-    },
-    [],
-  )
   // 昵称编辑落在文档内部那个昵称槽上:srcdoc 重挂后补一只输入框进去
   React.useEffect(() => {
     if (hidden) return
