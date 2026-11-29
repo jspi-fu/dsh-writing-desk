@@ -161,7 +161,9 @@ test('renderPage 产出白底文档:doctype、viewport、无宿主变量、图�
   assert.match(page, /^<!doctype html>/)
   assert.match(page, /background:#ffffff/)
   assert.ok(!page.includes('--dsw-'), '预览文档不该引用宿主 CSS 变量')
-  assert.ok(!page.includes('<style'), '预览文档也不该有样式表')
+  assert.ok(!page.includes('<link'), '预览文档不引外部样式表')
+  // 文档自带的唯一 <style> 只干一件事:藏滚动条(本项目的 UI 规矩)
+  assert.match(page, /<style>html\{scrollbar-width:none\}/, 'srcdoc 文档内嵌滚动条隐藏')
   assert.match(page, /src="__HOST__images\/fig-1\.png"/)
   // 没给 resolveImage 时相对引用原样保留——投递产物不带宿主地址
   const plain = renderPage('![配图](images/fig-1.png)', 'plain')

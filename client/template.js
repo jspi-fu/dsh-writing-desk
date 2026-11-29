@@ -367,6 +367,8 @@ export function renderInline(markdown, themeId) {
 /** 预览页:同一份内联产物装进白底文档,iframe srcdoc 装载,宿主主题零渗透。 */
 export function renderPage(markdown, themeId, options = {}) {
   const body = renderArticle(markdown, compileTokens(templateOf(themeId).tokens), { resolveImage: options.resolveImage ?? null })
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>`
+  // 滚动条隐藏是本项目的 UI 规矩:srcdoc 文档吃不到宿主样式表,在这里单独声明
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
+    + `<style>html{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}</style></head>`
     + `<body style="margin:0;padding:20px 16px 40px;background:#ffffff;">${body}</body></html>`
 }
