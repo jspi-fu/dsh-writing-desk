@@ -19,3 +19,6 @@ extension/*.zip
 
 # NM 注册器每次启动重写的运行时生成物
 native/app.dswritesync.plugin.json
+
+# 排查用临时产物(metafile、反压缩副本等)
+tmp/
