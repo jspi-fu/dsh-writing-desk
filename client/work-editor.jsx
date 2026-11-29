@@ -11,7 +11,7 @@ import { Dialog, Icon, IconButton, Segmented, openMenuAt, useEscapeLayer } from 
 import { LearnFromWorksDialog } from './learn-from-works.jsx'
 import { absoluteUrl, fmtWhen, textLength } from './util.js'
 import { MarkdownEditorPane } from './md-cm.jsx'
-import { TEMPLATES, renderPage, renderInline, templateOf } from './template.js'
+import { TEMPLATES, renderPage, renderInline, renderThumb, templateOf } from './template.js'
 import { AVATAR_URI } from './avatar.js'
 import { inspectPublish } from './publish-check.js'
 import { openExistingSession, openWritingSession } from './session-link.js'
@@ -451,7 +451,10 @@ function TemplateDialog({ value, onPick, onClose }) {
             <button type="button" key={row.id} role="radio" aria-checked={value === row.id}
               className={`md-work-theme ${value === row.id ? 'is-on' : ''}`}
               onClick={() => onPick(row.id)}>
-              <span>{t(row.name)}</span>
+              <span className="md-work-theme-thumb" aria-hidden="true">
+                <iframe title={t(row.name)} srcDoc={renderThumb(row.id)} sandbox="allow-same-origin" tabIndex={-1} scrolling="no" />
+              </span>
+              <span className="md-work-theme-name">{t(row.name)}</span>
               {value === row.id ? <Icon name="check" size={14} /> : null}
             </button>
           ))}

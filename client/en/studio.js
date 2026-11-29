@@ -108,6 +108,7 @@ export const STUDIO = {
   '预览署名': 'Preview byline',
   '头像': 'Avatar',
   '上传头像': 'Upload avatar',
+  '放大预览': 'Zoom preview',
   '烨笙总Yes': 'Yesheng Yes',
   '预览阅读视图头部显示的头像与名称；作品里也可以单独改名。': 'Avatar and name shown in the reading-view header; each work can override the name.',
   '图片': 'Images',

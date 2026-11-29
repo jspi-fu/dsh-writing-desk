@@ -316,3 +316,27 @@ test('胶囊成员两列等尺寸，头部图标在窄栏保持清晰', () => {
   assert.match(styles, /\.md-pile-card \.md-tile\.is-bare \.md-tile-title \{ min-height: calc\(1\.42em \* 2\); \}/)
   assert.match(styles, /\.md-root \.md-capsule-action svg \{ flex: none; width: 22px; height: 22px; \}/)
 })
+
+// 模板选择器给缩略图卡片(所见即所得),设置页头像可点击放大、替换按钮在头像右侧。
+test('模板缩略图与设置页头像放大(ADR 0026 接线)', () => {
+  const editor = readFileSync(new URL('./work-editor.jsx', DIR), 'utf8')
+  assert.ok(editor.includes('renderThumb(row.id)'), '模板卡直接渲染真实内核产物')
+  assert.ok(editor.includes('md-work-theme-thumb'), '缩略图容器存在')
+  assert.ok(editor.includes('md-work-theme-name'), '模板名仍在卡片上')
+
+  const template = readFileSync(new URL('./template.js', DIR), 'utf8')
+  assert.ok(template.includes('export function renderThumb'), '缩略图原语导出')
+  assert.ok(template.includes('export const THUMB_ARTICLE'), '样例文常量导出')
+  assert.ok(template.includes('transform:scale('), '缩略图按比例缩小')
+  assert.ok(!template.includes('renderBody'), '旧渲染入口不再回来')
+
+  const styles = readFileSync(new URL('./styles.css', DIR), 'utf8')
+  assert.match(styles, /\.md-work-theme-thumb iframe \{[^}]*transform: scale\(0\.385\)/, 'iframe 预放大,缩略图不糊')
+  assert.ok(styles.includes('.md-account-avatar-btn'), '头像可点击')
+  assert.ok(styles.includes('.md-account-zoom'), '放大浮层存在')
+
+  const settings = readFileSync(new URL('./settings.jsx', DIR), 'utf8')
+  assert.ok(settings.includes('md-account-avatar-btn'), '头像按钮在昵称之前(替换按钮在头像右侧)')
+  assert.ok(settings.includes("setAvatarZoom(true)"), '点击放大')
+  assert.ok(settings.includes("setAvatarZoom(false)"), '点浮层关闭')
+})

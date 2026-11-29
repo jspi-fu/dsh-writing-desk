@@ -369,9 +369,11 @@ export function SettingsDialog() {
   const [picking, setPicking] = React.useState(false)
   const [bridge, setBridge] = React.useState(null)
   const [themeOpen, setThemeOpen] = React.useState(false)
+  const [avatarZoom, setAvatarZoom] = React.useState(false)
   const themeRef = React.useRef(null)
   const version = useVersionInfo()
   useEscapeLayer(() => setThemeOpen(false), themeOpen)
+  useEscapeLayer(() => setAvatarZoom(false), avatarZoom)
   React.useEffect(() => {
     if (!themeOpen) return undefined
     const onPointerDown = event => { if (!themeRef.current?.contains(event.target)) setThemeOpen(false) }
@@ -503,19 +505,26 @@ export function SettingsDialog() {
           <div className="md-field">
             <span>{t('预览署名')}</span>
             <div className="md-path-line">
-              {form.accountAvatar ? (
-                <img className="md-account-avatar" alt={t('头像')} src={accountAvatarUrl(form.accountAvatar)} />
-              ) : <img className="md-account-avatar" alt={t('头像')} src={AVATAR_URI} />}
+              <div className="md-account-byline">
+                <button type="button" className="md-account-avatar-btn" aria-label={t('放大预览')} title={t('放大预览')} onClick={() => setAvatarZoom(true)}>
+                  <img className="md-account-avatar" alt={t('头像')} src={form.accountAvatar ? accountAvatarUrl(form.accountAvatar) : AVATAR_URI} />
+                </button>
+                <button type="button" className="md-btn is-mini md-folder-btn" disabled={picking} aria-label={t('上传头像')} title={t('上传头像')} onClick={chooseAvatar}>
+                  <Icon name="folder" size={14} />
+                </button>
+              </div>
               <input value={form.accountName} maxLength={60} onChange={e => set('accountName', e.target.value)} placeholder={t('烨笙总Yes')} aria-label={t('预览署名')} />
-              <button type="button" className="md-btn is-mini md-folder-btn" disabled={picking} aria-label={t('上传头像')} title={t('上传头像')} onClick={chooseAvatar}>
-                <Icon name="folder" size={14} />
-              </button>
               {form.accountAvatar ? (
                 <button type="button" className="md-btn is-mini" onClick={() => set('accountAvatar', '')}>{t('恢复默认')}</button>
               ) : null}
             </div>
             <p className="md-field-hint">{t('预览阅读视图头部显示的头像与名称；作品里也可以单独改名。')}</p>
           </div>
+          {avatarZoom ? (
+            <div className="md-account-zoom" role="dialog" aria-label={t('放大预览')} onClick={() => setAvatarZoom(false)}>
+              <img alt={t('头像')} src={form.accountAvatar ? accountAvatarUrl(form.accountAvatar) : AVATAR_URI} />
+            </div>
+          ) : null}
           <div className="md-field">
             <span>{t('成稿保存到')}</span>
             <div className="md-path-line">

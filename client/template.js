@@ -446,3 +446,31 @@ export function renderPage(markdown, themeId, options = {}) {
     + `<style>html{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}</style></head>`
     + `<body style="margin:0;padding:20px 16px 40px;background:#ffffff;">${header}${body}</body></html>`
 }
+
+/** 模板选择器的样例文(ADR 0026):短、覆盖常见元素,只给「看排版」用。 */
+export const THUMB_ARTICLE = [
+  '# 排版呀,交给我吧!',
+  '',
+  '在左侧用 Markdown 写作,右侧**立即成稿**。',
+  '',
+  '## 这是二级标题',
+  '',
+  '> 落款含蓄,纸张温热。',
+  '',
+  '1. 在左侧写作',
+  '2. 右侧立即成稿',
+  '',
+  '---',
+].join('\n')
+
+/** 模板缩略图原语:真实内核产出的内联产物按比例缩小,塞进 iframe 就是所见即所得的卡片。 */
+export function renderThumb(themeId, { width = 390, height = 420 } = {}) {
+  const body = renderArticle(THUMB_ARTICLE, compileTokens(templateOf(themeId).tokens))
+  const scale = width / 390
+  return `<!doctype html><html><head><meta charset="utf-8"><style>`
+    + `html,body{margin:0;padding:0;background:#ffffff;overflow:hidden;scrollbar-width:none}`
+    + `html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}`
+    + `#thumb-clip{width:${width}px;height:${height / scale}px;transform:scale(${scale});transform-origin:0 0;}`
+    + `</style></head>`
+    + `<body><div id="thumb-clip" style="padding:16px 14px 24px;box-sizing:border-box;">${body}</div></body></html>`
+}
