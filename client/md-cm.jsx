@@ -297,6 +297,18 @@ export const MarkdownEditorPane = React.forwardRef(function MarkdownEditorPane({
       if (changes.length) view.dispatch({ changes, scrollIntoView: true })
       view.focus()
     },
+    // 粘贴配图等「在光标处塞一段文字」的入口(ADR 0026):一次事务,回声与打字同一条路。
+    insert(text) {
+      const view = viewRef.current
+      if (!view || view.destroyed) return
+      const { from, to } = view.state.selection.main
+      view.dispatch({
+        changes: { from, to, insert: text },
+        selection: { anchor: from + text.length },
+        scrollIntoView: true,
+      })
+      view.focus()
+    },
   }), [])
 
   // 空文状态只决定占位符是否显示，变动时才 setState

@@ -110,7 +110,7 @@ export class DeliveryPipeline {
       const html = task.articleHtml
         ? inlineImageRefs(decodeUtf8(await this.fetchBlob(operationId, 'article-html', Math.max(1, task.articleHtml.shards))), images)
         : ''
-      await this.dispatchArticle(task, markdown, html, platforms)
+      await this.dispatchArticle(task, markdown, html, platforms, images)
       logger.debug(`Task dispatched: ${operationId}`)
     } catch (error) {
       const message = ((error as Error).message || String(error)).slice(0, 200)
@@ -151,6 +151,7 @@ export class DeliveryPipeline {
     markdown: string,
     html: string,
     platforms: string[],
+    images: Map<string, { bytes: Uint8Array; mime: string }>,
   ): Promise<void> {
     // 宿主带了 HTML 就用它(预览看到的就是公众号收到的);旧宿主没有才回退转换
     let htmlContent = html
@@ -168,7 +169,11 @@ export class DeliveryPipeline {
       content: htmlContent,
       html: htmlContent,
       markdown,
-    }
+      // 封面引用与摘要只有公众号适配器消费;封面引用先内联成 data URI(与正文图同
+      // 一条路),images 映射里找不到时置空,适配器会跳过封面上传(与没设封面一致)
+      cover: task.cover && images.get(task.cover) ? inlineImageRefs(task.cover, images) : undefined,
+      digest: task.digest || undefined,
+    } as const
     const syncId = this.generateSyncId()
 
     try {
@@ -182,6 +187,8 @@ export class DeliveryPipeline {
           title: article.title,
           markdown,
           content: htmlContent,
+          ...(article.cover ? { cover: article.cover } : {}),
+          ...(article.digest ? { digest: article.digest } : {}),
         },
       }
       await this.presentation.stage(staged, syncId)

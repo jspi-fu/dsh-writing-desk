@@ -111,7 +111,7 @@ test('status:catalog 刚刷过即视为 DSH 在运行', async () => {
 
 test('tasks 列元数据,claim 原子认领,回执后清理认领文件', async () => {
   const core = newCore()
-  await dropTask('task-1')
+  await dropTask('task-1', { cover: 'images/cover.png', digest: '认真写的摘要' })
   const listed = await core.handlers.tasks()
   assert.equal(listed.tasks.length, 1)
   const meta = listed.tasks[0]
@@ -120,6 +120,9 @@ test('tasks 列元数据,claim 原子认领,回执后清理认领文件', async 
   assert.ok(meta.article.shards >= 1)
   assert.deepEqual(meta.images.map(image => image.ref), ['images/cover.png'])
   assert.equal(meta.images[0].mime, 'image/png')
+  // 封面引用与摘要(ADR 0026):元数据白名单原样带给扩展
+  assert.equal(meta.cover, 'images/cover.png')
+  assert.equal(meta.digest, '认真写的摘要')
 
   const claimed = await core.handlers.claim({ operationId: 'task-1' })
   assert.equal(claimed.ok, true)

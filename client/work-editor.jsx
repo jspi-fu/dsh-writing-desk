@@ -9,9 +9,10 @@ import { closeWork, deleteWork, dispatchPublish, EMPTY_LIST, fetchDispatchTarget
 import { plural, t, useLang } from './i18n.js'
 import { Dialog, Icon, IconButton, Segmented, openMenuAt, useEscapeLayer } from './ui.jsx'
 import { LearnFromWorksDialog } from './learn-from-works.jsx'
-import { fmtWhen, textLength } from './util.js'
+import { absoluteUrl, fmtWhen, textLength } from './util.js'
 import { MarkdownEditorPane } from './md-cm.jsx'
-import { TEMPLATES, renderBody, renderInline, templateOf } from './template.js'
+import { TEMPLATES, renderPage, renderInline, templateOf } from './template.js'
+import { inspectPublish } from './publish-check.js'
 import { openExistingSession, openWritingSession } from './session-link.js'
 
 // 按编辑器自身宽度切两栏:侧栏拉宽才变双栏,窗口再宽也不硬塞(ADR 0024)。
@@ -47,12 +48,13 @@ function fieldsOf(work, themeId) {
     article: current.article ?? '',
     cover: current.cover ?? null,
     themeId: current.themeId || themeId,
+    accountName: current.accountName ?? '',
   }
 }
 
 // 保存回来时判断「这段时间里用户又改了没有」——脏标记只认字段本身,不认时间
 function fieldsKey(fields) {
-  return JSON.stringify([fields.title, fields.coverText, fields.article, fields.cover?.src ?? null, fields.themeId])
+  return JSON.stringify([fields.title, fields.coverText, fields.article, fields.cover?.src ?? null, fields.themeId, fields.accountName])
 }
 
 /** 作品的模板:自己的 themeId 优先,其次设置里的默认套,最后落第一套。 */
@@ -86,7 +88,7 @@ function DispatchList({ dispatches, onRetry, busy }) {
  * 投递前先刷稿,再把同一份正文按当前模板内联成自包含 HTML 一起送出去——
  * 预览看到的就是公众号收到的。
  */
-function PublishDialog({ work, flush, onClose }) {
+function PublishDialog({ work, draft, flush, onClose }) {
   const [picks, setPicks] = React.useState([])
   const [busy, setBusy] = React.useState(false)
   const [pending, setPending] = React.useState(null)
@@ -101,6 +103,10 @@ function PublishDialog({ work, flush, onClose }) {
   }, [])
 
   const toggle = (id) => setPicks(current => current.includes(id) ? current.filter(row => row !== id) : [...current, id])
+  // 体检条目列表:blocker 禁发布,hint 只是提醒。只依赖字段(ADR 0026):裂图判断按
+  // 引用形态查,素材库里文件在不在由宿主导出时硬拦,这层不猜。
+  const checkItems = React.useMemo(() => inspectPublish(draft), [draft])
+  const blockers = checkItems.filter(row => row.level === 'blocker')
   const dispatch = async (platforms) => {
     if (!platforms.length || busy) return
     setBusy(true)
@@ -115,9 +121,12 @@ function PublishDialog({ work, flush, onClose }) {
     const htmlPlatforms = platforms.filter(id => id === 'weixin')
     const plainPlatforms = platforms.filter(id => id !== 'weixin')
     const html = htmlPlatforms.length ? renderInline(fields.article, fields.themeId) : undefined
+    // 封面/摘要不入作品字段,走请求体顶层 extras(ADR 0026):塞进 snapshot 会被宿主
+    // 字段白名单剥掉。摘要在宿主侧再截一次 120,这里只管把原文送上去。
+    const extras = { cover: fields.cover?.src ?? null, digest: (fields.coverText ?? '').trim() }
     const calls = []
-    if (htmlPlatforms.length) calls.push(dispatchPublish(work.id, htmlPlatforms, html, fields))
-    if (plainPlatforms.length) calls.push(dispatchPublish(work.id, plainPlatforms, undefined, fields))
+    if (htmlPlatforms.length) calls.push(dispatchPublish(work.id, htmlPlatforms, html, fields, extras))
+    if (plainPlatforms.length) calls.push(dispatchPublish(work.id, plainPlatforms, undefined, fields, extras))
     const results = await Promise.all(calls)
     setBusy(false)
     const sent = results.filter(Boolean)
@@ -192,8 +201,18 @@ function PublishDialog({ work, flush, onClose }) {
           </div>
           <div className="md-dispatch-send">
             <button type="button" className="md-btn is-small is-primary" onClick={send}
-              disabled={busy || !picks.length}>{busy ? t('发布中…') : t('发布')}</button>
+              disabled={busy || !picks.length || blockers.length > 0}>{busy ? t('发布中…') : t('发布')}</button>
           </div>
+          {checkItems.length ? (
+            <ul className="md-publish-check" role="list" aria-label={t('发布体检')}>
+              {checkItems.map(row => (
+                <li key={row.key} className={`md-publish-check-item is-${row.level}`}>
+                  <span className="md-publish-check-mark" aria-hidden="true">{row.level === 'blocker' ? '✕' : '!'}</span>
+                  <span>{row.text}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {dispatches.length ? <DispatchList dispatches={dispatches} onRetry={retry} busy={busy} /> : null}
           {waiting ? <p className="md-dispatch-pending" role="status">{t('已发出，正在等待平台回执。可以关闭此窗，结果会同步到作品。')}</p> : null}
         </div>
@@ -297,13 +316,32 @@ function FormatBar({ editorRef, children }) {
 }
 
 /**
- * 预览栏:renderBody 原样输出,html 里已经带了 <section id="wd">,外面不再套一层 id。
- * CSS 走一个 <style> 节点,换模板只换它的内容——输入即刷,不内联。
- * 排版风格收进顶栏,这里只剩看的工具:手机/桌面形态。
+ * 预览栏(ADR 0026):一个渲染内核产出的全内联 HTML 进 iframe srcdoc——
+ * 预览与投递共用同一份产物,宿主的深浅主题渗透不进来,iframe 里自己滚自己的。
+ * 手机档是公众号文章页阅读视图(390px),桌面档是公众号正文真实全宽(677px)。
  */
-function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape }) {
-  const { html, css } = React.useMemo(() => renderBody(markdown, theme), [markdown, theme])
-  const empty = !String(markdown ?? '').trim()
+function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, onBodyReady, accountName, onAccountName }) {
+  // 预览跟打字走 150ms 防抖(ADR 0026):逐键重挂 iframe 会闪而且贵,停一拍再换内容
+  const [deferred, setDeferred] = React.useState(markdown)
+  React.useEffect(() => {
+    const timer = setTimeout(() => setDeferred(markdown), 150)
+    return () => clearTimeout(timer)
+  }, [markdown])
+  const srcDoc = React.useMemo(
+    () => renderPage(deferred, theme, {
+      resolveImage: src => /^images\//.test(src)
+        ? absoluteUrl(`writing-desk/files/${src.slice('images/'.length)}`)
+        : src,
+    }),
+    [deferred, theme],
+  )
+  const iframeRef = React.useRef(null)
+  // srcdoc 换内容要等 load 才有可滚的 body;把 body 抬给宿主 state,滚动同步据此挂监听
+  const handleLoad = () => {
+    const body = iframeRef.current?.contentDocument?.body
+    if (body) onBodyReady(body)
+  }
+  const dateLabel = React.useMemo(() => new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }), [])
   return (
     <aside className={`md-work-editor-preview ${hidden ? 'is-hidden' : ''}`}>
       <div className="md-work-preview-bar">
@@ -322,16 +360,37 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape }
           </button>
         </div>
       </div>
-      <div className="md-work-preview-stage">
-        <style>{css}</style>
+      <div className="md-work-preview-stage" data-shape={shape}>
         <div className={`md-work-device is-${shape}`}>
-          {shape === 'phone' ? <span className="md-work-device-lip" aria-hidden="true" /> : null}
-          <div className="md-work-paper" key={theme}>
-            {empty
-              ? <p className="md-work-paper-empty">{t('正文从这儿开始。')}</p>
-              : <div dangerouslySetInnerHTML={{ __html: html }} />}
+          {shape === 'phone' ? (
+            <div className="md-work-reader-chrome" aria-hidden="true">
+              <span className="md-work-reader-status" />
+              <div className="md-work-reader-nav">
+                <Icon name="chevL" size={14} />
+                <span>{t('文章')}</span>
+              </div>
+            </div>
+          ) : null}
+          <div className="md-work-paper">
+            <iframe ref={iframeRef} className="md-work-iframe" title={t('预览')}
+              srcDoc={srcDoc} sandbox="allow-same-origin" onLoad={handleLoad} />
+            {shape === 'phone' ? (
+              <div className="md-work-reader-accountline">
+                <span className="md-work-reader-avatar" aria-hidden="true" />
+                <input className="md-work-reader-account" value={accountName}
+                  placeholder={t('公众号名称')}
+                  aria-label={t('公众号名称')}
+                  onChange={event => onAccountName(event.target.value)} />
+                <span className="md-work-reader-date">{dateLabel}</span>
+              </div>
+            ) : null}
+            {shape === 'phone' ? (
+              <div className="md-work-reader-foot" aria-hidden="true">
+                <span><Icon name="star" size={13} /> {t('赞')}</span>
+                <span><Icon name="spark" size={13} /> {t('在看')}</span>
+              </div>
+            ) : null}
           </div>
-          {shape === 'phone' ? <span className="md-work-device-lip" aria-hidden="true" /> : null}
         </div>
       </div>
     </aside>
@@ -489,12 +548,93 @@ function WorkPane({ work }) {
   // 模板和正文走同一个保存队列,不再用旧 rev 单独发请求制造假 409。
   const chooseTheme = (themeId) => update('themeId', themeId)
 
+  // —— 滚动同步(ADR 0026):编辑器滚动容器与预览 body 按比例互相跟——
+  // 一侧在滚时布尔锁挡住对侧回写,rAF 合帧,监听都挂 passive。
+  // iframe 的 body 要等 srcdoc load 才存在,所以 PreviewPane 用 onBodyReady 把它抬成 state,
+  // effect 以它为依赖:body 每次就绪(换稿、换模板)监听就重挂一次。
+  const scrollLockRef = React.useRef(false)
+  const [previewBody, setPreviewBody] = React.useState(null)
+  const findEditorScroller = React.useCallback(() => {
+    const pane = rootRef.current?.querySelector('.md-work-editor-article-pane')
+    return pane?.querySelector('.cm-scroller') ?? null
+  }, [])
+
+  // 比例换算 + 布尔锁 + rAF + passive,两方向共用:一侧在滚时挡住对侧回写。
+  const attachSync = React.useCallback((editorEl, previewEl) => {
+    let frame = 0
+    const sync = (source, target) => {
+      if (scrollLockRef.current) return
+      scrollLockRef.current = true
+      frame = requestAnimationFrame(() => {
+        try {
+          const range = source.scrollHeight - source.clientHeight
+          const targetRange = target.scrollHeight - target.clientHeight
+          if (range > 0 && targetRange > 0) target.scrollTop = (source.scrollTop / range) * targetRange
+        } finally {
+          scrollLockRef.current = false
+        }
+      })
+    }
+    const onEditorScroll = () => sync(editorEl, previewEl)
+    const onPreviewScroll = () => sync(previewEl, editorEl)
+    editorEl.addEventListener('scroll', onEditorScroll, { passive: true })
+    previewEl.addEventListener('scroll', onPreviewScroll, { passive: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      editorEl.removeEventListener('scroll', onEditorScroll)
+      previewEl.removeEventListener('scroll', onPreviewScroll)
+    }
+  }, [])
+
+  React.useEffect(() => {
+    if (!wide || !previewBody) return undefined
+    const editorEl = findEditorScroller()
+    if (!editorEl) return undefined
+    return attachSync(editorEl, previewBody)
+  }, [wide, previewBody, findEditorScroller, attachSync])
+
+  // 编辑器的 .cm-scroller 是 CM 挂载后才出现的:预览侧就绪后短间隔轮询补挂,
+  // 2 秒还出不来就认输(主 effect 会在下次 previewBody 变化时再试)。
+  React.useEffect(() => {
+    if (!wide || !previewBody || findEditorScroller()) return undefined
+    let tries = 0
+    let detach = null
+    const timer = setInterval(() => {
+      tries += 1
+      const pane = findEditorScroller()
+      if (pane) {
+        clearInterval(timer)
+        detach = attachSync(pane, previewBody)
+      } else if (tries >= 20) {
+        clearInterval(timer)
+      }
+    }, 100)
+    return () => { clearInterval(timer); detach?.() }
+  }, [wide, previewBody, findEditorScroller, attachSync])
+
   const takeCover = async (file) => {
     try {
       const info = await uploadFile(file)
       update('cover', { src: info.src })
+      return info.src
     } catch (err) {
       toast(err.message || String(err), { error: true })
+      return null
+    }
+  }
+
+  // 粘贴/拖入配图(ADR 0026):走既有上传原语落宿主资产库,光标处插 images/… 相对引用;
+  // 源文永不嵌 data URI,预览把相对引用解析成宿主可加载地址。
+  const takePicture = async (file) => {
+    try {
+      const info = await uploadFile(file)
+      const name = String(info?.src ?? '').split('/').pop()
+      if (!name) throw new Error(t('上传结果没有文件名'))
+      editorRef.current?.insert?.(`![${file.name}](images/${name})`)
+      return info.src
+    } catch (err) {
+      toast(err.message || String(err), { error: true })
+      return null
     }
   }
 
@@ -529,6 +669,33 @@ function WorkPane({ work }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [save])
+
+  // 粘贴/拖入图片(ADR 0026):在写作区抢事件,走上传原语,光标处插相对引用
+  React.useEffect(() => {
+    const writing = rootRef.current?.querySelector('.md-work-editor-writing')
+    if (!writing) return undefined
+    const onPaste = (event) => {
+      const file = [...(event.clipboardData?.files ?? [])].find(row => row.type.startsWith('image/'))
+      if (!file) return
+      event.preventDefault()
+      takePicture(file)
+    }
+    const onDrop = (event) => {
+      const file = [...(event.dataTransfer?.files ?? [])].find(row => row.type.startsWith('image/'))
+      if (!file) return
+      event.preventDefault()
+      takePicture(file)
+    }
+    const stop = (event) => { if (event.dataTransfer?.types?.includes('Files')) event.preventDefault() }
+    writing.addEventListener('paste', onPaste)
+    writing.addEventListener('drop', onDrop)
+    writing.addEventListener('dragover', stop)
+    return () => {
+      writing.removeEventListener('paste', onPaste)
+      writing.removeEventListener('drop', onDrop)
+      writing.removeEventListener('dragover', stop)
+    }
+  }, [])
 
   // 作品被删或被撤销掉时收起编辑器,不留空壳
   React.useEffect(() => { if (!getDesk().state?.works?.some(row => row.id === work.id)) closeWork() })
@@ -611,10 +778,13 @@ function WorkPane({ work }) {
             onChange={value => update('article', value)} />
         </section>
         <PreviewPane markdown={draft.article} theme={draft.themeId} shape={shape}
-          hidden={!wide && stage === 'edit'} stage={stage} onStage={setStage} onShape={setShape} />
+          hidden={!wide && stage === 'edit'} stage={stage} onStage={setStage} onShape={setShape}
+          onBodyReady={setPreviewBody}
+          accountName={draft.accountName}
+          onAccountName={value => update('accountName', value)} />
       </div>
       <WorkFoot words={words} />
-      {modal === 'publish' ? <PublishDialog work={work} flush={save} onClose={() => setModal(null)} /> : null}
+      {modal === 'publish' ? <PublishDialog work={work} draft={draft} flush={save} onClose={() => setModal(null)} /> : null}
       {modal === 'cover' ? (
         <CoverDialog cover={draft.cover?.src} coverText={draft.coverText}
           onCoverText={value => update('coverText', value)}

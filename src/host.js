@@ -466,6 +466,12 @@ case 'pick-folder': {
       // 任务里的图片键与正文里的相对引用一致(images/xxx),桥读文件转 data URI 后才下发扩展
       const images = Object.fromEntries(exported.imageFiles.map(ref => [ref, join(exported.dir, ref)]))
       // 桥协议的 itemId 字段沿用旧名,值是作品 id(扩展侧读的是同一字段,不用跟着改)
+      // 编辑器送来的封面引用指向资产库(writing-desk/files/…),而任务 images 映射
+      // 的键是发布包引用(images/cover.<ext>):趁导出包还热着在这里翻译过去,
+      // 扩展侧才能沿与正文图同一条通道取到封面字节(ADR 0026)。
+      const coverRef = exported.imageFiles.find(ref => /^images\/cover\./.test(ref))
+      const cover = typeof body.cover === 'string' && body.cover && coverRef ? coverRef : undefined
+      const digestText = typeof body.digest === 'string' ? body.digest.trim().slice(0, 120) : ''
       const task = await writePublishTask({
         itemId: work.id,
         title: snapshot?.title || workTitle(work),
@@ -474,6 +480,8 @@ case 'pick-folder': {
         images,
         platforms,
         snapshot,
+        ...(cover ? { cover } : {}),
+        ...(digestText ? { digest: digestText } : {}),
       })
       return json(res, 200, { operationId: task.operationId, dir: exported.dir, state: next })
     }

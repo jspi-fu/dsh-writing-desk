@@ -24,6 +24,10 @@ export interface TaskMeta {
   article: { shards: number }
   /** 浏览器侧渲染并内联好的 HTML(ADR 0024);旧宿主不写,缺省时回退 markdownToHtml */
   articleHtml?: { shards: number }
+  /** 封面资产引用(images/cover.*),仅公众号适配器消费;旧宿主不写 */
+  cover?: string
+  /** 封面文案当摘要(截 120 字),仅公众号适配器消费;旧宿主不写 */
+  digest?: string
   images: Array<{ ref: string; mime: string; shards: number }>
 }
 

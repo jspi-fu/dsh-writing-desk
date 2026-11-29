@@ -164,6 +164,40 @@ export class WeixinAdapter extends CodeAdapter {
         content = this.processContent(content)
       }
 
+      // 封面与摘要:cover 是 data URI(桥接侧已把资产引用内联)或 http(s) 地址,
+      // 上传后按三比例裁剪回填封面表单项;失败不阻断正文投递,只跳过封面。
+      let coverFields: Record<string, string> = {}
+      if (article.source?.platform !== 'weixin' && article.cover) {
+        try {
+          const cover = await this.uploadCoverWithCrops(article.cover)
+          if (cover) {
+            coverFields = {
+              cdn_url0: cover.cdnUrl,
+              cdn_235_1_url0: cover.cdn169 || cover.cdnUrl,
+              cdn_16_9_url0: cover.cdn169,
+              cdn_1_1_url0: cover.cdn11,
+              cdn_3_4_url0: cover.cdn34,
+              cdn_url_back0: cover.cdn11 || cover.cdnUrl,
+              crop_list0: JSON.stringify({
+                crop_list: [
+                  { ratio: '16_9', x1: 0, y1: 0.289, x2: 1, y2: 0.711 },
+                  { ratio: '1_1', x1: 0, y1: 0.125, x2: 1, y2: 0.875 },
+                  { ratio: '3_4', x1: 0, y1: 0, x2: 0.9998, y2: 1 },
+                ],
+              }),
+            }
+          }
+        } catch (error) {
+          logger.warn('Cover upload failed, publishing without cover:', error)
+        }
+      }
+
+      // 摘要:有 digest 用 digest(公众号上限 120 字)并关掉自动生成;没有保持自动生成
+      const digest = (article as { digest?: string }).digest?.trim() ?? ''
+      const digestFields = digest
+        ? { digest0: digest.slice(0, 120), auto_gen_digest0: '0' }
+        : { digest0: '', auto_gen_digest0: '1' }
+
       const formData = new URLSearchParams({
         token: this.weixinMeta!.token,
         lang: 'zh_CN',
@@ -183,8 +217,7 @@ export class WeixinAdapter extends CodeAdapter {
         author0: '',
         writerid0: '0',
         fileid0: '',
-        digest0: '',
-        auto_gen_digest0: '1',
+        ...digestFields,
         content0: content,
         sourceurl0: '',
         need_open_comment0: '1',
@@ -194,6 +227,7 @@ export class WeixinAdapter extends CodeAdapter {
         cdn_1_1_url0: '',
         cdn_url_back0: '',
         crop_list0: '',
+        ...coverFields,
         music_id0: '',
         video_id0: '',
         voteid0: '',
@@ -373,6 +407,84 @@ export class WeixinAdapter extends CodeAdapter {
     )
   }
 
+  /** 裁剪封面成 16:9 / 1:1 / 3:4 三个比例(居中裁剪),返回按比例下标对齐的 cdn url。 */
+  private async uploadCoverWithCrops(coverUri: string): Promise<{ cdnUrl: string; cdn169: string; cdn11: string; cdn34: string } | null> {
+    if (!this.weixinMeta) throw new Error('未登录')
+    const { token } = this.weixinMeta
+
+    // 1) 封面先走素材上传,拿到cdn_url与真实尺寸
+    const upload = await this.uploadImageByUrl(coverUri)
+    const size = await this.fetchImageSize(coverUri)
+    if (!size) return null
+    const { width, height } = size
+
+    // 2) 居中裁剪配置:图太宽裁两边,太高裁上下,与公众号后台编辑器的三比例一致
+    const ratios: Array<{ key: 'cdn169' | 'cdn11' | 'cdn34'; ratio: number; name: string }> = [
+      { key: 'cdn169', ratio: 16 / 9, name: '16_9' },
+      { key: 'cdn11', ratio: 1, name: '1_1' },
+      { key: 'cdn34', ratio: 3 / 4, name: '3_4' },
+    ]
+    const crops = ratios.map(({ ratio }) => {
+      if (width / height > ratio) {
+        // 图片太宽,左右各裁一半差值
+        const cropPercent = (width - height * ratio) / 2 / width
+        return { x1: cropPercent, y1: 0, x2: 1 - cropPercent, y2: 1 }
+      }
+      // 图片太高,上下各裁一半差值
+      const cropPercent = (height - width / ratio) / 2 / height
+      return { x1: 0, y1: cropPercent, x2: 1, y2: 1 - cropPercent }
+    })
+
+    // 3) crop_multi 一次裁出三个比例
+    const formData = new FormData()
+    formData.append('imgurl', upload.url)
+    formData.append('size_count', String(crops.length))
+    crops.forEach((crop, index) => {
+      formData.append(`size${index}_x1`, crop.x1.toString())
+      formData.append(`size${index}_y1`, crop.y1.toString())
+      formData.append(`size${index}_x2`, crop.x2.toString())
+      formData.append(`size${index}_y2`, crop.y2.toString())
+    })
+    formData.append('token', token)
+    formData.append('lang', 'zh_CN')
+    formData.append('f', 'json')
+    formData.append('ajax', '1')
+
+    const response = await this.runtime.fetch('https://mp.weixin.qq.com/cgi-bin/cropimage?action=crop_multi', {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+    })
+    const res = await response.json() as {
+      base_resp?: { err_msg?: string }
+      result?: Array<{ cdnurl?: string; file_id?: number }>
+    }
+    if (res.base_resp?.err_msg !== 'ok' || !Array.isArray(res.result)) return null
+
+    const byIndex: Record<'cdn169' | 'cdn11' | 'cdn34', string> = { cdn169: '', cdn11: '', cdn34: '' }
+    res.result.forEach((item, index) => {
+      const key = ratios[index]?.key
+      if (key && item?.cdnurl) byIndex[key] = item.cdnurl
+    })
+    // 默认封面位用 16:9,缺失时退 1:1 再退原图
+    return {
+      cdnUrl: byIndex.cdn169 || byIndex.cdn11 || upload.url,
+      cdn169: byIndex.cdn169,
+      cdn11: byIndex.cdn11,
+      cdn34: byIndex.cdn34,
+    }
+  }
+
+  /** 读图片真实尺寸,量不到(非图片/解码失败)时返回 null,调用方放弃裁剪。 */
+  private fetchImageSize(src: string): Promise<{ width: number; height: number } | null> {
+    return new Promise((resolve) => {
+      const image = new Image()
+      image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight })
+      image.onerror = () => resolve(null)
+      image.src = src
+    })
+  }
+
   private formatError(res: { ret?: number; base_resp?: { ret: number } }): string {
     const ret = res.ret ?? res.base_resp?.ret
 
@@ -386,6 +498,7 @@ export class WeixinAdapter extends CodeAdapter {
       [-206]: '服务负荷过大，请稍后重试',
       [200002]: '参数错误，请注意备份内容后重试',
       [200003]: '登录态超时，请重新登录',
+      [40164]: '本机 IP 不在公众号后台的 IP 白名单里，请到公众号后台「安全中心」把当前 IP 加入白名单后重试',
       [412]: '图文中含非法外链',
       [62752]: '可能含有具备安全风险的链接，请检查',
       [64502]: '你输入的微信号不存在',

@@ -213,6 +213,20 @@ test('发布任务写进 outbox,未知平台被过滤', async () => {
   assert.deepEqual(raw.platforms, ['zhihu', 'weixin', 'xiaohongshu'])
   assert.equal(raw.itemId, 'it_x')
   assert.deepEqual(raw.snapshot, snapshot)
+
+  // 封面与摘要(ADR 0026):可选字段,给多少带多少,不给就不出现
+  const withCover = await writePublishTask({
+    itemId: 'it_c',
+    title: '带封面的稿',
+    articleMd: '# 正文',
+    images: { 'images/cover.jpg': join(root, 'cover.jpg') },
+    platforms: ['weixin'],
+    cover: 'images/cover.jpg',
+    digest: '这是我认真写的摘要',
+  })
+  const rawCover = JSON.parse(await readFile(withCover.file, 'utf8'))
+  assert.equal(rawCover.cover, 'images/cover.jpg')
+  assert.equal(rawCover.digest, '这是我认真写的摘要')
 })
 
 test('发布回执落成作品 dispatches,投递成功即发布', async () => {

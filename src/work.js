@@ -9,7 +9,7 @@ const PUBLICATION_STATES = ['draft', 'published']
 export const PUBLICATION_LABEL = { draft: '草稿', published: '已发布' }
 
 /** current 里允许写、允许冻结的字段;rev 与时间戳由写入口维护。themeId 是这套模板(ADR 0024)。 */
-export const CURRENT_FIELDS = ['title', 'coverText', 'article', 'cover', 'images', 'intent', 'review', 'themeId']
+export const CURRENT_FIELDS = ['title', 'coverText', 'article', 'cover', 'images', 'intent', 'review', 'themeId', 'accountName']
 
 /** 从请求/回执里取当前稿快照,只保留可冻结字段;rev 单独随快照传递。 */
 export function currentSnapshot(value) {

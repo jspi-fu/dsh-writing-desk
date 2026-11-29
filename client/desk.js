@@ -256,11 +256,14 @@ export async function fetchDispatchTargets() {
 // 一键投递(ADR 0009/0012):发布包导出后把任务写进 outbox,本地助手(NM)分片下发浏览器扩展,
 // 扩展只到草稿箱;回执由 host 消化成 publication.dispatches,成功即发布(ADR 0023)。
 // html 与 snapshot 都由编辑器侧按同一份当前稿渲染/采集后送来(ADR 0024):宿主不渲染。
-export async function dispatchPublish(id, platforms, html, snapshot) {
+export async function dispatchPublish(id, platforms, html, snapshot, extras) {
   try {
     const body = { id, platforms }
     if (typeof html === 'string' && html) body.html = html
     if (snapshot && typeof snapshot === 'object') body.snapshot = snapshot
+    // 封面/摘要这类不入作品字段的载荷走顶层 extras(ADR 0026):放进 snapshot 会被
+    // 宿主的字段白名单剥掉,根本到不了发布任务。
+    if (extras && typeof extras === 'object') Object.assign(body, extras)
     const data = await request('work/dispatch', body)
     setDesk({ state: data.state })
     return data

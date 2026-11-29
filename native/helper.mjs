@@ -237,6 +237,9 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       article: { shards: article.shards },
       // 浏览器渲染过的 HTML(ADR 0024)存在才声明分片,旧任务元数据形状不变
       ...(articleHtml ? { articleHtml } : {}),
+      // 封面引用与摘要(公众号 digest0 用,截 120 字)随元数据原样下发,扩展按需消费
+      ...(typeof task.cover === 'string' && task.cover ? { cover: task.cover } : {}),
+      ...(typeof task.digest === 'string' && task.digest ? { digest: task.digest } : {}),
       images,
     }
   }

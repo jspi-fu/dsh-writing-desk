@@ -20,6 +20,7 @@ export interface PendingSyncTask {
     markdown?: string
     content?: string
     cover?: string
+    digest?: string
   }
   syncId: string
   at: number

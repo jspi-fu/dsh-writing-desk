@@ -203,6 +203,8 @@ function workCurrentFields(op) {
   }
   if (op.intent && typeof op.intent === 'object') fields.intent = { ...op.intent }
   if (op.review && typeof op.review === 'object') fields.review = { ...op.review }
+  // 公众号名称:阅读视图与投递共用,只收短字符串
+  if (typeof op.accountName === 'string') fields.accountName = op.accountName.slice(0, 60)
   for (const key of Object.keys(fields)) if (!CURRENT_FIELDS.includes(key)) delete fields[key]
   return fields
 }

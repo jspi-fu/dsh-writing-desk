@@ -128,6 +128,7 @@ export async function performSync(
     html?: string
     markdown?: string
     cover?: string
+    digest?: string
     source?: { platform?: string }
     platformContents?: Record<string, { html: string; markdown: string }>
   },

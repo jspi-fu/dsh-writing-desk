@@ -51,6 +51,7 @@ export const EN = {
   导出发布包: 'Export publish pack',
   '《{title}》已发布': '"{title}" marked as published',
   这份作品还没有正文: 'This work has no body yet',
+  '{refs} 引用的配图在素材库里找不到': 'Images referenced here are missing from the asset library: {refs}',
   保存作品: 'Save work',
   还没有保存过: 'Not saved yet',
   未命名: 'Untitled',

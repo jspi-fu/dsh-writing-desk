@@ -192,6 +192,36 @@ test('作品编辑器:窄屏即写即渲染,模板与正文共用保存队列', 
   assert.match(source, /const fields = flushed\.fields/, '发布必须使用 flush 实际保存的快照')
 })
 
+test('预览即发布(ADR 0026):iframe 同源产物、公众号两档宽度、粘贴走上传原语、体检前置', () => {
+  const source = readFileSync(new URL('./work-editor.jsx', DIR), 'utf8')
+  // 预览与投递共用同一份内核产物:iframe srcDoc 吃 renderPage,相对引用解析成宿主地址
+  assert.match(source, /srcDoc=\{srcDoc\}/, '预览走 iframe srcdoc')
+  assert.match(source, /renderPage\(deferred, theme, \{[\s\S]*?resolveImage/, '渲染内核产整页,预览解析 images/ 相对引用')
+  assert.match(source, /writing-desk\/files\//, '相对引用映射到宿主资产路由')
+  assert.match(source, /sandbox="allow-same-origin"/, 'iframe 同源沙箱:宿主主题渗透不进来,滚动可读')
+  assert.doesNotMatch(source, /renderBody/, '旧的双产物渲染已退役')
+  // 两档宽度:390 公众号阅读视图 / 677 正文全宽;375/578 退役
+  const css = readFileSync(new URL('./styles.css', DIR), 'utf8')
+  assert.match(css, /\.md-work-device\.is-phone \{ width: 390px/, '手机档 390 公众号模拟')
+  assert.match(css, /\.md-work-device\.is-desktop \{ width: 677px/, '桌面档 677 正文全宽')
+  assert.ok(!css.includes('375px') || !/\.md-work-device[^}]*375px/.test(css), '375 退役')
+  assert.ok(!css.includes('578px'), '578 退役')
+  // 粘贴/拖入配图:走 uploadFile 上传原语,光标处插 images/… 相对引用;源文不嵌 data URI
+  assert.match(source, /takePicture/, '粘贴配图有独立入口')
+  assert.match(source, /uploadFile\(file\)/, '图片上传走既有原语')
+  assert.match(source, /insert\?\.\(`!\[\$\{file\.name\}\]\(images\/\$\{name\}\)`\)/, '光标处插 images/ 相对引用')
+  assert.match(source, /addEventListener\('paste'/, '写作区抢 paste 事件')
+  assert.match(source, /addEventListener\('drop'/, '写作区抢 drop 事件')
+  assert.doesNotMatch(source, /dataURI|data:/, '源文永不嵌 data URI')
+  // 滚动同步:比例换算 + 布尔锁 + rAF + passive
+  assert.match(source, /scrollLockRef\.current/, '滚动同步有布尔锁')
+  assert.match(source, /requestAnimationFrame/, '滚动同步走 rAF 合帧')
+  assert.match(source, /\{ passive: true \}/, '滚动监听 passive')
+  // 体检前置:blocker 禁发布;公众号名称存作品字段
+  assert.match(source, /blockers\.length > 0/, '阻断条目禁用发布按钮')
+  assert.match(source, /accountName/, '公众号名称存作品字段')
+})
+
 test('灵感墙与胶囊审计接线:危险确认、触屏常显、胶囊名搜索与成员返回', () => {
   const wall = readFileSync(new URL('./wall.jsx', DIR), 'utf8')
   assert.ok(wall.includes("setConfirming(true)"), '批量删除先进入确认')

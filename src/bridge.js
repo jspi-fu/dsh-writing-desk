@@ -335,7 +335,7 @@ export async function digestReceipts(store, { autoArchive = true } = {}) {
 
 /**
  * 写一份发布任务到 outbox,给桥监听下发。itemId 沿用桥协议旧名,值是作品 id(扩展侧不用改)。
- * @param {object} task - {itemId(作品 id), title, articleMd, articleHtml?, images, platforms}。
+ * @param {object} task - {itemId(作品 id), title, articleMd, articleHtml?, cover?, digest?, images, platforms}。
  * @returns {Promise<{operationId: string, file: string}>}
  */
 export async function writePublishTask(task) {
@@ -345,6 +345,9 @@ export async function writePublishTask(task) {
   // 模板化 HTML 由浏览器侧渲染后随请求体带来(ADR 0024),宿主只透传;上限只挡异常投递
   const articleHtml = text(task.articleHtml, 1000000)
   const snapshot = currentSnapshot(task.snapshot)
+  // 封面引用与摘要(截 120 字,公众号 digest0 上限)是可选字段,空就省略
+  const cover = text(task.cover, 200)
+  const digest = text(task.digest, 120)
   const payload = {
     kind: 'publish',
     operationId,
@@ -353,6 +356,8 @@ export async function writePublishTask(task) {
     articleMd: text(task.articleMd, 200000) ?? '',
     // 没有 HTML 就省略字段,旧载荷形状不变(扩展回退 markdown → HTML)
     ...(articleHtml ? { articleHtml } : {}),
+    ...(cover ? { cover } : {}),
+    ...(digest ? { digest } : {}),
     ...(snapshot ? { snapshot } : {}),
     images: task.images ?? {},
     platforms: (Array.isArray(task.platforms) ? task.platforms : []).filter(p => isDispatchTarget(p, targets)),

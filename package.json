@@ -56,7 +56,6 @@
     "@codemirror/view": "^6.43.15",
     "@deepseek-ai/dsh-plugin-market-index": "^0.2.1-rc.2",
     "esbuild": "^0.25.10",
-    "juice": "^11.1.1",
     "lucide-react": "^1.79.0",
     "markdown-it": "^14.3.3"
   },

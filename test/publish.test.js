@@ -269,8 +269,14 @@ test('work/dispatch 路由:按选中平台写 outbox 任务(itemId 是作品 id)
   try {
     const { post } = hostCtx()
     assert.equal((await post('settings', { exportDir: join(home.dir, 'out') })).status, 200)
-    // 未知平台被过滤,只把清单内的写进 outbox
-    const result = await post('work/dispatch', { id: home.workId, platforms: ['zhihu', 'juejin', 'xiaohongshu', 'unknown-platform'] })
+    // 封面引用与摘要走请求体顶层(ADR 0026):塞 snapshot 会被字段白名单剥掉
+    const digest = '摘'.repeat(200)
+    const result = await post('work/dispatch', {
+      id: home.workId,
+      platforms: ['zhihu', 'juejin', 'xiaohongshu', 'unknown-platform'],
+      cover: 'writing-desk/files/a.jpg',
+      digest,
+    })
     assert.equal(result.status, 200)
     assert.ok(result.body.operationId)
     const after = result.body.state.works.find(row => row.id === home.workId)
@@ -287,10 +293,39 @@ test('work/dispatch 路由:按选中平台写 outbox 任务(itemId 是作品 id)
     assert.deepEqual(task.platforms, ['zhihu', 'juejin', 'xiaohongshu'])
     assert.match(task.articleMd, /正文/)
     assert.ok(Object.keys(task.images).length >= 1, '发布包的图片映射要带进任务')
+    // 封面引用翻成发布包引用(images/cover.<ext>)才对得上任务 images 的键;摘要截 120 字
+    assert.match(task.cover, /^images\/cover\./)
+    assert.ok(task.images[task.cover], '封面引用必须能在 images 映射里取到文件')
+    assert.equal(task.digest, '摘'.repeat(120))
+    assert.ok(!task.snapshot || (!('cover' in task.snapshot) && !('digest' in task.snapshot)), 'cover/digest 不进 snapshot')
 
     // 没有可用平台 / 作品不存在都拒绝
     assert.equal((await post('work/dispatch', { id: home.workId, platforms: ['unknown-platform'] })).status, 400)
     assert.equal((await post('work/dispatch', { id: 'w_nope', platforms: ['zhihu'] })).status, 400)
+  } finally {
+    home.restore()
+    await rm(home.dir, { recursive: true, force: true })
+  }
+})
+
+test('work/dispatch 路由:正文引用的图在素材库里没有就 400 硬拦,不出裂图任务', async () => {
+  const home = await seedHome()
+  try {
+    const { post } = hostCtx()
+    assert.equal((await post('settings', { exportDir: join(home.dir, 'out') })).status, 200)
+    const applied = await post('ops', { ops: [{ op: 'update_work', id: home.workId, rev: 1, article: '带图正文\n\n![配图](images/gone.png)' }] })
+    assert.equal(applied.status, 200)
+    const result = await post('work/dispatch', { id: home.workId, platforms: ['zhihu'] })
+    assert.equal(result.status, 400)
+    assert.match(result.body.error, /gone\.png/)
+    // 素材库补上文件后同一篇就能出任务
+    await writeFile(join(home.root, 'files', 'gone.png'), PNG)
+    const ok = await post('work/dispatch', { id: home.workId, platforms: ['zhihu'] })
+    assert.equal(ok.status, 200)
+    const outbox = join(home.dir, 'writing-desk', 'bridge', 'outbox')
+    const files = (await readdir(outbox)).filter(name => /^publish-[\w-]+\.json$/.test(name))
+    const task = JSON.parse(await readFile(join(outbox, files[0]), 'utf8'))
+    assert.ok(task.images['images/gone.png'], '缺过的图补上后要真落进发布包')
   } finally {
     home.restore()
     await rm(home.dir, { recursive: true, force: true })
