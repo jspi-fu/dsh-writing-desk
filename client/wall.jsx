@@ -225,11 +225,11 @@ function TagFilter({ shelf, total }) {
               <div className="md-tagrow" key={option.tag}>
                 <button type="button" role="radio" aria-checked={tag === option.tag} className={tag === option.tag ? 'md-tagrow-main is-on' : 'md-tagrow-main'} onClick={() => pick(tag === option.tag ? null : option.tag)}>
                   <span className="md-tagrow-label">#{option.tag}</span>
-                  <b>{option.count}</b>
                   {tag === option.tag ? <Icon name="check" size={12} /> : null}
                 </button>
                 <button type="button" className="md-tagrow-action" aria-label={t('重命名标签')} title={t('重命名标签')} onClick={() => rename(option.tag)}><Icon name="pen" size={13} /></button>
                 <button type="button" className="md-tagrow-action is-danger" aria-label={t('删除标签')} title={t('删除标签')} onClick={() => drop(option.tag)}><Icon name="trash" size={13} /></button>
+                <b className="md-tagrow-count">{option.count}</b>
               </div>
             ))}
           </div>

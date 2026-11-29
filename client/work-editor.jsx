@@ -228,8 +228,8 @@ function PublishDialog({ work, draft, flush, onClose }) {
   )
 }
 
-/** 顶栏:整条留给工具——返回、保存态、排版风格、更多、继续创作、发布,全在一条线上(参照公众号编辑器)。 */
-function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, onMore, onTheme, onContinue, onPublish }) {
+/** 顶栏:整条留给工具——返回、保存态、排版风格、提炼、来源、删除、继续创作、发布(≤3 个操作不收菜单)。 */
+function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, onSources, onDelete, onLearn, onTheme, onContinue, onPublish }) {
   return (
     <header className="md-work-editor-head">
       <IconButton icon="chevL" label={t('返回')} onClick={onBack} className="md-work-editor-back" />
@@ -242,7 +242,9 @@ function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, 
         <span>{themeName}</span>
         <Icon name="chevD" size={12} />
       </button>
-      <IconButton icon="more" label={t('更多')} onClick={onMore} className="md-work-editor-more" />
+      <IconButton icon="branch" label={t('提炼')} onClick={onLearn} className="md-work-editor-learn" />
+      <IconButton icon="link" label={t('来源')} onClick={onSources} className="md-work-editor-sources" />
+      <IconButton icon="trash" label={t('删除作品')} tone="danger" onClick={onDelete} className="md-work-editor-remove" />
       <IconButton icon="spark" label={t('继续创作')} onClick={onContinue} className="md-work-editor-continue" />
       <button type="button" className="md-btn is-small is-primary md-work-editor-publish"
         onClick={onPublish} disabled={!publishable} title={publishable ? undefined : t('先写正文再发布')}>
@@ -752,14 +754,6 @@ function WorkPane({ work }) {
 
   const continueMenu = (event) => openMenuAt(event, continueItems(), 'end')
 
-  // 菜单项拿不到 DOM 事件(openMenuAt 要锚在同一个按钮上),这里补一个够用的假事件
-  const moreMenu = (event) => {
-    openMenuAt(event, [
-      { label: t('提炼'), icon: 'branch', onSelect: () => setModal('learn') },
-      { label: t('来源'), icon: 'link', onSelect: () => setModal('sources') },
-      { label: t('删除作品'), icon: 'trash', danger: true, onSelect: () => setModal('delete') },
-    ], 'end')
-  }
   const remove = async () => {
     // 删掉的作品不该再补写一次稿子
     closingRef.current = true
@@ -778,7 +772,8 @@ function WorkPane({ work }) {
       <WorkHead saveState={saveState} canSave={dirty && !saving && !conflict} publishable={publishable}
         themeName={t(templateOf(draft.themeId).name)}
         onSave={() => save()} onBack={close}
-        onMore={moreMenu} onTheme={() => setModal('template')} onContinue={continueMenu}
+        onLearn={() => setModal('learn')} onSources={() => setModal('sources')} onDelete={() => setModal('delete')}
+        onTheme={() => setModal('template')} onContinue={continueMenu}
         onPublish={() => setModal('publish')} />
       {conflict ? (
         <div className="md-work-conflict" role="alert">

@@ -131,15 +131,11 @@ function ArchiveNotes({ work }) {
   )
 }
 
-/** 未发布的一行:封面缩略 → 标题 → 状态与时间,右侧 ⋯ 只放归档与删除。 */
+/** 未发布的一行:封面缩略 → 标题 → 状态与时间,右侧归档与删除悬浮显现(≤3 个操作不收菜单)。 */
 function WorkRow({ work, onDelete }) {
   const poster = coverOfWork(work)
   const title = workTitle(work) || t('（无标题）')
   const fresh = (work.current?.rev ?? 0) > seenRevOf(work.id)
-  const menu = event => openMenuAt(event, [
-    { label: t('归档'), icon: 'folder', onSelect: () => archiveWork(work.id) },
-    { label: t('删除'), icon: 'trash', danger: true, onSelect: () => onDelete(work) },
-  ])
   return (
     <div className={`md-work-row ${fresh ? 'is-fresh' : ''}`}>
       <button
@@ -161,7 +157,10 @@ function WorkRow({ work, onDelete }) {
           </span>
         </span>
       </button>
-      <IconButton icon="more" label={t('更多')} onClick={menu} className="md-work-row-more" />
+      <div className="md-work-row-actions">
+        <IconButton icon="folder" label={t('归档')} onClick={() => archiveWork(work.id)} className="md-work-row-act" />
+        <IconButton icon="trash" label={t('删除')} tone="danger" onClick={() => onDelete(work)} className="md-work-row-act" />
+      </div>
     </div>
   )
 }

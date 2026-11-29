@@ -90,6 +90,7 @@ body[data-ds-dark-theme] .md-root { color-scheme: dark; }
 .md-icon-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: var(--r-md); color: var(--ink2); transition: background .15s, color .15s; }
 .md-icon-btn:hover { background: var(--hover); color: var(--ink); }
 .md-icon-btn.is-active { background: var(--active); color: var(--ink); }
+.md-icon-btn.is-danger:hover { color: #d13c35; }
 .md-topbar .md-icon-btn { background: color-mix(in srgb, var(--glass) 55%, transparent); box-shadow: var(--dsw-elevation-soft); width: 36px; height: 36px; }
 .md-root .md-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: var(--r-md); border: .5px solid var(--line-strong); background: var(--card); font-size: 13px; line-height: 20px; white-space: nowrap; transition: background .15s, transform .25s var(--ease), border-color .15s; }
 .md-root .md-btn:hover { background: var(--hover); }
@@ -962,6 +963,9 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-tagrow-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .md-tagrow-main b { flex: none; color: var(--ink4); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .md-tagrow-main.is-on b { color: var(--ink3); }
+/* 数字常驻最右;悬浮显现的操作按钮把数字往左挤,不叠不跳 */
+.md-tagrow-count { flex: none; margin-right: 8px; color: var(--ink4); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.md-tagrow:hover .md-tagrow-count, .md-tagrow:focus-within .md-tagrow-count { color: var(--ink3); }
 .md-root .md-tagrow-action {
   flex: none; display: flex; align-items: center; justify-content: center;
   width: 26px; height: 26px; border-radius: 50%; color: var(--ink3);
@@ -1144,7 +1148,7 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-editor-theme > span { overflow: hidden; text-overflow: ellipsis; }
 .md-work-editor-theme > svg:last-child { color: var(--ink3); }
 .md-work-editor-save:focus-visible, .md-work-editor-theme:focus-visible, .md-work-editor-more:focus-visible, .md-work-editor-continue:focus-visible, .md-work-editor-publish:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-.md-work-editor-more, .md-work-editor-continue { flex: none; color: var(--ink3); }
+.md-work-editor-more, .md-work-editor-continue, .md-work-editor-learn, .md-work-editor-sources, .md-work-editor-remove { flex: none; color: var(--ink3); }
 .md-work-editor-publish { flex: none; margin-left: 2px; }
 .md-work-editor-publish:disabled { opacity: .45; cursor: not-allowed; }
 /* 宽屏收窄屏件:编辑/预览切换只在窄屏出现(格式栏与预览栏各一处) */
@@ -1683,7 +1687,14 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.md-work-row-more { flex: none; }
+/* ≤3 个操作不收菜单(AGENTS.md UI 规矩):归档与删除悬浮/聚焦显现,触屏常显 */
+.md-work-row-actions { flex: none; display: flex; align-items: center; gap: 2px; opacity: 0; pointer-events: none; transition: opacity .15s var(--ease); }
+.md-work-row:hover .md-work-row-actions,
+.md-work-row:focus-within .md-work-row-actions { opacity: 1; pointer-events: auto; }
+.md-work-row-actions .md-icon-btn { width: 30px; height: 30px; }
+@media (hover: none) {
+  .md-work-row-actions { opacity: 1; pointer-events: auto; }
+}
 
 .md-works-rubric {
   display: flex;
