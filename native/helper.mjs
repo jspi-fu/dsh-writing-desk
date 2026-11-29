@@ -240,6 +240,10 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       // 封面引用与摘要(公众号 digest0 用,截 120 字)随元数据原样下发,扩展按需消费
       ...(typeof task.cover === 'string' && task.cover ? { cover: task.cover } : {}),
       ...(typeof task.digest === 'string' && task.digest ? { digest: task.digest } : {}),
+      // 封面裁剪焦点(0~1 归一化):只随封面下发,扩展侧三比例裁剪绕它取景
+      ...(task.coverFocus && Number.isFinite(task.coverFocus.x) && Number.isFinite(task.coverFocus.y)
+        ? { coverFocus: { x: task.coverFocus.x, y: task.coverFocus.y } }
+        : {}),
       images,
     }
   }

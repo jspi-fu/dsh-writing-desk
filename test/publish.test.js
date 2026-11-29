@@ -276,6 +276,7 @@ test('work/dispatch 路由:按选中平台写 outbox 任务(itemId 是作品 id)
       platforms: ['zhihu', 'juejin', 'xiaohongshu', 'unknown-platform'],
       cover: 'writing-desk/files/a.jpg',
       digest,
+      coverFocus: { x: 0.3, y: 0.7 },
     })
     assert.equal(result.status, 200)
     assert.ok(result.body.operationId)
@@ -297,7 +298,8 @@ test('work/dispatch 路由:按选中平台写 outbox 任务(itemId 是作品 id)
     assert.match(task.cover, /^images\/cover\./)
     assert.ok(task.images[task.cover], '封面引用必须能在 images 映射里取到文件')
     assert.equal(task.digest, '摘'.repeat(120))
-    assert.ok(!task.snapshot || (!('cover' in task.snapshot) && !('digest' in task.snapshot)), 'cover/digest 不进 snapshot')
+    assert.deepEqual(task.coverFocus, { x: 0.3, y: 0.7 }, '裁剪焦点随封面透传,不合法才省略')
+    assert.ok(!task.snapshot || (!('cover' in task.snapshot) && !('digest' in task.snapshot) && !('coverFocus' in task.snapshot)), 'cover/digest/coverFocus 不进 snapshot')
 
     // 没有可用平台 / 作品不存在都拒绝
     assert.equal((await post('work/dispatch', { id: home.workId, platforms: ['unknown-platform'] })).status, 400)

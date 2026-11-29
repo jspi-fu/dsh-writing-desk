@@ -56,7 +56,9 @@ function fieldsOf(work, themeId, settings) {
 
 // 保存回来时判断「这段时间里用户又改了没有」——脏标记只认字段本身,不认时间
 function fieldsKey(fields) {
-  return JSON.stringify([fields.title, fields.coverText, fields.article, fields.cover?.src ?? null, fields.themeId, fields.accountName])
+  const focus = fields.cover?.focus
+  const focusKey = focus ? `${focus.x ?? ''},${focus.y ?? ''}` : null
+  return JSON.stringify([fields.title, fields.coverText, fields.article, fields.cover?.src ?? null, focusKey, fields.themeId, fields.accountName])
 }
 
 /** 作品的模板:自己的 themeId 优先,其次设置里的默认套,最后落第一套。 */
@@ -125,7 +127,12 @@ function PublishDialog({ work, draft, flush, onClose }) {
     const html = htmlPlatforms.length ? renderInline(fields.article, fields.themeId) : undefined
     // 封面/摘要不入作品字段,走请求体顶层 extras(ADR 0026):塞进 snapshot 会被宿主
     // 字段白名单剥掉。摘要在宿主侧再截一次 120,这里只管把原文送上去。
-    const extras = { cover: fields.cover?.src ?? null, digest: (fields.coverText ?? '').trim() }
+    const extras = {
+      cover: fields.cover?.src ?? null,
+      digest: (fields.coverText ?? '').trim(),
+      // 封面裁剪焦点(0~1):公众号三比例裁剪绕它取景,不传则适配器居中裁
+      coverFocus: fields.cover?.focus ?? null,
+    }
     const calls = []
     if (htmlPlatforms.length) calls.push(dispatchPublish(work.id, htmlPlatforms, html, fields, extras))
     if (plainPlatforms.length) calls.push(dispatchPublish(work.id, plainPlatforms, undefined, fields, extras))
@@ -273,18 +280,77 @@ function ArticleInfo({ draft, onTitle, onCoverOpen, onCoverPick }) {
 }
 
 /** 封面弹窗:大图单独预览,封面文案与更换入口同卡收齐(参照公众号「封面和摘要」)。 */
-function CoverDialog({ cover, coverText, onCoverText, onPick, onClose }) {
+/** 封面裁剪预览:按公众号三比例(object-fit cover + object-position 焦点)实时取景。 */
+function CoverCropPreview({ src, ratio, label, focus }) {
   return (
-    <Dialog title={t('封面')} onClose={onClose} width={520}>
-      <div className="md-work-cover-stage">
-        {cover
-          ? <img src={cover} alt={t('封面')} draggable={false} />
-          : (
-            <div className="md-work-cover-stage-empty">
-              <Icon name="image" size={20} />
-              <span>{t('还没有封面。')}</span>
-            </div>
-          )}
+    <div className="md-work-cover-crop">
+      <span className="md-work-cover-crop-label">{label}</span>
+      <div className="md-work-cover-crop-frame" style={{ aspectRatio: ratio }}>
+        {src ? <img src={src} alt="" draggable={false} style={{ objectPosition: `${focus.x * 100}% ${focus.y * 100}%` }} /> : null}
+      </div>
+    </div>
+  )
+}
+
+/** 封面弹窗:左大图拖拽定焦点(十字准星),右三比例实时预览(2.35:1 头图 / 1:1 转发卡 / 3:4),下方封面文案。 */
+function CoverDialog({ cover, coverText, coverFocus, onCoverText, onCoverFocus, onPick, onClose }) {
+  const stageRef = React.useRef(null)
+  const [dragging, setDragging] = React.useState(false)
+  const focus = coverFocus ?? { x: 0.5, y: 0.5 }
+  const moveFocus = React.useCallback((event, pointerId) => {
+    const rect = stageRef.current?.getBoundingClientRect()
+    if (!rect || rect.width <= 0 || rect.height <= 0) return
+    const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
+    const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height))
+    onCoverFocus({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 })
+  }, [onCoverFocus])
+  if (!cover) {
+    return (
+      <Dialog title={t('封面')} onClose={onClose} width={520}>
+        <div className="md-work-cover-stage">
+          <div className="md-work-cover-stage-empty">
+            <Icon name="image" size={20} />
+            <span>{t('还没有封面。')}</span>
+          </div>
+        </div>
+        <label className="md-field">
+          <span>{t('封面文案')}</span>
+          <input value={coverText} maxLength={40} placeholder={t('一句话顶在封面上')}
+            onChange={event => onCoverText(event.target.value)} />
+        </label>
+        <div className="md-form-foot">
+          <button type="button" className="md-btn" onClick={onPick}>{t('选一张封面')}</button>
+          <span className="md-grow" />
+          <button type="button" className="md-btn" onClick={onClose}>{t('关闭')}</button>
+        </div>
+      </Dialog>
+    )
+  }
+  const startDrag = event => {
+    event.preventDefault()
+    setDragging(true)
+    moveFocus(event)
+  }
+  return (
+    <Dialog title={t('封面')} onClose={onClose} width={720}>
+      <div className="md-work-cover-edit">
+        <div
+          ref={stageRef}
+          className={`md-work-cover-stage is-crop ${dragging ? 'is-dragging' : ''}`}
+          onPointerDown={startDrag}
+          onPointerMove={event => { if (dragging) moveFocus(event) }}
+          onPointerUp={() => setDragging(false)}
+          onPointerLeave={() => setDragging(false)}
+          role="img" aria-label={t('拖动十字选择封面焦点,发布时按它裁剪')}
+        >
+          <img src={cover} alt="" draggable={false} className="md-work-cover-origin" />
+          <span className="md-work-cover-cross" style={{ left: `${focus.x * 100}%`, top: `${focus.y * 100}%` }} aria-hidden="true" />
+        </div>
+        <div className="md-work-cover-crops" aria-hidden="true">
+          <CoverCropPreview src={cover} ratio="2.35 / 1" label={t('2.35:1（看一看）')} focus={focus} />
+          <CoverCropPreview src={cover} ratio="1 / 1" label={t('1:1（转发卡片）')} focus={focus} />
+          <CoverCropPreview src={cover} ratio="3 / 4" label="3:4" focus={focus} />
+        </div>
       </div>
       <label className="md-field">
         <span>{t('封面文案')}</span>
@@ -292,7 +358,7 @@ function CoverDialog({ cover, coverText, onCoverText, onPick, onClose }) {
           onChange={event => onCoverText(event.target.value)} />
       </label>
       <div className="md-form-foot">
-        <button type="button" className="md-btn" onClick={onPick}>{cover ? t('更换封面') : t('选一张封面')}</button>
+        <button type="button" className="md-btn" onClick={onPick}>{t('更换封面')}</button>
         <span className="md-grow" />
         <button type="button" className="md-btn" onClick={onClose}>{t('关闭')}</button>
       </div>
@@ -817,8 +883,9 @@ function WorkPane({ work }) {
       <WorkFoot words={words} />
       {modal === 'publish' ? <PublishDialog work={work} draft={draft} flush={save} onClose={() => setModal(null)} /> : null}
       {modal === 'cover' ? (
-        <CoverDialog cover={draft.cover?.src} coverText={draft.coverText}
+        <CoverDialog cover={draft.cover?.src} coverText={draft.coverText} coverFocus={draft.cover?.focus}
           onCoverText={value => update('coverText', value)}
+          onCoverFocus={value => update('cover', { ...(draft.cover ?? {}), src: draft.cover?.src ?? '', focus: value })}
           onPick={() => coverFileRef.current?.click()} onClose={() => setModal(null)} />
       ) : null}
       {modal === 'learn' ? <LearnFromWorksDialog initialIds={[work.id]} onClose={() => setModal(null)} /> : null}

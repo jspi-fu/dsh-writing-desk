@@ -173,6 +173,10 @@ export class DeliveryPipeline {
       // 一条路),images 映射里找不到时置空,适配器会跳过封面上传(与没设封面一致)
       cover: task.cover && images.get(task.cover) ? inlineImageRefs(task.cover, images) : undefined,
       digest: task.digest || undefined,
+      // 裁剪焦点(0~1)原样透传,公众号适配器绕它做三比例裁剪
+      coverFocus: task.coverFocus?.x != null && task.coverFocus?.y != null
+        ? { x: task.coverFocus.x, y: task.coverFocus.y }
+        : undefined,
     } as const
     const syncId = this.generateSyncId()
 
@@ -189,6 +193,7 @@ export class DeliveryPipeline {
           content: htmlContent,
           ...(article.cover ? { cover: article.cover } : {}),
           ...(article.digest ? { digest: article.digest } : {}),
+          ...(article.coverFocus ? { coverFocus: article.coverFocus } : {}),
         },
       }
       await this.presentation.stage(staged, syncId)

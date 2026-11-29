@@ -67,7 +67,11 @@ function coerce(type, value) {
       const local = /^writing-desk\/(assets|files)\/[\w.-]+$/.test(value.src)
       if (!local && !isHttpUrl(value.src)) return undefined
       const poster = typeof value.poster === 'string' && (/^writing-desk\/(assets|files)\/[\w.-]+$/.test(value.poster) || isHttpUrl(value.poster)) ? value.poster : undefined
-      return { src: value.src, ...(poster ? { poster } : {}), ...(Number.isFinite(value.w) ? { w: value.w } : {}), ...(Number.isFinite(value.h) ? { h: value.h } : {}), ...(typeof value.name === 'string' ? { name: value.name.slice(0, 160) } : {}) }
+      // focus 是封面裁剪焦点(0~1 归一化坐标,公众号三比例裁剪绕它取景)
+      const focus = value.focus && Number.isFinite(value.focus.x) && Number.isFinite(value.focus.y)
+        ? { x: Math.min(1, Math.max(0, value.focus.x)), y: Math.min(1, Math.max(0, value.focus.y)) }
+        : undefined
+      return { src: value.src, ...(poster ? { poster } : {}), ...(Number.isFinite(value.w) ? { w: value.w } : {}), ...(Number.isFinite(value.h) ? { h: value.h } : {}), ...(typeof value.name === 'string' ? { name: value.name.slice(0, 160) } : {}), ...(focus ? { focus } : {}) }
     }
     default: return undefined
   }

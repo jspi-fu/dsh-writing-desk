@@ -110,6 +110,10 @@ export const STUDIO = {
   '上传头像': 'Upload avatar',
   '放大预览': 'Zoom preview',
   '烨笙总Yes': 'Yesheng Yes',
+  // 封面裁剪(微信官方编辑器同款:拖焦点 + 三比例实时取景)
+  '2.35:1（看一看）': '2.35:1 (Explore)',
+  '1:1（转发卡片）': '1:1 (Share card)',
+  '拖动十字选择封面焦点,发布时按它裁剪': 'Drag the crosshair to pick the cover focus; crops follow it on publish',
   '预览阅读视图头部显示的头像与名称；作品里也可以单独改名。': 'Avatar and name shown in the reading-view header; each work can override the name.',
   '图片': 'Images',
 

@@ -11,6 +11,8 @@ export interface Article {
   html?: string       // 原始 HTML（可选，用于某些需要 HTML 的平台）
   summary?: string
   cover?: string
+  /** 封面裁剪焦点(0~1 归一化坐标):公众号三比例裁剪绕它取景,缺省居中 */
+  coverFocus?: { x: number; y: number }
   tags?: string[]
   category?: string
   source?: {

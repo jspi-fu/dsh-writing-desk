@@ -340,3 +340,19 @@ test('模板缩略图与设置页头像放大(ADR 0026 接线)', () => {
   assert.ok(settings.includes("setAvatarZoom(true)"), '点击放大')
   assert.ok(settings.includes("setAvatarZoom(false)"), '点浮层关闭')
 })
+
+test('封面裁剪焦点:拖十字定焦点,三比例实时取景,焦点随发布走(ADR 0026 接线)', () => {
+  const editor = readFileSync(new URL('./work-editor.jsx', DIR), 'utf8')
+  assert.ok(editor.includes('CoverCropPreview'), '三比例预览组件存在')
+  assert.match(editor, /md-work-cover-cross/, '十字准星')
+  assert.match(editor, /onPointerDown=\{startDrag\}/, '大图拖拽定焦点')
+  assert.match(editor, /coverFocus: fields\.cover\?\.focus \?\? null/, '焦点随 extras 顶层透传')
+
+  const styles = readFileSync(new URL('./styles.css', DIR), 'utf8')
+  assert.match(styles, /\.md-work-cover-stage\.is-crop/, '有图态才进裁剪模式')
+  assert.match(styles, /\.md-work-cover-crops \{ flex: none/, '右侧三联预览列')
+  assert.match(styles, /\.md-work-cover-crop-frame img \{[^}]*object-fit: cover/, '取景按比例裁切')
+
+  const ops = readFileSync(new URL('../src/ops.js', DIR), 'utf8')
+  assert.match(ops, /const focus = value\.focus &&/, 'media 清洗保留 focus(0~1 夹取)')
+})

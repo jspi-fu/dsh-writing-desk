@@ -28,6 +28,8 @@ export interface TaskMeta {
   cover?: string
   /** 封面文案当摘要(截 120 字),仅公众号适配器消费;旧宿主不写 */
   digest?: string
+  /** 封面裁剪焦点(0~1 归一化坐标),仅公众号适配器消费;旧宿主不写 */
+  coverFocus?: { x: number; y: number }
   images: Array<{ ref: string; mime: string; shards: number }>
 }
 

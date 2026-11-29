@@ -1237,6 +1237,20 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-cover-stage { display: flex; align-items: center; justify-content: center; min-height: 180px; max-height: 380px; border-radius: var(--r-md); background: var(--hover); overflow: hidden; }
 .md-work-cover-stage img { display: block; max-width: 100%; max-height: 380px; object-fit: contain; }
 .md-work-cover-stage-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 56px 24px; color: var(--ink3); font-size: 12.5px; }
+/* 封面裁剪:左大图拖焦点,右三比例实时取景(微信官方编辑器同款布局) */
+.md-work-cover-edit { display: flex; gap: 12px; align-items: stretch; }
+.md-work-cover-stage.is-crop { flex: 1 1 auto; min-width: 0; position: relative; cursor: crosshair; touch-action: none; user-select: none; }
+.md-work-cover-stage.is-crop .md-work-cover-origin { width: 100%; max-height: 340px; object-fit: contain; }
+.md-work-cover-stage.is-dragging { cursor: grabbing; }
+.md-work-cover-cross { position: absolute; width: 26px; height: 26px; transform: translate(-50%, -50%); pointer-events: none; }
+.md-work-cover-cross::before, .md-work-cover-cross::after { content: ''; position: absolute; background: #10b981; box-shadow: 0 0 0 1px rgba(255, 255, 255, .85); }
+.md-work-cover-cross::before { left: 50%; top: 0; width: 1.5px; height: 100%; transform: translateX(-50%); }
+.md-work-cover-cross::after { top: 50%; left: 0; height: 1.5px; width: 100%; transform: translateY(-50%); }
+.md-work-cover-crops { flex: none; width: 172px; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+.md-work-cover-crop { display: flex; flex-direction: column; gap: 3px; }
+.md-work-cover-crop-label { color: var(--ink3); font-size: 11px; }
+.md-work-cover-crop-frame { width: 100%; overflow: hidden; border-radius: var(--r-sm); background: var(--hover); box-shadow: inset 0 0 0 .5px var(--line-strong); }
+.md-work-cover-crop-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 /* 模板弹窗(顶栏排版风格钮唤起)与来源明细弹窗 */
 .md-work-themes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

@@ -472,6 +472,11 @@ case 'pick-folder': {
       const coverRef = exported.imageFiles.find(ref => /^images\/cover\./.test(ref))
       const cover = typeof body.cover === 'string' && body.cover && coverRef ? coverRef : undefined
       const digestText = typeof body.digest === 'string' ? body.digest.trim().slice(0, 120) : ''
+      // 裁剪焦点(0~1 归一化):只收合法数值,不合法就回落适配器的居中裁
+      const rawFocus = body.coverFocus
+      const coverFocus = rawFocus && Number.isFinite(rawFocus.x) && Number.isFinite(rawFocus.y)
+        ? { x: Math.min(1, Math.max(0, rawFocus.x)), y: Math.min(1, Math.max(0, rawFocus.y)) }
+        : undefined
       const task = await writePublishTask({
         itemId: work.id,
         title: snapshot?.title || workTitle(work),
@@ -482,6 +487,7 @@ case 'pick-folder': {
         snapshot,
         ...(cover ? { cover } : {}),
         ...(digestText ? { digest: digestText } : {}),
+        ...(cover && coverFocus ? { coverFocus } : {}),
       })
       return json(res, 200, { operationId: task.operationId, dir: exported.dir, state: next })
     }

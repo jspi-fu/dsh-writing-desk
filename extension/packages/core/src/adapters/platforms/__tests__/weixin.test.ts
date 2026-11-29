@@ -172,6 +172,49 @@ describe('WeixinAdapter 封面与摘要', () => {
     expect(field(create?.body, 'cdn_url0')).toBe('')
   })
 
+  it('封面焦点:宽图横向开窗绕焦点,焦点在左 1/4 处时裁剪窗贴着它;超高图纵向同理', async () => {
+    // 宽图 1800x900(2:1):16:9 裁剪窗宽 = 900*(16/9)/1800 = 0.889,焦点 x=0.25 时
+    // 无夹取的窗心开窗 x1=0.25-0.444<0,夹取后 x1=0(窗贴左边,焦点仍在窗内)
+    stubImageSize(1800, 900)
+    const article: Article & { coverFocus?: { x: number; y: number } } = {
+      ...baseArticle,
+      cover: 'data:image/png;base64,AAA',
+      coverFocus: { x: 0.25, y: 0.5 },
+    }
+    await adapter.publish(article)
+    const crop = port.calls.find(call => call.url.includes('cropimage'))
+    expect(crop).toBeTruthy()
+    // 16:9(第一个比例):0.889 窗绕 0.25 开窗夹取后贴左
+    expect(Number(field(crop?.body, 'size0_x1'))).toBeCloseTo(0, 5)
+    expect(Number(field(crop?.body, 'size0_x2'))).toBeCloseTo(0.8889, 3)
+    // 焦点必须落在窗内:0.25 ∈ [0, 0.889]
+    expect(Number(field(crop?.body, 'size0_x1'))).toBeLessThanOrEqual(0.25)
+    expect(Number(field(crop?.body, 'size0_x2'))).toBeGreaterThanOrEqual(0.25)
+  })
+
+  it('封面焦点:超高图纵向绕焦点开窗;焦点缺省时回落居中裁', async () => {
+    // 超高图 900x1800(1:2):3:4 裁剪窗高 = 900/(3/4)/1800 = 0.667,焦点 y=0.8
+    // 无夹取窗心开窗 y1=0.8-0.333=0.467,1-0.667=0.333,0.467<0.333 不成立→贴底 y1=0.333
+    stubImageSize(900, 1800)
+    const article: Article & { coverFocus?: { x: number; y: number } } = {
+      ...baseArticle,
+      cover: 'data:image/png;base64,AAA',
+      coverFocus: { x: 0.5, y: 0.8 },
+    }
+    await adapter.publish(article)
+    const crop = port.calls.find(call => call.url.includes('cropimage'))
+    expect(crop).toBeTruthy()
+    // 第三个比例是 3:4:y1 贴底 0.333,窗仍含焦点 0.8? 0.333+0.667=1.0 ≥ 0.8 ✓
+    expect(Number(field(crop?.body, 'size2_y1'))).toBeCloseTo(0.3333, 3)
+    expect(Number(field(crop?.body, 'size2_y2'))).toBeCloseTo(1, 5)
+
+    // 无 focus:回落居中(y1=(1-0.667)/2=0.1667)
+    port.calls.length = 0
+    await adapter.publish({ ...baseArticle, cover: 'data:image/png;base64,AAA' })
+    const crop2 = port.calls.find(call => call.url.includes('cropimage'))
+    expect(Number(field(crop2?.body, 'size2_y1'))).toBeCloseTo(0.1667, 3)
+  })
+
   it('封面上传失败:不阻断投递,正文仍建草稿', async () => {
     stubImageSize(900, 900)
     // 先让封面素材上传失败(命中 filetransfer 的分支前先拦掉 data URI 图)

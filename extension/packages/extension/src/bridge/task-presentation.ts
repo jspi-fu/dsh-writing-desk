@@ -21,6 +21,7 @@ export interface PendingSyncTask {
     content?: string
     cover?: string
     digest?: string
+    coverFocus?: { x: number; y: number }
   }
   syncId: string
   at: number

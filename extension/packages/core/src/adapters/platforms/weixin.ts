@@ -169,7 +169,7 @@ export class WeixinAdapter extends CodeAdapter {
       let coverFields: Record<string, string> = {}
       if (article.source?.platform !== 'weixin' && article.cover) {
         try {
-          const cover = await this.uploadCoverWithCrops(article.cover)
+          const cover = await this.uploadCoverWithCrops(article.cover, article.coverFocus)
           if (cover) {
             coverFields = {
               cdn_url0: cover.cdnUrl,
@@ -408,7 +408,7 @@ export class WeixinAdapter extends CodeAdapter {
   }
 
   /** 裁剪封面成 16:9 / 1:1 / 3:4 三个比例(居中裁剪),返回按比例下标对齐的 cdn url。 */
-  private async uploadCoverWithCrops(coverUri: string): Promise<{ cdnUrl: string; cdn169: string; cdn11: string; cdn34: string } | null> {
+  private async uploadCoverWithCrops(coverUri: string, coverFocus?: { x: number; y: number }): Promise<{ cdnUrl: string; cdn169: string; cdn11: string; cdn34: string } | null> {
     if (!this.weixinMeta) throw new Error('未登录')
     const { token } = this.weixinMeta
 
@@ -418,7 +418,10 @@ export class WeixinAdapter extends CodeAdapter {
     if (!size) return null
     const { width, height } = size
 
-    // 2) 居中裁剪配置:图太宽裁两边,太高裁上下,与公众号后台编辑器的三比例一致
+    // 2) 绕焦点裁剪(0~1 归一化,缺省居中):与公众号后台编辑器的三比例一致;
+    // 焦点落在裁剪窗中心,窗口贴边时夹取保证 0≤x1<x2≤1
+    const fx = coverFocus && Number.isFinite(coverFocus.x) ? Math.min(1, Math.max(0, coverFocus.x)) : 0.5
+    const fy = coverFocus && Number.isFinite(coverFocus.y) ? Math.min(1, Math.max(0, coverFocus.y)) : 0.5
     const ratios: Array<{ key: 'cdn169' | 'cdn11' | 'cdn34'; ratio: number; name: string }> = [
       { key: 'cdn169', ratio: 16 / 9, name: '16_9' },
       { key: 'cdn11', ratio: 1, name: '1_1' },
@@ -426,13 +429,15 @@ export class WeixinAdapter extends CodeAdapter {
     ]
     const crops = ratios.map(({ ratio }) => {
       if (width / height > ratio) {
-        // 图片太宽,左右各裁一半差值
-        const cropPercent = (width - height * ratio) / 2 / width
-        return { x1: cropPercent, y1: 0, x2: 1 - cropPercent, y2: 1 }
+        // 图片太宽,裁剪窗宽 = height*ratio,横向绕焦点开窗再夹回图内
+        const wRatio = Math.min(1, (height * ratio) / width)
+        const x1 = Math.min(1 - wRatio, Math.max(0, fx - wRatio / 2))
+        return { x1, y1: 0, x2: x1 + wRatio, y2: 1 }
       }
-      // 图片太高,上下各裁一半差值
-      const cropPercent = (height - width / ratio) / 2 / height
-      return { x1: 0, y1: cropPercent, x2: 1, y2: 1 - cropPercent }
+      // 图片太高,裁剪窗高 = width/ratio,纵向绕焦点开窗再夹回图内
+      const hRatio = Math.min(1, width / ratio / height)
+      const y1 = Math.min(1 - hRatio, Math.max(0, fy - hRatio / 2))
+      return { x1: 0, y1, x2: 1, y2: y1 + hRatio }
     })
 
     // 3) crop_multi 一次裁出三个比例
