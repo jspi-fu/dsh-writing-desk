@@ -220,6 +220,12 @@ test('预览即发布(ADR 0026):iframe 同源产物、公众号两档宽度、�
   // 体检前置:blocker 禁发布;公众号名称存作品字段
   assert.match(source, /blockers\.length > 0/, '阻断条目禁用发布按钮')
   assert.match(source, /accountName/, '公众号名称存作品字段')
+  // 阅读视图头(修订):标题/头像/昵称/日期长在预览文档内部,旧壳(状态栏/返回条/赞在看)退役
+  assert.match(source, /title=\{draft\.title\} accountName=\{draft\.accountName\}/, '标题与昵称进预览头')
+  assert.match(source, /wd-account/, '昵称槽接 iframe 内编辑')
+  assert.doesNotMatch(source, /reader-chrome|reader-foot|reader-status/, '旧公众号壳已拆')
+  const avatar = readFileSync(new URL('./avatar.js', DIR), 'utf8')
+  assert.match(avatar, /data:image\/jpeg;base64/, '固定头像是内嵌的 data URI 资产')
 })
 
 test('灵感墙与胶囊审计接线:危险确认、触屏常显、胶囊名搜索与成员返回', () => {

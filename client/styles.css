@@ -1197,7 +1197,7 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 /* 顶对齐:预览随正文长高,滚动交给 stage——不把稿子压成一条只能看的缝 */
 .md-work-preview-stage { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; align-items: flex-start; justify-content: center; padding: 18px 16px 28px; }
 
-/* 手机 = 390 公众号文章页阅读视图(状态栏+返回条+账号行+点赞在看栏);桌面 = 677 无框白纸 */
+/* 手机 = 390 公众号文章页阅读视图(头部在预览文档内部,随正文滚走);桌面 = 677 无框白纸 */
 .md-work-device { width: 100%; min-height: 100%; display: flex; flex-direction: column; transition: width .2s ease; }
 .md-work-device.is-phone { width: 390px; max-width: 100%; border-radius: var(--r-lg); background: #e8eaee; box-shadow: var(--dsw-elevation-soft); overflow: hidden; }
 .md-work-device.is-desktop { width: 677px; max-width: 100%; }
@@ -1205,24 +1205,12 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 @keyframes md-work-paper-in { from { transform: translateY(4px); } to { transform: none; } }
 .md-work-device.is-desktop .md-work-paper { border-radius: var(--r-lg); box-shadow: var(--dsw-elevation-soft); }
 
-/* 阅读视图壳:状态栏、返回条是公众号的页面框;账号行与点赞在看栏夹住正文 iframe */
-.md-work-reader-chrome { flex: none; background: #e8eaee; }
-.md-work-reader-status { display: block; height: 18px; }
-.md-work-reader-nav { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; color: #1f2329; font-size: 14px; font-weight: 500; }
 .md-work-iframe { flex: 1 1 auto; min-height: 0; width: 100%; border: 0; background: #ffffff; }
 /* 空稿也要撑满:iframe 内容少时设备高度塌陷,给它一个视口下限 */
 .md-work-device.is-phone .md-work-iframe { min-height: 560px; }
 /* UI 规矩:滚动条一律隐藏(srcdoc 文档不在 .md-root 里,要单独治) */
 .md-work-preview-stage, .md-work-preview-stage::-webkit-scrollbar { scrollbar-width: none; }
 .md-work-preview-stage::-webkit-scrollbar { display: none; }
-.md-work-reader-accountline { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px 6px; background: #ffffff; }
-.md-work-reader-avatar { flex: none; width: 34px; height: 34px; border-radius: 6px; background: linear-gradient(135deg, #c9cdd6, #e8eaee); }
-.md-work-reader-account { flex: 1 1 auto; min-width: 0; height: 28px; padding: 0 4px; border: 0; outline: 0; background: none; color: #4e5560; font-size: 13px; font-weight: 500; }
-.md-work-reader-account::placeholder { color: #a9b0b8; }
-.md-work-reader-account:focus { box-shadow: inset 0 -1.5px 0 #6b5cff; }
-.md-work-reader-date { flex: none; color: #a9b0b8; font-size: 11.5px; }
-.md-work-reader-foot { flex: none; display: flex; align-items: center; justify-content: space-around; padding: 8px 0 10px; border-top: .5px solid #ececf0; background: #ffffff; color: #86909c; font-size: 12px; }
-.md-work-reader-foot span { display: inline-flex; align-items: center; gap: 4px; }
 @media (prefers-reduced-motion: reduce) {
   .md-work-editor, .md-work-paper { animation: none; }
   .md-work-device { transition: none; }

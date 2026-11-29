@@ -12,6 +12,7 @@ import { LearnFromWorksDialog } from './learn-from-works.jsx'
 import { absoluteUrl, fmtWhen, textLength } from './util.js'
 import { MarkdownEditorPane } from './md-cm.jsx'
 import { TEMPLATES, renderPage, renderInline, templateOf } from './template.js'
+import { AVATAR_URI } from './avatar.js'
 import { inspectPublish } from './publish-check.js'
 import { openExistingSession, openWritingSession } from './session-link.js'
 
@@ -318,22 +319,33 @@ function FormatBar({ editorRef, children }) {
 /**
  * 预览栏(ADR 0026):一个渲染内核产出的全内联 HTML 进 iframe srcdoc——
  * 预览与投递共用同一份产物,宿主的深浅主题渗透不进来,iframe 里自己滚自己的。
- * 手机档是公众号文章页阅读视图(390px),桌面档是公众号正文真实全宽(677px)。
+ * 手机档是公众号文章页阅读视图(390px),桌面档是公众号正文真实全宽(677px);
+ * 头部(标题/头像/昵称/日期)在预览文档内部,随正文滚走,像真文章页。
  */
-function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, onBodyReady, accountName, onAccountName }) {
+function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, onBodyReady, title, accountName, onAccountName }) {
   // 预览跟打字走 150ms 防抖(ADR 0026):逐键重挂 iframe 会闪而且贵,停一拍再换内容
   const [deferred, setDeferred] = React.useState(markdown)
   React.useEffect(() => {
     const timer = setTimeout(() => setDeferred(markdown), 150)
     return () => clearTimeout(timer)
   }, [markdown])
+  // 头部信息也走防抖:昵称打字时 iframe 不重挂,编辑焦点落在宿主输入框上不受打扰
+  const [headInfo, setHeadInfo] = React.useState(() => ({ title, accountName }))
+  React.useEffect(() => {
+    const timer = setTimeout(() => setHeadInfo({ title, accountName }), 150)
+    return () => clearTimeout(timer)
+  }, [title, accountName])
   const srcDoc = React.useMemo(
     () => renderPage(deferred, theme, {
       resolveImage: src => /^images\//.test(src)
         ? absoluteUrl(`writing-desk/files/${src.slice('images/'.length)}`)
         : src,
+      title: headInfo.title,
+      accountName: headInfo.accountName,
+      dateText: dateLabel,
+      avatarUri: AVATAR_URI,
     }),
-    [deferred, theme],
+    [deferred, theme, headInfo],
   )
   const iframeRef = React.useRef(null)
   // srcdoc 换内容要等 load 才有可滚的 body;把 body 抬给宿主 state,滚动同步据此挂监听
@@ -341,7 +353,45 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, 
     const body = iframeRef.current?.contentDocument?.body
     if (body) onBodyReady(body)
   }
-  const dateLabel = React.useMemo(() => new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }), [])
+  // 头部日期(进预览那一刻定死,像公众号的发表时间):模块加载时算一次
+  const dateLabel = React.useMemo(
+    () => {
+      const now = new Date()
+      const pad = n => String(n).padStart(2, '0')
+      return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
+    },
+    [],
+  )
+  // 昵称编辑落在文档内部那个昵称槽上:srcdoc 重挂后补一只输入框进去
+  React.useEffect(() => {
+    if (hidden) return
+    const iframe = iframeRef.current
+    if (!iframe) return
+    const timer = setInterval(() => {
+      const doc = iframe.contentDocument
+      const slot = doc?.getElementById('wd-account')
+      if (!doc || !slot || slot.dataset.wired) return
+      slot.dataset.wired = '1'
+      const finish = () => {
+        const value = (slot.textContent ?? '').trim().slice(0, 60)
+        if (value !== headInfo.accountName) onAccountName(value)
+      }
+      slot.contentEditable = 'plaintext-only'
+      slot.textContent = headInfo.accountName
+      slot.spellcheck = false
+      slot.style.outline = 'none'
+      slot.style.cursor = 'text'
+      slot.addEventListener('blur', finish)
+      slot.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          slot.blur()
+        }
+      })
+      clearInterval(timer)
+    }, 200)
+    return () => clearInterval(timer)
+  }, [hidden, headInfo.accountName, onAccountName])
   return (
     <aside className={`md-work-editor-preview ${hidden ? 'is-hidden' : ''}`}>
       <div className="md-work-preview-bar">
@@ -362,34 +412,9 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, 
       </div>
       <div className="md-work-preview-stage" data-shape={shape}>
         <div className={`md-work-device is-${shape}`}>
-          {shape === 'phone' ? (
-            <div className="md-work-reader-chrome" aria-hidden="true">
-              <span className="md-work-reader-status" />
-              <div className="md-work-reader-nav">
-                <Icon name="chevL" size={14} />
-                <span>{t('文章')}</span>
-              </div>
-            </div>
-          ) : null}
           <div className="md-work-paper">
             <iframe ref={iframeRef} className="md-work-iframe" title={t('预览')}
               srcDoc={srcDoc} sandbox="allow-same-origin" onLoad={handleLoad} />
-            {shape === 'phone' ? (
-              <div className="md-work-reader-accountline">
-                <span className="md-work-reader-avatar" aria-hidden="true" />
-                <input className="md-work-reader-account" value={accountName}
-                  placeholder={t('公众号名称')}
-                  aria-label={t('公众号名称')}
-                  onChange={event => onAccountName(event.target.value)} />
-                <span className="md-work-reader-date">{dateLabel}</span>
-              </div>
-            ) : null}
-            {shape === 'phone' ? (
-              <div className="md-work-reader-foot" aria-hidden="true">
-                <span><Icon name="star" size={13} /> {t('赞')}</span>
-                <span><Icon name="spark" size={13} /> {t('在看')}</span>
-              </div>
-            ) : null}
           </div>
         </div>
       </div>
@@ -780,7 +805,7 @@ function WorkPane({ work }) {
         <PreviewPane markdown={draft.article} theme={draft.themeId} shape={shape}
           hidden={!wide && stage === 'edit'} stage={stage} onStage={setStage} onShape={setShape}
           onBodyReady={setPreviewBody}
-          accountName={draft.accountName}
+          title={draft.title} accountName={draft.accountName}
           onAccountName={value => update('accountName', value)} />
       </div>
       <WorkFoot words={words} />

@@ -153,6 +153,30 @@ export const TEMPLATES = [
       indentBar: null,
     },
   },
+  {
+    id: 'handlog',
+    name: '手帐拼贴',
+    // 吸收 TypeDuck handlog:暖棕墨阶、荧光笔 h2、虚线贴纸感引用块/代码卡、拍立得图片卡。
+    // 原版的胶带压图用 ::before 伪元素,公众号不支持(无法内联),换成白框拍立得卡保住拼贴感。
+    tokens: {
+      fontFamily: 'sans', fontSize: 15, lineHeight: 1.85, letterSpacing: 0.013, paragraphSpacing: 1, textAlign: 'left',
+      ink: '#4a4036', inkSecondary: '#6b5b4a', inkTertiary: '#a99a88', inkCaption: '#bcae9c', accent: '#c0392b',
+      scale: { h1: 24, h2: 17, h3: 15 }, weights: { h1: 800, h2: 700, h3: 700, strong: 700 },
+      headingSpacing: { h1: [0.4, 0.7], h2: [1.5, 0.7], h3: [1.4, 0.6] },
+      headingLine: { h1: 1.45, h2: 1.5 }, headingLetter: {}, headingColor: { h2: '#b5651d', h3: '#a0522d' },
+      h2Bar: { width: 4, pad: 10 }, h2Mark: { color: 'rgba(255, 224, 163, 0.62)', size: 62 },
+      quote: { before: 1.4, bar: 0, barColor: 'transparent', color: '#6b5b4a', bg: '#fff8ec', padX: 16, padY: 12, radius: 14, dashed: '#e0b97d', pGap: 0.5 },
+      listSpacing: 0.5, listIndent: 1.6,
+      code: { bg: '#fff3e0', color: '#c0392b', ratio: 0.88, padY: 0.12, padX: 0.32, radius: 6 },
+      pre: { bg: '#fffdf7', border: '2px dashed #e0b97d', radius: 14, before: 1.4, padY: 14, padX: 16, codeSize: 13, codeLine: 1.7 },
+      imgSpacing: 1.4, imgCard: { border: 8, borderBg: '#fffdf7', radius: 6, shadow: '0 8px 20px rgba(120, 80, 30, 0.18)', tilt: -1.2 },
+      table: { size: 14, padY: 9, padX: 13, ruleWidth: 1, ruleStyle: 'solid', ruleColor: '#e0b97d', headBg: '#fff3e0', headColor: '#8a5a2b', headRule: null },
+      hr: { style: 'dotted', before: 2.2, width: 2, color: '#e0b97d' },
+      link: { style: 'dotted', color: '#c0392b', offset: 4, thickness: 2 },
+      strongColor: '#c0392b',
+      lead: null, indentBar: null,
+    },
+  },
 ]
 
 const em = (n) => `${n}em`
@@ -200,7 +224,12 @@ export function compileTokens(tokens) {
     s.h2.padding = `${tokens.h2Rules.padY}em 0`
     s.h2['text-align'] = 'center'
   }
-  if (tokens.h2Bar) {
+  // 荧光笔划过 h2 的后半行:只靠背景渐变,内联得住,公众号剥不掉
+  if (tokens.h2Mark) {
+    s.h2.background = `linear-gradient(transparent ${100 - tokens.h2Mark.size}%, ${tokens.h2Mark.color} ${100 - tokens.h2Mark.size}%)`
+    s.h2.display = 'inline-block'
+    s.h2['padding-right'] = px(6)
+  } else if (tokens.h2Bar) {
     s.h2['border-left'] = `${tokens.h2Bar.width}px solid ${tokens.ink}`
     s.h2['padding-left'] = px(tokens.h2Bar.pad)
   }
@@ -223,6 +252,13 @@ export function compileTokens(tokens) {
   if (q.font) s.blockquote['font-family'] = FONTS[q.font]
   if (q.size) s.blockquote['font-size'] = px(q.size)
   if (q.lineHeight) s.blockquote['line-height'] = String(q.lineHeight)
+  if (q.radius) s.blockquote['border-radius'] = px(q.radius)
+  if (q.dashed) {
+    // 贴纸便签感:左右细线撤掉换一圈虚线,内联得住
+    s.blockquote['border-left'] = 'none'
+    s.blockquote.border = `2px dashed ${q.dashed}`
+    s.blockquote.padding = `${px(q.padY ?? 12)} ${px(q.padX ?? 16)}`
+  }
   s.blockquoteP = { margin: `0 0 ${em(q.pGap)}` }
   s.ul = { margin: `0 0 ${em(tokens.paragraphSpacing)}`, 'padding-left': em(tokens.listIndent) }
   s.li = { margin: `0 0 ${em(tokens.listSpacing)}` }
@@ -249,6 +285,13 @@ export function compileTokens(tokens) {
   }
   if (pr.fg) s.preCode.color = pr.fg
   s.img = { 'max-width': '100%', height: 'auto', display: 'block', margin: `${em(tokens.imgSpacing)} auto` }
+  // 拍立得卡:白边+圆角+轻投影+微微歪一下,拼贴感全靠这四样(替代发布必丢的胶带伪元素)
+  if (tokens.imgCard) {
+    s.img.border = `${tokens.imgCard.border}px solid ${tokens.imgCard.borderBg}`
+    s.img['border-radius'] = px(tokens.imgCard.radius)
+    s.img['box-shadow'] = tokens.imgCard.shadow
+    if (tokens.imgCard.tilt) s.img.transform = `rotate(${tokens.imgCard.tilt}deg)`
+  }
   const tb = tokens.table
   s.table = { width: '100%', margin: `${em(tb.before ?? tokens.imgSpacing)} 0`, 'border-collapse': 'collapse', 'font-size': px(tb.size) }
   const cellBorder = `${tb.ruleWidth}px ${tb.ruleStyle} ${tb.ruleColor}`
@@ -259,6 +302,7 @@ export function compileTokens(tokens) {
     'text-align': 'left',
   }
   if (tb.headBg) s.th.background = tb.headBg
+  if (tb.headColor) s.th.color = tb.headColor
   if (tb.headLetter) s.th['letter-spacing'] = em(tb.headLetter)
   if (tb.headRule?.top) s.th['border-top'] = `${tb.headRule.top}px solid ${tokens.ink}`
   if (tb.headRule?.bottom) s.th['border-bottom'] = `${tb.headRule.bottom}px solid ${tokens.ink}`
@@ -266,10 +310,23 @@ export function compileTokens(tokens) {
   const h = tokens.hr
   s.hr = h.style === 'short'
     ? { margin: `${em(h.before)} auto`, width: '32px', border: '0', 'border-top': `${px(h.width)} solid ${h.color}` }
-    : { margin: `${em(h.before)} 0`, border: '0', 'border-top': h.style === 'dashed' ? `${px(h.width)} dashed ${h.color}` : `${px(h.width)} solid ${h.color}` }
+    : {
+        margin: `${em(h.before)} 0`,
+        border: '0',
+        'border-top': h.style === 'dashed' ? `${px(h.width)} dashed ${h.color}`
+          : h.style === 'dotted' ? `${px(h.width)} dotted ${h.color}`
+          : `${px(h.width)} solid ${h.color}`,
+      }
   s.a = tokens.link.style === 'border'
     ? { 'text-decoration': 'none', 'border-bottom': `1px solid ${tokens.link.color}`, color: tokens.link.color }
-    : {
+    : tokens.link.style === 'dotted'
+      ? {
+          'text-decoration': 'none',
+          'border-bottom': `${px(tokens.link.thickness ?? 2)} dotted ${tokens.link.color}`,
+          color: tokens.link.color,
+          'padding-bottom': '1px',
+        }
+      : {
         'text-decoration': 'underline',
         color: 'inherit',
         ...(tokens.link.thickness ? { 'text-decoration-thickness': px(tokens.link.thickness) } : {}),
@@ -277,6 +334,8 @@ export function compileTokens(tokens) {
         ...(tokens.link.color !== 'inherit' ? { 'text-decoration-color': tokens.link.color } : {}),
       }
   s.strong = { 'font-weight': String(tokens.weights.strong) }
+  // 手帐的强调是砖红字,不是纯加粗——strong 有自己的色槽,只有手帐会填
+  if (tokens.strongColor) s.strong.color = tokens.strongColor
   return s
 }
 
@@ -364,11 +423,26 @@ export function renderInline(markdown, themeId) {
   return renderArticle(markdown, compileTokens(templateOf(themeId).tokens))
 }
 
+// 阅读视图头(ADR 0026 修订):标题+头像/昵称/日期,像公众号文章页;只出现在预览文档里,
+// 发布产物(renderInline)永不带。昵称槽给 id,宿主往 iframe 里挂输入框接编辑。
+function readerHeader(title, accountName, dateText, avatarUri) {
+  const esc = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  if (!title && !accountName && !dateText) return ''
+  return `<header style="margin:0 0 18px;">`
+    + `<h1 style="font-size: 20px !important; font-weight: 600 !important; line-height: 1.4 !important; color: rgba(0, 0, 0, 0.88) !important; margin: 0 0 14px !important; text-align: left !important; border: 0 !important; padding: 0 !important; background: none !important;">${esc(title)}</h1>`
+    + `<div style="display: flex !important; align-items: center !important; gap: 8px !important; padding-bottom: 12px !important; border-bottom: 1px solid rgba(0, 0, 0, 0.08) !important;">`
+    + `<img alt="" src="${esc(avatarUri)}" style="width: 24px !important; height: 24px !important; border-radius: 50% !important; border: 0 !important; box-shadow: none !important; transform: none !important; margin: 0 !important; display: inline-block !important; flex: 0 0 auto !important;" />`
+    + `<span id="wd-account" data-account="${esc(accountName)}" style="font-size: 13px !important; color: #576b95 !important; flex: 0 1 auto !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${esc(accountName)}</span>`
+    + `<span style="margin-left: auto !important; font-size: 12px !important; color: rgba(0, 0, 0, 0.35) !important; flex: 0 0 auto !important;">${esc(dateText)}</span>`
+    + `</div></header>`
+}
+
 /** 预览页:同一份内联产物装进白底文档,iframe srcdoc 装载,宿主主题零渗透。 */
 export function renderPage(markdown, themeId, options = {}) {
   const body = renderArticle(markdown, compileTokens(templateOf(themeId).tokens), { resolveImage: options.resolveImage ?? null })
+  const header = readerHeader(options.title, options.accountName, options.dateText, options.avatarUri)
   // 滚动条隐藏是本项目的 UI 规矩:srcdoc 文档吃不到宿主样式表,在这里单独声明
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
     + `<style>html{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}</style></head>`
-    + `<body style="margin:0;padding:20px 16px 40px;background:#ffffff;">${body}</body></html>`
+    + `<body style="margin:0;padding:20px 16px 40px;background:#ffffff;">${header}${body}</body></html>`
 }

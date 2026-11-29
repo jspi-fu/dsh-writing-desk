@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { TEMPLATES, compileTokens, renderArticle, renderInline, renderPage, templateOf } from '../client/template.js'
 
-test('六套模板 id 与名称一个不少,令牌词表闭合', () => {
-  assert.deepEqual(TEMPLATES.map(t => t.id), ['plain', 'serif', 'note', 'magazine', 'mono', 'column'])
-  assert.deepEqual(TEMPLATES.map(t => t.name), ['素纸', '衬线', '便签', '杂志', '黑白', '专栏'])
+test('七套模板 id 与名称一个不少,令牌词表闭合', () => {
+  assert.deepEqual(TEMPLATES.map(t => t.id), ['plain', 'serif', 'note', 'magazine', 'mono', 'column', 'handlog'])
+  assert.deepEqual(TEMPLATES.map(t => t.name), ['素纸', '衬线', '便签', '杂志', '黑白', '专栏', '手帐拼贴'])
   for (const t of TEMPLATES) {
     assert.ok(t.tokens, `${t.id} 缺令牌`)
     // 模板只能是令牌对象,不再有裸 CSS 字符串——越轨样式从源头产不出来
@@ -26,6 +26,25 @@ test('墨阶令牌对齐 DESIGN.md,黑白套是模板自己的覆盖', () => {
     assert.equal(tokens.inkCaption, '#a9b0b8')
   }
   assert.equal(templateOf('mono').tokens.ink, '#111111')
+})
+
+test('手帐拼贴:暖棕墨阶、荧光笔 h2、虚线引用、拍立得图卡、点状分割线,全部内联得住', () => {
+  const tokens = templateOf('handlog').tokens
+  assert.equal(tokens.ink, '#4a4036')
+  assert.equal(tokens.accent, '#c0392b')
+  const out = renderInline(
+    '## 荧光标题\n\n正文带**砖红强调**。\n\n> 贴纸便签\n\n![图](images/x.png)\n\n---',
+    'handlog',
+  )
+  assert.match(out, /color: #b5651d !important/, 'h2 橙棕标题色')
+  assert.match(out, /background: linear-gradient\(transparent 38%, rgba\(255, 224, 163, 0\.62\) 38%\) !important/, '荧光笔')
+  assert.match(out, /color: #c0392b !important/, '强调砖红')
+  assert.match(out, /border: 2px dashed #e0b97d !important/, '虚线便签引用')
+  assert.match(out, /border: 8px solid #fffdf7 !important/, '拍立得白框')
+  assert.match(out, /rotate\(-1\.2deg\) !important/, '图片微歪')
+  assert.match(out, /border-top: 2px dotted #e0b97d !important/, '点状分割线')
+  // 胶带压图是伪元素,公众号不认——产物里不许出现 content:
+  assert.ok(!out.includes('content:'), '伪元素混进了发布产物')
 })
 
 test('未知 id 落默认套,空 id 也落默认套', () => {
@@ -168,4 +187,22 @@ test('renderPage 产出白底文档:doctype、viewport、无宿主变量、图�
   // 没给 resolveImage 时相对引用原样保留——投递产物不带宿主地址
   const plain = renderPage('![配图](images/fig-1.png)', 'plain')
   assert.match(plain, /src="images\/fig-1\.png"/)
+})
+
+test('阅读视图头只进预览文档:标题/头像/昵称/日期,发布产物永不带', () => {
+  const page = renderPage('正文', 'plain', {
+    title: '排版呀，交给我吧！', accountName: '烨笙总', dateText: '2026-11-29 17:30',
+    avatarUri: 'data:image/jpeg;base64,AAA',
+  })
+  assert.match(page, />排版呀，交给我吧！<\/h1>/)
+  assert.match(page, /id="wd-account" data-account="烨笙总"/)
+  assert.match(page, /src="data:image\/jpeg;base64,AAA"/)
+  assert.match(page, /2026-11-29 17:30/)
+  // 发布形态与无头形态都不带
+  assert.ok(!renderInline('正文', 'plain').includes('wd-account'), '发布产物混进了阅读头')
+  assert.ok(!renderPage('正文', 'plain').includes('wd-account'), '没给头部信息时不该渲染空头')
+  // 标题里的 HTML 要转义
+  const escaped = renderPage('x', 'plain', { title: '<b>&', accountName: 'a"b', dateText: '', avatarUri: '' })
+  assert.match(escaped, /&lt;b&gt;&amp;<\/h1>/)
+  assert.match(escaped, /data-account="a&quot;b"/)
 })
