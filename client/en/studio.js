@@ -104,6 +104,14 @@ export const STUDIO = {
   '去草稿箱': 'Open drafts',
   '删除《{title}》？来源素材会留着，还能再成稿。': 'Delete “{title}”? Its sources stay and can start a new work.',
 
+  // 预览署名(设置页默认,作品可覆盖)
+  '预览署名': 'Preview byline',
+  '头像': 'Avatar',
+  '上传头像': 'Upload avatar',
+  '烨笙总Yes': 'Yesheng Yes',
+  '预览阅读视图头部显示的头像与名称；作品里也可以单独改名。': 'Avatar and name shown in the reading-view header; each work can override the name.',
+  '图片': 'Images',
+
   // 编辑界面（点开一条灵感进入的地方）
   '编辑灵感': 'Edit idea',
   '删除这条灵感': 'Delete this idea',

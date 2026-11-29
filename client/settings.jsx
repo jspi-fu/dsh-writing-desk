@@ -1,10 +1,12 @@
 // 设置：界面语言、导出位置、桥接(浏览器扩展)与数据导入导出。写作与生图都发生在创作会话侧(ADR 0006)。
 import React from 'react'
-import { dispatchOps, fetchBridgeStatus, importData, migrateMediaDesk, pickFolder, previewMediaDesk, report, saveSettings, setDesk, toast, useDesk } from './desk.js'
+import { dispatchOps, fetchBridgeStatus, importData, migrateMediaDesk, pickFolder, previewMediaDesk, report, saveSettings, setDesk, toast, uploadFile, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
 import { updateUrl, useVersionInfo } from './version.js'
 import { Dialog, Icon, useEscapeLayer } from './ui.jsx'
 import { TEMPLATES } from './template.js'
+import { AVATAR_URI } from './avatar.js'
+import { absoluteUrl } from './util.js'
 import { initialMigrateState, isGroupOn, migrateSelectionPayload, toggleEntry, toggleGroup, toggleIdeasSection } from './migrate-selection.js'
 
 // 中文和 English 各用自己的语言写，切错了也认得出来
@@ -350,6 +352,13 @@ function SampleCleanup() {
   )
 }
 
+// 设置里的头像引用转成浏览器可加载地址:预览同款素材库引用,直接落宿主文件服务
+function accountAvatarUrl(ref) {
+  return /^images\//.test(ref)
+    ? absoluteUrl(`writing-desk/files/${ref.slice('images/'.length)}`)
+    : absoluteUrl(ref)
+}
+
 export function SettingsDialog() {
   useLang()
   const open = useDesk(s => s.settingsOpen)
@@ -377,6 +386,8 @@ export function SettingsDialog() {
       exportDir: settings.exportDir ?? '',
       autoArchive: settings.autoArchive !== false,
       defaultTheme: settings.defaultTheme ?? '',
+      accountName: settings.accountName ?? '',
+      accountAvatar: settings.accountAvatar ?? '',
     })
   }, [open, settings])
   React.useEffect(() => {
@@ -405,6 +416,19 @@ export function SettingsDialog() {
       setPicking(false)
     }
   }
+  const chooseAvatar = async () => {
+    setPicking(true)
+    try {
+      const file = await pickImageFile()
+      if (!file) return
+      const info = await uploadFile(file)
+      if (info?.src) set('accountAvatar', info.src)
+    } catch (err) {
+      report(err)
+    } finally {
+      setPicking(false)
+    }
+  }
   const themeOptions = [{ id: '', name: t('跟随作品') }, ...TEMPLATES.map(row => ({ id: row.id, name: t(row.name) }))]
   const currentTheme = themeOptions.find(option => option.id === form.defaultTheme) ?? themeOptions[0]
   const title = transfer === 'import' ? t('导入数据') : transfer === 'export' ? t('导出数据') : t('设置')
@@ -417,7 +441,7 @@ export function SettingsDialog() {
       ) : (
         <form className="md-form" onSubmit={async (event) => {
           event.preventDefault()
-          if (await saveSettings({ language: form.language, exportDir: form.exportDir, autoArchive: form.autoArchive, defaultTheme: form.defaultTheme })) close()
+          if (await saveSettings({ language: form.language, exportDir: form.exportDir, autoArchive: form.autoArchive, defaultTheme: form.defaultTheme, accountName: form.accountName, accountAvatar: form.accountAvatar })) close()
         }}>
           <div className="md-field">
             <span>{t('语言')}</span>
@@ -475,6 +499,22 @@ export function SettingsDialog() {
                 </div>
               ) : null}
             </div>
+          </div>
+          <div className="md-field">
+            <span>{t('预览署名')}</span>
+            <div className="md-path-line">
+              {form.accountAvatar ? (
+                <img className="md-account-avatar" alt={t('头像')} src={accountAvatarUrl(form.accountAvatar)} />
+              ) : <img className="md-account-avatar" alt={t('头像')} src={AVATAR_URI} />}
+              <input value={form.accountName} maxLength={60} onChange={e => set('accountName', e.target.value)} placeholder={t('烨笙总Yes')} aria-label={t('预览署名')} />
+              <button type="button" className="md-btn is-mini md-folder-btn" disabled={picking} aria-label={t('上传头像')} title={t('上传头像')} onClick={chooseAvatar}>
+                <Icon name="folder" size={14} />
+              </button>
+              {form.accountAvatar ? (
+                <button type="button" className="md-btn is-mini" onClick={() => set('accountAvatar', '')}>{t('恢复默认')}</button>
+              ) : null}
+            </div>
+            <p className="md-field-hint">{t('预览阅读视图头部显示的头像与名称；作品里也可以单独改名。')}</p>
           </div>
           <div className="md-field">
             <span>{t('成稿保存到')}</span>

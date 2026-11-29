@@ -164,15 +164,21 @@ test('Settings 只剩语言、导出位置与归档偏好，权限 600,旧字段
     await writeFile(join(dir, 'settings.json'), JSON.stringify({ image: { apiKey: 'sk-abcdefgh1234' }, shotCount: 6, language: 'en', exportDir: '~/稿件' }))
     const open = publicSettings(await settings.read())
     // 缺省即开:老用户的 settings.json 没有这个键,读出来也要是"发布后自动归档"
-    assert.deepEqual(open, { language: 'en', exportDir: '~/稿件', autoArchive: true, defaultTheme: '' })
+    // accountName 缺省回落「烨笙总Yes」——预览署名的默认值
+    assert.deepEqual(open, { language: 'en', exportDir: '~/稿件', autoArchive: true, defaultTheme: '', accountName: '烨笙总Yes', accountAvatar: '' })
     assert.ok(!JSON.stringify(open).includes('abcdefgh'))
     // Windows 不暴露 Unix 权限位,chmod 后就不再校验 mode
     if (process.platform !== 'win32') assert.equal((await stat(join(dir, 'settings.json'))).mode & 0o777, 0o600)
     await settings.update({ exportDir: 'D:/稿件', imageCount: 99, shotCount: 3 })
-    assert.deepEqual(await settings.read(), { language: 'en', exportDir: 'D:/稿件', autoArchive: true, defaultTheme: '' })
+    assert.deepEqual(await settings.read(), { language: 'en', exportDir: 'D:/稿件', autoArchive: true, defaultTheme: '', accountName: '烨笙总Yes', accountAvatar: '' })
     await assert.rejects(settings.update({ exportDir: 123 }), /导出位置无效/)
     await settings.update({ language: 'zh' })
     assert.equal((await settings.read()).language, 'zh')
+    // 署名:写入、截断与剔除都按上限来
+    await settings.update({ accountName: '测试号'.repeat(30), accountAvatar: 'writing-desk/files/f1.png' })
+    const byline = await settings.read()
+    assert.equal(byline.accountName, '测试号'.repeat(20)) // 60 字截断
+    assert.equal(byline.accountAvatar, 'writing-desk/files/f1.png')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

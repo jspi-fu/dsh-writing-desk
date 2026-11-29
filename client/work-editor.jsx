@@ -41,7 +41,7 @@ const FORMAT_TOOLS = [
   { id: 'link', label: '链接', icon: 'link', run: api => api.wrap('[', '](https://)', '链接文字') },
 ]
 
-function fieldsOf(work, themeId) {
+function fieldsOf(work, themeId, settings) {
   const current = work?.current ?? {}
   return {
     title: current.title ?? workTitle(work) ?? '',
@@ -49,7 +49,8 @@ function fieldsOf(work, themeId) {
     article: current.article ?? '',
     cover: current.cover ?? null,
     themeId: current.themeId || themeId,
-    accountName: current.accountName ?? '',
+    // 昵称回落设置里的默认署名:老作品没存过 accountName,不能显示成空
+    accountName: current.accountName ?? settings?.accountName ?? '',
   }
 }
 
@@ -322,7 +323,13 @@ function FormatBar({ editorRef, children }) {
  * 手机档是公众号文章页阅读视图(390px),桌面档是公众号正文真实全宽(677px);
  * 头部(标题/头像/昵称/日期)在预览文档内部,随正文滚走,像真文章页。
  */
-function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, onBodyReady, title, accountName, onAccountName }) {
+function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, onBodyReady, title, accountName, onAccountName, avatar }) {
+  // 头像:设置里传来的素材库引用转成宿主可加载地址;没设置就回落内置的那张。
+  const avatarUri = avatar
+    ? (/^images\//.test(avatar)
+        ? absoluteUrl(`writing-desk/files/${avatar.slice('images/'.length)}`)
+        : absoluteUrl(avatar))
+    : AVATAR_URI
   // 预览跟打字走 150ms 防抖(ADR 0026):逐键重挂 iframe 会闪而且贵,停一拍再换内容
   const [deferred, setDeferred] = React.useState(markdown)
   React.useEffect(() => {
@@ -353,9 +360,9 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, 
       title: headInfo.title,
       accountName: headInfo.accountName,
       dateText: dateLabel,
-      avatarUri: AVATAR_URI,
+      avatarUri,
     }),
-    [deferred, theme, headInfo],
+    [deferred, theme, headInfo, avatarUri],
   )
   const iframeRef = React.useRef(null)
   // srcdoc 换内容要等 load 才有可滚的 body;把 body 抬给宿主 state,滚动同步据此挂监听
@@ -457,7 +464,7 @@ function TemplateDialog({ value, onPick, onClose }) {
 function WorkPane({ work }) {
   useLang()
   const settings = useDesk(s => s.settings)
-  const [draft, setDraft] = React.useState(() => fieldsOf(work, themeOf(work, settings)))
+  const [draft, setDraft] = React.useState(() => fieldsOf(work, themeOf(work, settings), settings))
   const [rev, setRev] = React.useState(work.current?.rev ?? 0)
   const [dirty, setDirty] = React.useState(false)
   const [saving, setSaving] = React.useState(false)
@@ -502,7 +509,7 @@ function WorkPane({ work }) {
     const serverRev = work.current?.rev ?? 0
     if (serverRev === revRef.current) return
     if (!dirty) {
-      setDraft(fieldsOf(work, themeOf(work, settings)))
+      setDraft(fieldsOf(work, themeOf(work, settings), settings))
       setRev(serverRev)
       return
     }
@@ -778,7 +785,7 @@ function WorkPane({ work }) {
           {/* 两条路各写清代价,破坏性那条不做主按钮(ADR 0024) */}
           <button type="button" className="md-btn is-small" onClick={() => {
             const latest = (getDesk().state?.works ?? []).find(row => row.id === work.id)
-            setDraft(fieldsOf(latest ?? work, themeOf(latest ?? work, settings)))
+            setDraft(fieldsOf(latest ?? work, themeOf(latest ?? work, settings), settings))
             setRev(latest?.current?.rev ?? rev)
             setDirty(false)
             setConflict(null)
@@ -806,7 +813,7 @@ function WorkPane({ work }) {
         <PreviewPane markdown={draft.article} theme={draft.themeId} shape={shape}
           hidden={!wide && stage === 'edit'} stage={stage} onStage={setStage} onShape={setShape}
           onBodyReady={setPreviewBody}
-          title={draft.title} accountName={draft.accountName}
+          title={draft.title} accountName={draft.accountName} avatar={settings.accountAvatar}
           onAccountName={value => update('accountName', value)} />
       </div>
       <WorkFoot words={words} />

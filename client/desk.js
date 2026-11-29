@@ -377,6 +377,27 @@ export async function uploadFile(file) {
 
 // 收下(粘贴/拖入)在 take-in.js:去重、批量落库与落点都在那边,desk.js 只留上传原语。
 
+/** 系统文件选择器挑一张图:设置页上传头像用;取消返回 null。 */
+export async function pickImageFile() {
+  if (typeof showOpenFilePicker === 'function') {
+    try {
+      const [handle] = await showOpenFilePicker({ types: [{ description: t('图片'), accept: { 'image/*': ['.png', '.jpg', '.jpeg', '.gif', '.webp'] } }] })
+      return handle.getFile()
+    } catch (err) {
+      if (err?.name === 'AbortError') return null
+      throw err
+    }
+  }
+  // 没有文件系统访问 API 的环境退回 <input type=file>:临时对象,选完即弃
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/*'
+    input.onchange = () => resolve(input.files?.[0] ?? null)
+    input.click()
+  })
+}
+
 // 只抓正文不调模型(ADR 0006):风格提炼的文字由这里取,之后投给创作会话。
 export async function harvestText(urls) {
   return request('harvest-text', { urls })
