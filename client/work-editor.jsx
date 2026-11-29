@@ -457,7 +457,7 @@ function TemplateDialog({ value, onPick, onClose }) {
                 <iframe title={t(row.name)} srcDoc={renderThumb(row.id)} sandbox="allow-same-origin" tabIndex={-1} scrolling="no" />
               </span>
               <span className="md-work-theme-name">{t(row.name)}</span>
-              {value === row.id ? <Icon name="check" size={14} /> : null}
+              {value === row.id ? <span className="md-work-theme-check" aria-hidden="true"><Icon name="check" size={11} /></span> : null}
             </button>
           ))}
         </div>
