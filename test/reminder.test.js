@@ -28,11 +28,14 @@ test('横幅固定左下角,8 秒收敛,稍后与撤销只走本地临时状态'
   assert.doesNotMatch(block, /left:\s*50%/)
   assert.match(jsx, /setTimeout\(\(\) => setCollapsed\(true\), 8000\)/)
   assert.match(jsx, /SNOOZE_STORE/)
-  assert.match(jsx, /setTimeout\(\(\) => setUndoAck\(null\), 6000\)/)
+  assert.match(jsx, /setTimeout\(\(\) => setUndoAck\(null\), 3000\)/)
   assert.match(jsx, /unack_reminder/)
   assert.match(jsx, /const title = alert\?\.capsule\?\.name \|\| alert\?\.item\?\.title/, '新提醒标题不能借用上一条撤销记录')
   assert.doesNotMatch(jsx, /const title = undoAck/)
   assert.match(jsx, /className=\{`md-reminder is-undo/)
+  assert.match(jsx, /if \(alert\.capsule\) openCapsule\(alert\.capsule\.id\)/, '胶囊提醒直接打开胶囊浮层')
+  assert.match(jsx, /else openItem\(alert\.item\.id\)/, '单条提醒直接打开编辑卡片')
+  assert.match(jsx, /className="md-reminder-close"[^>]*onClick=\{ack\}/, '叉号与知道了执行同一确认动作')
 })
 
 test('unack_reminder:撤销知道了会清掉已读时间,胶囊成员一起清', () => {

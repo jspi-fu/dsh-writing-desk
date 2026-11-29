@@ -14,6 +14,8 @@ export const EN = {
   不支持的方法: 'Method not allowed',
   拒绝跨站请求: 'Cross-site request refused',
   操作: 'Action',
+  导入数据: 'Import data',
+  '导入文件格式不对，需要本插件导出的 JSON。': 'Invalid import file; expected JSON exported by this plugin.',
 
   // 风格
   '{url}：页面上几乎没有文字，可能需要登录': '{url}: there is almost no text on the page. It may require sign-in.',

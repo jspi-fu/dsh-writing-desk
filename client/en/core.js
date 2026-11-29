@@ -142,7 +142,6 @@ export const CORE = {
   '移除': 'Remove',
   '重命名标签': 'Rename tag',
   '删除标签': 'Delete tag',
-  '标签操作': 'Tag actions',
   '标签名': 'Tag name',
   '改名': 'Rename',
   '打开原件': 'Open original',
@@ -187,10 +186,9 @@ export const CORE = {
   '今晚 20:00': 'Tonight 20:00',
   '明早 09:00': 'Tomorrow 09:00',
   '自定义': 'Custom',
-  '排到今天': 'Schedule today',
-  '排到明天': 'Schedule tomorrow',
   '本月排期': 'Scheduled this month',
   '稍后 1 小时': 'Snooze 1 hour',
+  '关闭提醒': 'Dismiss reminder',
   '今天 {n} 条提醒': '{n} reminder(s) today',
   '已收起「{title}」': 'Dismissed “{title}”',
   '该写这条了': 'Time to write this',
@@ -199,7 +197,6 @@ export const CORE = {
   '{date} 的排期': 'Schedule for {date}',
 
   // 设置与连接
-  '浏览器收件': 'Browser inbox',
   '默认排版风格': 'Default layout style',
   '跟随作品': 'Use the work’s style',
   'DSH创作助手': 'DSH Writing Assistant',
@@ -208,8 +205,6 @@ export const CORE = {
   '装好扩展与工作台，两边会自动配对；收录和发布都不经过模型。': 'Install the assistant and desk; they pair automatically. Capture and publish never go through the model.',
   'DSH 没开着时收录的内容，会在下次启动后出现在灵感墙。': 'Items captured while DSH is closed appear on the idea wall next time it starts.',
   '没连接时，重启 DeepSeek Harness 会自动修复注册。': 'If not connected, restart DeepSeek Harness to repair registration.',
-  '全部迁移': 'Migrate all',
-  '只迁移部分…': 'Choose what to migrate…',
   '迁移这 {n} 组': 'Migrate {n} group(s)',
 
   // 设置 · 从自媒体工作台迁移

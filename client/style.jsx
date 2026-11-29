@@ -428,7 +428,8 @@ export function StyleCover({ active, rulesCount, proposedCount, onSwap, onAdd, o
   return (
     <aside ref={coverRef} aria-label={t('当前写作风格')} style={toneVars(active)} className={`md-style-cover ${inView && pageVisible ? 'is-lit' : ''}`}>
       <span className="md-style-cover-grain" aria-hidden="true" />
-      <span className="md-style-ripple-field" key={active?.id ?? 'none'} aria-hidden="true">
+      {/* 换风格时让压痕/主视觉重挂载一次，动画从头播；两个兄弟节点各用一个前缀，免得 key 撞车。 */}
+      <span className="md-style-ripple-field" key={`ripple-${active?.id ?? 'none'}`} aria-hidden="true">
         <svg viewBox="0 336 640 300" fill="none" focusable="false" preserveAspectRatio="none">
           <g className="md-style-ripple-a" stroke="currentColor" strokeWidth="1">
             <path d="M593.4 904.1C591.9 903.0 587.5 899.7 584.7 897.4C581.9 895.1 579.1 892.7 576.4 890.2C573.7 887.8 571.0 885.2 568.5 882.6C565.9 880.0 563.4 877.3 561.0 874.5C558.6 871.8 556.3 868.9 554.0 866.0C551.8 863.1 549.6 860.2 547.6 857.1C545.5 854.1 543.5 851.0 541.6 847.8C539.7 844.7 537.9 841.5 536.2 838.2C534.5 835.0 532.9 831.7 531.4 828.3C529.9 825.0 528.5 821.6 527.2 818.1C525.9 814.7 524.6 811.2 523.5 807.7C522.4 804.2 521.4 800.7 520.4 797.2C519.5 793.6 518.7 790.1 517.9 786.5C517.2 782.9 516.5 779.3 516.0 775.6C515.4 772.0 514.9 768.4 514.6 764.7C514.2 761.1 513.9 757.5 513.7 753.8C513.5 750.1 513.4 746.5 513.4 742.8C513.4 739.2 513.5 735.5 513.6 731.8C513.8 728.2 514.1 724.5 514.4 720.9C514.8 717.2 515.2 713.6 515.8 710.0C516.3 706.4 516.9 702.7 517.7 699.2C518.4 695.6 519.2 692.0 520.1 688.4C521.0 684.9 522.1 681.4 523.2 677.9C524.3 674.4 525.5 670.9 526.8 667.5C528.1 664.1 529.5 660.7 531.0 657.3C532.5 654.0 534.1 650.6 535.8 647.4C537.5 644.1 539.2 640.9 541.1 637.8C543.0 634.6 545.0 631.5 547.0 628.5C549.1 625.4 551.2 622.5 553.4 619.6C555.7 616.7 558.0 613.8 560.4 611.0C562.8 608.3 565.2 605.6 567.8 602.9C570.3 600.3 572.9 597.8 575.6 595.3C578.3 592.8 581.0 590.4 583.8 588.1C586.6 585.8 589.5 583.5 592.4 581.4C595.4 579.2 598.3 577.1 601.4 575.1C604.4 573.1 607.4 571.2 610.6 569.3C613.7 567.5 616.8 565.7 620.0 564.0C623.2 562.3 626.5 560.7 629.7 559.1C633.0 557.6 636.3 556.1 639.6 554.7C642.9 553.3 646.3 552.0 649.7 550.8C653.1 549.5 656.5 548.4 660.0 547.3C663.4 546.2 666.9 545.2 670.4 544.3C673.9 543.3 677.4 542.5 680.9 541.7C684.4 541.0 689.8 540.1 691.6 539.7" />
@@ -456,7 +457,7 @@ export function StyleCover({ active, rulesCount, proposedCount, onSwap, onAdd, o
           </button>
         </div>
       </div>
-      <div className="md-style-cover-hero" key={active?.id ?? 'empty'} aria-live="polite" aria-atomic="true">
+      <div className="md-style-cover-hero" key={`hero-${active?.id ?? 'empty'}`} aria-live="polite" aria-atomic="true">
         {active ? (
           <>
             <div className="md-style-now">

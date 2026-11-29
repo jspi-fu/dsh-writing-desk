@@ -22,14 +22,22 @@ const iso = value => typeof value === 'string' && !Number.isNaN(Date.parse(value
 const http = value => isHttpUrl(value) ? value : null
 const list = value => Array.isArray(value) ? value.filter(row => typeof row === 'string' && row.trim()).map(row => row.trim()) : []
 
-/** 概览:先让用户看清要搬多少东西,再决定。 */
+/** 概览:先让用户看清要搬多少东西,再决定。entries 让设置页能按单条内容勾选。 */
 export function summarizeMediaDesk(raw) {
   const items = Array.isArray(raw?.items) ? raw.items : []
+  const angles = Array.isArray(raw?.angles) ? raw.angles : []
+  const people = Array.isArray(raw?.people) ? raw.people : []
+  const styles = Array.isArray(raw?.styles) ? raw.styles : []
   const kinds = {}
   for (const item of items) {
     const kind = KIND[item?.kind] ?? 'note'
     kinds[kind] = (kinds[kind] ?? 0) + 1
   }
+  const entry = (row, key, name) => ({
+    key: String(key),
+    name: text(name).slice(0, 160),
+    sample: row?.sample === true,
+  })
   return {
     total: items.length,
     kinds,
@@ -37,9 +45,20 @@ export function summarizeMediaDesk(raw) {
     media: items.filter(item => item?.media?.src).length,
     scheduled: items.filter(item => item?.scheduledAt).length,
     published: items.filter(item => item?.status === 'published').length,
-    angles: Array.isArray(raw?.angles) ? raw.angles.length : 0,
-    people: Array.isArray(raw?.people) ? raw.people.length : 0,
-    styles: Array.isArray(raw?.styles) ? raw.styles.length : 0,
+    angles: angles.length,
+    people: people.length,
+    styles: styles.length,
+    entries: {
+      items: items.map((row, index) => ({
+        ...entry(row, index, row?.title),
+        media: Boolean(row?.media?.src),
+        scheduled: Boolean(row?.scheduledAt),
+        published: row?.status === 'published',
+      })),
+      angles: angles.map((row, index) => entry(row, index, row?.name)),
+      people: people.map((row, index) => entry(row, index, row?.name)),
+      styles: styles.map((row, index) => entry(row, index, row?.name)),
+    },
   }
 }
 
@@ -68,24 +87,37 @@ function mergeByName(existing, incoming, fields) {
  * 迁移是复制:源数据与媒体文件都不动;用户可以不勾某些分组,只搬自己要的部分。
  * @param {object} state - 写作台状态,会被就地修改。
  * @param {object} raw - 媒体工作台 state.json。
- * @param {{media?: Map<string, object>, now?: string, selection?: object}} [options]
+ * @param {{media?: Map<string, object>, now?: string, selection?: object, selectionIds?: object, includeSamples?: boolean}} [options]
  * @returns {{added:number, skipped:number, missingMedia:number}}
  */
-export function migrateMediaDesk(state, raw, { media = new Map(), now = new Date().toISOString(), selection } = {}) {
+export function migrateMediaDesk(state, raw, { media = new Map(), now = new Date().toISOString(), selection, selectionIds, includeSamples = false } = {}) {
   const picked = normalizeSelection(selection)
-  const items = picked.items && Array.isArray(raw?.items) ? raw.items : []
+  const pickedIds = selectionIds && typeof selectionIds === 'object' ? selectionIds : null
+  // 单条内容用源数组下标标识;没传 selectionIds 时保持全选,兼容老客户端。示例行仍默认跳过。
+  const rows = (value, group) => {
+    if (!Array.isArray(value)) return []
+    const allowed = pickedIds && Array.isArray(pickedIds[group]) ? new Set(pickedIds[group].map(String)) : null
+    return value.map((row, index) => ({ row, index })).filter(({ row, index }) =>
+      (includeSamples || row?.sample !== true) && (!allowed || allowed.has(String(index))))
+  }
+  const itemRefs = picked.items ? rows(raw?.items, 'items') : []
+  const items = itemRefs.map(ref => ref.row)
+  const rawPeople = rows(raw?.people, 'people').map(ref => ref.row)
+  const rawAngles = rows(raw?.angles, 'angles').map(ref => ref.row)
+  const rawStyles = rows(raw?.styles, 'styles').map(ref => ref.row)
+  const scheduleKeys = pickedIds && Array.isArray(pickedIds.schedule) ? new Set(pickedIds.schedule.map(String)) : null
   const people = picked.people
-    ? mergeByName(Array.isArray(state.people) ? state.people : (state.people = []), Array.isArray(raw?.people) ? raw.people : [], ['role', 'note', 'traits', 'tone'])
+    ? mergeByName(Array.isArray(state.people) ? state.people : (state.people = []), rawPeople, ['role', 'note', 'traits', 'tone'])
     : new Map((Array.isArray(state.people) ? state.people : []).filter(row => typeof row?.name === 'string').map(row => [row.name, row]))
   const angles = picked.angles
-    ? mergeByName(Array.isArray(state.angles) ? state.angles : (state.angles = []), Array.isArray(raw?.angles) ? raw.angles : [], ['hook', 'prompt'])
+    ? mergeByName(Array.isArray(state.angles) ? state.angles : (state.angles = []), rawAngles, ['hook', 'prompt'])
     : new Map((Array.isArray(state.angles) ? state.angles : []).filter(row => typeof row?.name === 'string').map(row => [row.name, row]))
   const styles = picked.styles
-    ? mergeByName(Array.isArray(state.styles) ? state.styles : (state.styles = []), Array.isArray(raw?.styles) ? raw.styles : [], ['icon', 'summary', 'tone', 'sentences', 'opening', 'structure', 'words', 'avoid', 'samples'])
+    ? mergeByName(Array.isArray(state.styles) ? state.styles : (state.styles = []), rawStyles, ['icon', 'summary', 'tone', 'sentences', 'opening', 'structure', 'words', 'avoid', 'samples'])
     : new Map((Array.isArray(state.styles) ? state.styles : []).filter(row => typeof row?.name === 'string').map(row => [row.name, row]))
   const styleId = raw?.activeStyleId
-  if (picked.styles && styleId && Array.isArray(raw?.styles)) {
-    const source = raw.styles.find(row => row?.id === styleId)
+  if (picked.styles && styleId) {
+    const source = rawStyles.find(row => row?.id === styleId)
     const target = source && styles.get(text(source.name))
     if (target && target.id !== state.activeStyleId) state.activeStyleId = target.id
   }
@@ -94,8 +126,8 @@ export function migrateMediaDesk(state, raw, { media = new Map(), now = new Date
   let added = 0
   let skipped = 0
   let missingMedia = 0
-  for (const source of items) {
-    const id = `md-${text(source?.id).replace(/[^\w.-]/g, '') || `${added}-${items.indexOf(source)}`}`
+  for (const { row: source, index: sourceIndex } of itemRefs) {
+    const id = `md-${text(source?.id).replace(/[^\w.-]/g, '') || `${added}-${sourceIndex}`}`
     if (ids.has(id)) { skipped += 1; continue }
     const mapped = source?.media?.src ? media.get(source.media.src) : null
     const poster = source?.media?.poster ? media.get(source.media.poster) : null
@@ -103,31 +135,32 @@ export function migrateMediaDesk(state, raw, { media = new Map(), now = new Date
     let angleId = null
     if (picked.angles && source?.angleId) {
       if (!usedAngles.has(source.angleId)) {
-        const sourceAngle = Array.isArray(raw?.angles) ? raw.angles.find(row => row?.id === source.angleId) : null
+        const sourceAngle = rawAngles.find(row => row?.id === source.angleId)
         usedAngles.set(source.angleId, sourceAngle ? angles.get(text(sourceAngle.name))?.id ?? null : null)
       }
       angleId = usedAngles.get(source.angleId)
     }
     const personaIds = picked.people ? list(source?.personaIds).map(pid => {
-      const sourcePerson = Array.isArray(raw?.people) ? raw.people.find(row => row?.id === pid) : null
+      const sourcePerson = rawPeople.find(row => row?.id === pid)
       return sourcePerson ? people.get(text(sourcePerson.name))?.id : null
     }).filter(Boolean) : []
     const kind = KIND[source?.kind] ?? 'note'
+    const withSchedule = picked.schedule && (!scheduleKeys || scheduleKeys.has(String(sourceIndex)))
     state.items.push({
       id,
       kind,
       title: text(source?.title).slice(0, 500),
       body: text(source?.body).slice(0, 40000),
       tags: [...new Set(list(source?.tags))].slice(0, LIMIT_TAGS),
-      status: picked.schedule && STATUSES.includes(source?.status) ? source.status : 'idea',
+      status: withSchedule && STATUSES.includes(source?.status) ? source.status : 'idea',
       angleId,
       personaIds,
       media: mapped ? { ...mapped, ...(poster?.src ? { poster: poster.src } : {}), ...(Number.isFinite(source.media?.w) ? { w: source.media.w } : {}), ...(Number.isFinite(source.media?.h) ? { h: source.media.h } : {}), ...(text(source.media?.name) ? { name: text(source.media.name).slice(0, 160) } : {}) } : null,
       url: http(source?.url),
       source: text(source?.source).slice(0, 500),
       createdAt: iso(source?.createdAt) ?? now,
-      scheduledAt: picked.schedule ? iso(source?.scheduledAt) : null,
-      platform: picked.schedule && PLATFORM_SET.has(source?.platform) ? source.platform : null,
+      scheduledAt: withSchedule ? iso(source?.scheduledAt) : null,
+      platform: withSchedule && PLATFORM_SET.has(source?.platform) ? source.platform : null,
       contentOrigin: 'user',
       sample: source?.sample === true,
     })

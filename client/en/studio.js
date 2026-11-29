@@ -10,11 +10,8 @@ export const STUDIO = {
   '灵感视图': 'Idea layout',
   '收进胶囊': 'Add to capsule',
 
-  // 卡片和邮票
+  // 卡片
   '{kind}：{title}': '{kind}: {title}',
-  '今天还没有记录，记一条': 'Nothing yet today. Add one',
-  '{label} 没有记录': '{label}: no ideas',
-  '{label}：{title}，共 {n} 条': '{label}: {title} ({n} total)',
 
   // 素材接驳条（dock.jsx）
   '拖到这里，把素材写进对话': 'Drop here to add material to the conversation',
@@ -79,7 +76,8 @@ export const STUDIO = {
   '平台未登录,请在扩展账号页登录': 'Not signed in. Sign in from the accounts page in the extension.',
   '已到草稿箱': 'In drafts',
   '发布失败': 'Publish failed',
-  '停笔约 0.7 秒自动保存': 'Saves about 0.7s after you stop typing',
+  '预览封面': 'Preview cover',
+  '还没有封面。': 'No cover yet.',
   '删除作品': 'Delete work',
   '这篇没有登记来源。': 'No sources recorded for this work.',
   '字': ' word{s}',

@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Settings } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { DispatchPage } from './pages/Dispatch'
-import { AccountsPage } from './pages/Accounts'
 import { StashPage } from './pages/StashPage'
-import { SettingsPage } from './pages/SettingsPage'
+
+const DispatchPage = lazy(() => import('./pages/Dispatch').then(module => ({ default: module.DispatchPage })))
+const AccountsPage = lazy(() => import('./pages/Accounts').then(module => ({ default: module.AccountsPage })))
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then(module => ({ default: module.SettingsPage })))
 import { useI18n } from './LocaleProvider'
 
 const TABS = [
@@ -159,15 +160,17 @@ export function AppShell() {
       </header>
 
       <main className="min-h-0 flex-1 overflow-hidden">
-        <Routes>
-          <Route path="/" element={<StashPage />} />
-          <Route path="/dispatch" element={<DispatchPage />} />
-          <Route path="/sync" element={<Navigate to="/dispatch" replace />} />
-          <Route path="/history" element={<Navigate to="/dispatch" replace />} />
-          <Route path="/accounts" element={<AccountsPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<StashPage />} />
-        </Routes>
+        <Suspense fallback={<div className="h-full" aria-busy="true" />}>
+          <Routes>
+            <Route path="/" element={<StashPage />} />
+            <Route path="/dispatch" element={<DispatchPage />} />
+            <Route path="/sync" element={<Navigate to="/dispatch" replace />} />
+            <Route path="/history" element={<Navigate to="/dispatch" replace />} />
+            <Route path="/accounts" element={<AccountsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<StashPage />} />
+          </Routes>
+        </Suspense>
       </main>
     </div>
   )

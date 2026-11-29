@@ -12,6 +12,7 @@ import { exportPublishPackage } from './publish.js'
 import { harvest, harvestText } from './harvest.js'
 import { applyOps, newId } from './ops.js'
 import { migrateMediaDesk, summarizeMediaDesk } from './migrate.js'
+import { DATA_COLLECTIONS, importData } from './transfer.js'
 import { applyPairing } from './pairing.js'
 import { Settings, publicSettings } from './settings.js'
 import { buildStylePrompt, messagesFromEvents } from './style-material.js'
@@ -263,12 +264,13 @@ async function copyMigrationMedia(raw, paths, filesDir) {
 // 桌面与网页两个宿主进程可能同时跑,消化靠桥模块里的原子 rename 认领互斥,重复调度无害。
 // 进程内不重入(promise 锁),间隔 3 秒兜底 + 读 state 前顺手消化一次保证即时性。
 let digesting = null
-function digestBridge(store) {
+function digestBridge(store, desk) {
   if (digesting) return digesting
   digesting = (async () => {
     try {
       await digestInbox(store, store.filesDir)
-      await digestReceipts(store)
+      const settings = await desk.settings.read()
+      await digestReceipts(store, { autoArchive: settings.autoArchive !== false })
       // 另一宿主进程改了 state 也不会通知这里,3 秒轮询顺手把 catalog 对齐
       await writeCatalog(store)
     } catch { /* 投递箱损坏不应打断页面路由,下轮再试 */ }
@@ -318,7 +320,7 @@ async function route(ctx, store, desk, req, res) {
   }
   if (method === 'GET') {
     if (path === 'state') {
-      await digestBridge(store)
+      await digestBridge(store, desk)
       let state = await store.read()
       // 示例数据跟着界面语言走；用户自己的内容不动
       if (samplesNeedLocale(state, currentLang())) state = await store.mutate('', draft => (localizeSamples(draft, currentLang()), draft), { undoable: false })
@@ -355,15 +357,23 @@ async function route(ctx, store, desk, req, res) {
     const body = await readJson(req)
     const { raw, paths } = await readMediaDesk()
     const media = await copyMigrationMedia(raw, paths, store.filesDir)
-    const result = await store.mutate(tr('从自媒体工作台迁移'), (draft) => migrateMediaDesk(draft, raw, { media, selection: body.selection }))
+    const result = await store.mutate(tr('从自媒体工作台迁移'), (draft) => migrateMediaDesk(draft, raw, { media, selection: body.selection, selectionIds: body.selectionIds, includeSamples: body.includeSamples === true }))
     return json(res, 200, { ...result, state: await store.read() })
   }
   const body = await readJson(req)
   switch (path) {
+    case 'data/import': {
+      const data = body?.data ?? body?.state ?? body
+      const valid = data && typeof data === 'object' && DATA_COLLECTIONS.some(key => Array.isArray(data[key]))
+      if (!valid) return json(res, 400, { error: tr('导入文件格式不对，需要本插件导出的 JSON。') })
+      const result = await store.mutate(tr('导入数据'), (draft) => importData(draft, data, { includeSamples: body.includeSamples === true }))
+      return json(res, 200, { ...result, state: await store.read() })
+    }
     case 'ops': {
       const label = typeof body.label === 'string' ? body.label : tr('操作')
+      const settings = await desk.settings.read()
       const result = await store.mutate(label, (draft) => {
-        const applied = applyOps(draft, body.ops)
+        const applied = applyOps(draft, body.ops, { autoArchive: settings.autoArchive !== false })
         return { ...applied, state: draft }
       }, { undoable: body.undoable !== false })
       return json(res, 200, result)
@@ -566,7 +576,7 @@ export default {
   ctx.effect(() => {
     let lastBeat = 0
     const timer = setInterval(() => {
-      digestBridge(store)
+      digestBridge(store, desk)
       // 心跳(ADR 0012):helper 靠它判活,10s 一拍足够,不必跟 3s 消化节奏走
       if (Date.now() - lastBeat >= 10_000) {
         lastBeat = Date.now()

@@ -1,31 +1,36 @@
 // 素材接驳条(ADR 0006/0007):conversation.input.dock 槽位里的落点。
-// 平时近无(4px 占位);素材拖起时淡入虚线行;拖近转实线内衬;落手走「添加到当前会话」同一条路,
+// 平时完全收起(根元素 0 高度,对话区里看不到任何东西);素材拖起时面板从根元素向上长出,
+// 盖在对话内容上、不推动下面的输入卡;落手走「添加到当前会话」同一条路,
 // 引用签由宿主草稿插进去,接驳条自己不再画签条,整个浮层唯一的「作者时刻」。
 import React from 'react'
 import { addReferenceToCurrentSession, claimPendingReference, endRefDrag, hasPendingReference, registerDockRect, setComposer } from './session-link.js'
 import { t, useLang } from './i18n.js'
 import css from './dock.css'
 
-// 三态:dormant(近无) → listening(虚线行) → armed(实线内衬) → 落手回到 dormant。
+// 三态:dormant(收起) → listening(虚线行) → armed(实线内衬) → 落手回到 dormant。
 // 落手的表现交给「添加到当前会话」同一条路(引用签插进草稿),接驳条自己不再画签条。
 
 /**
- * 落点的真实范围:接驳条 + 它所在的那块输入卡。
- * 用户拖素材的自然目标是输入框本身,只认下面 36px 的虚线行等于让人对着空气松手;
- * 往上找到第一层「包含输入卡」的祖先。碰到整列(超过视口 60%)就退回接驳条,
- * 别把整片对话区都变成落点。
+ * 落点的真实范围:面板 + 装着输入框的那块对话框体。
+ * 用户拖素材的自然目标是输入框本身——整块框体都算落点,不必瞄准那条 36px 虚线;
+ * 虚线只是「这里能放」的视觉提示。往上找第一层包含输入元素的祖先,
+ * 高过视口 3/4 的(整列对话区)不算,退回面板上方一段兜底。
+ * 面板是从 0 高度的根元素往上长出来的,own 要把根元素和面板并起来——
+ * 否则虚线行本身会落在判定范围之外。
  */
-function zoneRectOf(dock) {
+function zoneRectOf(dock, surface) {
   if (!dock) return null
-  const own = dock.getBoundingClientRect()
+  const own = unionRect(dock.getBoundingClientRect(), surface ? surface.getBoundingClientRect() : dock.getBoundingClientRect())
+  // 「对话框框体」= 从接驳条往上,第一块装着输入框的容器;整块都能收拖入
   let node = dock.parentElement
   while (node && node !== document.body) {
-    const rect = node.getBoundingClientRect()
-    if (rect.height > window.innerHeight * 0.6) break
-    if (rect.height >= own.height + 24) return unionRect(own, rect)
+    if (node.querySelector?.('textarea, input:not([type=hidden]), [contenteditable], [role="textbox"]')) {
+      const rect = node.getBoundingClientRect()
+      if (rect.height > 0 && rect.height < window.innerHeight * 0.75) return unionRect(own, rect)
+    }
     node = node.parentElement
   }
-  // 认不出输入卡的大小时,至少把接驳条上方一段算作落点,别让用户去瞄 4px 的虚线
+  // 认不出框体时,至少把面板上方一段算作落点,别让用户去瞄收起来的那条线
   const reach = Math.min(Math.max(240, (own.height || 4) * 8), window.innerHeight * 0.4, Math.max(own.top, 0))
   return { left: own.left, right: own.right, top: own.top - reach, bottom: own.bottom }
 }
@@ -44,19 +49,32 @@ function pointIn(rect, event) {
     && event.clientY >= rect.top && event.clientY <= rect.bottom
 }
 
+/**
+ * 草稿镜像要不要读,取决于宿主槽位给不给 useInput;而 hook 不能条件调用
+ * (槽位 props 一变,hook 数量就变 → React #310)。所以按「带草稿 / 不带草稿」
+ * 分成两个组件:props 形态变了就换组件类型重挂载,而不是在同一条 hook 链上加塞。
+ */
 export function DockRail(props) {
+  const useInput = props?.useInput
+  return typeof useInput === 'function'
+    ? <DockRailWithDraft {...props} useInput={useInput} />
+    : <DockRailBody {...props} draft={null} />
+}
+
+function DockRailWithDraft({ useInput, ...props }) {
+  return <DockRailBody {...props} draft={useInput(s => s.draft)} />
+}
+
+function DockRailBody({ inputActions, draft }) {
   // 接驳条与提醒横幅一样挂在主树之外可达,切换语言自己跟
   useLang()
-  const inputActions = props?.inputActions
-  const useInput = props?.useInput
-  // 草稿镜像:setDraft 是整段替换,追加前必须能读到现有文字。
-  // useInput 是 hook,只能在渲染期调用;镜像存进 ref,sessionLink 落手时读。
-  const draft = typeof useInput === 'function' ? useInput(s => s.draft) : null
+  // 草稿镜像:setDraft 是整段替换,追加前必须能读到现有文字;镜像存进 ref,sessionLink 落手时读。
   const draftRef = React.useRef(null)
   draftRef.current = draft
   const [phase, setPhase] = React.useState('dormant')
   const refRef = React.useRef(null)
   const elRef = React.useRef(null)
+  const surfaceRef = React.useRef(null)
 
   React.useEffect(() => {
     const handle = {
@@ -71,7 +89,7 @@ export function DockRail(props) {
     }
     setComposer(handle)
     // 画布拖拽在松手时问 overDock:登记矩形读取器,卸载时归还
-    registerDockRect(() => zoneRectOf(elRef.current))
+    registerDockRect(() => zoneRectOf(elRef.current, surfaceRef.current))
     // 「创作」打开的会话:startSession 只能带纯文本,prompt 里的引用块要等这个
     // 会话的输入面挂载后换成引用签。编辑器可能晚一拍,短暂退避重试。
     let claimTimer = 0
@@ -97,7 +115,7 @@ export function DockRail(props) {
 
   React.useEffect(() => {
     // 落点判定用放大后的范围:接驳条 + 输入卡
-    const inside = (event) => pointIn(zoneRectOf(elRef.current), event)
+    const inside = (event) => pointIn(zoneRectOf(elRef.current, surfaceRef.current), event)
     const takeLanding = (ids) => {
       if (!ids) return
       refRef.current = null
@@ -127,7 +145,7 @@ export function DockRail(props) {
     // 指针已经压到输入卡上时直接点亮为落点——并 preventDefault,否则输入框里根本收不到 drop
     const onWindowDragOver = (event) => {
       if (!collectDataTransfer(event.dataTransfer, true)) return
-      if (pointIn(zoneRectOf(elRef.current), event)) {
+      if (pointIn(zoneRectOf(elRef.current, surfaceRef.current), event)) {
         event.preventDefault()
         setPhase('armed')
         return
@@ -138,7 +156,7 @@ export function DockRail(props) {
     const onWindowDrop = (event) => {
       const refs = collectDataTransfer(event.dataTransfer)
       if (!refs) return
-      if (!pointIn(zoneRectOf(elRef.current), event)) return
+      if (!pointIn(zoneRectOf(elRef.current, surfaceRef.current), event)) return
       event.preventDefault()
       event.stopPropagation()
       takeLanding(refRef.current ?? refs)
@@ -181,7 +199,9 @@ export function DockRail(props) {
           setPhase(p => (p === 'armed' ? 'listening' : p))
         }}
       >
-        <span className="md-dock-hint">{t('拖到这里，把素材写进对话')}</span>
+        <div ref={surfaceRef} className="md-dock-surface">
+          <span className="md-dock-hint">{t('拖到这里，把素材写进对话')}</span>
+        </div>
       </div>
     </>
   )

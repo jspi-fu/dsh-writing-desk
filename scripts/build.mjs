@@ -1,5 +1,5 @@
 // 把 client/ 打包成 DSH 的 lazy CommonJS 模块：react 留给宿主提供，CSS 内联成字符串。
-import { build, context } from 'esbuild'
+import { build, context, transform } from 'esbuild'
 import { readFile } from 'node:fs/promises'
 
 const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
@@ -16,6 +16,16 @@ const options = {
   jsxFragment: 'React.Fragment',
   external: ['react'],
   loader: { '.css': 'text' },
+  plugins: [{
+    name: 'minify-css-text',
+    setup(build) {
+      build.onLoad({ filter: /\.css$/ }, async ({ path }) => {
+        const source = await readFile(path, 'utf8')
+        const result = await transform(source, { loader: 'css', minify: true, target: 'chrome120', legalComments: 'inline' })
+        return { contents: result.code, loader: 'text' }
+      })
+    },
+  }],
   minify: !process.argv.includes('--watch'),
   legalComments: 'eof',
   banner: { js: `window.__ModuleLoader__.load({id:${JSON.stringify(pkg.name)},factory:(require)=>{const module={exports:{}};const exports=module.exports;` },

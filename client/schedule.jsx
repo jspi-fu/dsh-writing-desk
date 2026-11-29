@@ -1,4 +1,5 @@
-// 排期：发布排期和灵感日历是同一张日历。每天一张灵感邮票，发布的内容从右边拖上来。
+// 排期：发布排期和日格小邮票是同一张日历。发布的内容从右边拖上来；
+// 小邮票（一句话的用法提示/彩蛋，点开看整句）只贴在没有排期的日子上，每次打开重新抽签（见 tips.js）。
 // 待排期托盘里胶囊折叠成一张胶囊卡(与灵感墙「成员不单独出现」同一口径,ADR 0011)：
 // 只要还有成员没排期就露这张卡；拖到日历＝整张胶囊（含已排期的成员）一起排到那天,
 // 把一张卡压到另一张上＝合成胶囊。
@@ -8,11 +9,12 @@ import { selectScheduleFocus } from '../src/schedule-focus.js'
 import { dispatchOps, EMPTY_LIST, openCapsule, openItem, useDesk } from './desk.js'
 import focusCss from './schedule-focus.css'
 import { lang, t, useLang } from './i18n.js'
-import { Stamp, useDayMap } from './stamps.jsx'
 import { takeInFiles } from './take-in.js'
+import { isBlessing, monthNotes } from './tips.js'
 import { Icon, IconButton, Dialog } from './ui.jsx'
 import { nextSlot } from './schedule-time.js'
-import { STATUS_LABEL, capsuleMembers, categoryOf, computeStreak, coverOf, dayKey, fmtDate, fmtTime, itemIcon, posterOf, relativeDay, unit } from './util.js'
+import { ScheduleBox } from './schedule-form.jsx'
+import { STATUS_LABEL, capsuleMembers, categoryOf, computeStreak, coverOf, dayKey, fmtDate, fmtTime, isIdea, itemIcon, posterOf, relativeDay, unit } from './util.js'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 // 中文原文，显示时再翻译
@@ -28,6 +30,17 @@ function startDrag(event, id) {
 function startCapsuleDrag(event, capsule) {
   event.dataTransfer.setData(CAPSULE_TYPE, capsule.id)
   event.dataTransfer.effectAllowed = 'move'
+}
+
+/**
+ * 日历只收三种落点:文件、待排期条目、胶囊。
+ * 灵感卡拖的是引用载荷(application/x-writing-desk-items),那是拖给对话/胶囊用的,
+ * 日历收不下——dragover 不点亮也不 preventDefault,浏览器自己给出「不可放下」,
+ * 免得日格亮成一个其实落不下去的落点。
+ */
+function schedulable(event) {
+  const types = Array.from(event.dataTransfer?.types ?? [])
+  return types.includes('Files') || types.includes(TYPE) || types.includes(CAPSULE_TYPE)
 }
 
 function moveTo(items, id, date) {
@@ -67,6 +80,60 @@ function unscheduleInto(items, capsules, event) {
   if (!rows.length) return false
   dispatchOps(rows.map(row => ({ op: 'schedule_item', id: row.id, scheduledAt: null })), { label: t('取消排期') })
   return true
+}
+
+/** 日历页头「本月灵感」的底数：按创建日分组的灵感。 */
+function useDayMap() {
+  const items = useDesk(s => s.state.items)
+  return React.useMemo(() => {
+    const map = new Map()
+    for (const item of items) {
+      if (!isIdea(item)) continue
+      const key = dayKey(item.createdAt)
+      if (!map.has(key)) map.set(key, [])
+      map.get(key).push(item)
+    }
+    return map
+  }, [items])
+}
+
+/**
+ * 日格里的小邮票：和灵感邮票同一个齿孔母题、同样的 22×28 大小与色纸。
+ * 祝福签露「宜」字、用法签露首字；点开抽出一张宜事签才读整句。
+ */
+function TipStamp({ note, onOpen }) {
+  const text = t(note.text)
+  const face = isBlessing(note.text) ? '宜' : text.slice(0, 1)
+  return (
+    <span className="md-cal-stamp">
+      <button type="button" className={`md-stamp is-type tone-${note.tone}`} title={text} aria-label={text} onClick={onOpen}>
+        <span>{face}</span>
+      </button>
+    </span>
+  )
+}
+
+/**
+ * 宜事签：点开小邮票抽出的一张签——宣纸底、竖排楷书、朱印落款。
+ * 祝福签盖「宜」印，用法签盖「知」印；落款是它贴着的那一天，像翻到一页黄历。
+ * 英文没有竖排的习惯，就横过来读，但留着宣纸与朱印的仪式感。
+ */
+function TipNote({ note, onClose }) {
+  const text = t(note.text)
+  const blessing = isBlessing(note.text)
+  const vertical = /[\u4e00-\u9fff]/.test(text)
+  return (
+    <Dialog title={t('小纸条')} onClose={onClose} width={vertical ? 260 : 440} className="md-tip-note">
+      <div className={`md-tip-paper ${vertical ? 'is-vertical' : 'is-horizontal'} ${blessing ? 'is-blessing' : 'is-usage'}`}>
+        <span className="md-tip-seal" aria-hidden="true">{blessing ? '宜' : '知'}</span>
+        <p className="md-tip-verse">{text}</p>
+        <span className="md-tip-sign">
+          <time>{t('{month}月{day}日', { month: note.month + 1, day: note.day })}</time>
+          <span>{t('宜事签')}</span>
+        </span>
+      </div>
+    </Dialog>
+  )
 }
 
 function Thumb({ item }) {
@@ -119,6 +186,7 @@ function Calendar({ items, capsules }) {
   const [cursor, setCursor] = React.useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [over, setOver] = React.useState(null)
   const [openDay, setOpenDay] = React.useState(null)
+  const [openTip, setOpenTip] = React.useState(null)
   const days = useDayMap()
   const y = cursor.getFullYear()
   const m = cursor.getMonth()
@@ -158,6 +226,12 @@ function Calendar({ items, capsules }) {
   }, [items, capsules])
   const today = dayKey(new Date())
   const prefix = `${y}-${String(m + 1).padStart(2, '0')}`
+  // 小邮票只贴在没有排期的日子上：先把当月有排期的日号挑出来，再交给抽签
+  const notes = React.useMemo(() => {
+    const busy = new Set()
+    for (const [key, entries] of byDay) if (key.startsWith(prefix) && entries.length) busy.add(Number(key.slice(-2)))
+    return monthNotes(prefix, new Date(y, m + 1, 0).getDate(), busy)
+  }, [byDay, prefix, y, m])
   const monthIdeas = [...days.entries()].filter(([key]) => key.startsWith(prefix)).reduce((sum, [, list]) => sum + list.length, 0)
   const monthPosts = [...byDay.keys()].filter(key => key.startsWith(prefix)).reduce((sum, key) => sum + byDay.get(key).length, 0)
   const streak = computeStreak(items)
@@ -181,16 +255,23 @@ function Calendar({ items, capsules }) {
         {rows.map((date) => {
           const key = dayKey(date)
           const posts = byDay.get(key) ?? []
-          const ideas = days.get(key)
           const isToday = key === today
+          const note = date.getMonth() === m && !posts.length ? notes.get(date.getDate()) : null
           return (
             <div
               key={key}
               role="gridcell"
               className={`md-cal-cell ${date.getMonth() !== m ? 'is-outside' : ''} ${isToday ? 'is-today' : ''} ${over === key ? 'is-over' : ''}`}
-              onDragOver={(event) => { event.preventDefault(); setOver(key) }}
+              onDragOver={(event) => {
+                if (!schedulable(event)) return
+                event.preventDefault()
+                // 来源是 move(托盘卡/日历签),给同一个效果,否则浏览器判定不兼容、根本不派发 drop
+                if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+                setOver(key)
+              }}
               onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOver(o => (o === key ? null : o)) }}
               onDrop={(event) => {
+                if (!schedulable(event)) return
                 event.preventDefault()
                 setOver(null)
                 // 落点决定去向：文件拖到哪天就排到哪天(ADR 0011)
@@ -210,7 +291,8 @@ function Calendar({ items, capsules }) {
             >
               <div className="md-cal-cell-top">
                 <span className="md-cal-date">{date.getDate()}</span>
-                {ideas?.length || isToday ? <div className="md-cal-stamp"><Stamp list={ideas} today={isToday} label={t('{date}的灵感', { date: fmtDate(date) })} onOpen={() => openItem(ideas[0].id)} /></div> : null}
+                {/* 小邮票只在空格里贴:那天一排期,票就让位给内容 */}
+                {note ? <TipStamp note={note} onOpen={() => setOpenTip({ ...note, day: date.getDate(), month: m })} /> : null}
               </div>
               <div className="md-cal-posts">
                 {posts.slice(0, 2).map(entry => (entry.type === 'capsule' ? <CapsuleChip key={`cap:${entry.id}`} capsule={entry.capsule} members={entry.members} /> : <Chip key={entry.id} item={entry.item} />))}
@@ -232,6 +314,8 @@ function Calendar({ items, capsules }) {
           </div>
         </Dialog>
       ) : null}
+      {/* 宜事签挂在日历卡这一层：Dialog 的 mask 是 absolute，缩进日格会被 22px 票面挤成竖条 */}
+      {openTip ? <TipNote note={openTip} onClose={() => setOpenTip(null)} /> : null}
     </section>
   )
 }
@@ -466,12 +550,6 @@ function Rail({ state, items, capsules }) {
     onDragLeave: (event) => { if (!event.currentTarget.contains(event.relatedTarget)) setMergeOver(current => current === target.key ? null : current) },
     onDrop: (event) => combine(event, target),
   })
-  const quickSchedule = (kind, id, offset) => {
-    const date = new Date()
-    date.setDate(date.getDate() + offset)
-    if (kind === 'capsule') scheduleCapsule(items, capsules, id, date)
-    else moveTo(items, id, date)
-  }
 
   return (
     <aside className="md-rail-col">
@@ -479,9 +557,15 @@ function Rail({ state, items, capsules }) {
       <section
         className={`md-tile md-tray ${over ? 'is-over' : ''}`}
         aria-label={t('待排期')}
-        onDragOver={(event) => { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'; setOver(true) }}
+        onDragOver={(event) => {
+          if (!schedulable(event)) return
+          event.preventDefault()
+          if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+          setOver(true)
+        }}
         onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOver(false) }}
         onDrop={(event) => {
+          if (!schedulable(event)) return
           event.preventDefault()
           setOver(false)
           // 托盘也是落点：文件落这儿就建成普通灵感(ADR 0011)
@@ -494,19 +578,18 @@ function Rail({ state, items, capsules }) {
           unscheduleInto(items, capsules, event)
         }}
       >
-        <header className="md-tile-head"><h2>{t('待排期')}</h2><span className="md-tile-meta">{t('拖到日历上')}</span></header>
+        <header className="md-tile-head"><h2>{t('待排期')}</h2><span className="md-tile-meta">{t('拖到日历或点 +')}</span></header>
         <div className="md-tray-scroll">
           <h3>{lang() === 'en' ? t('灵感（导航）') : '灵感'} <span>{ideas.length + pendingCapsules.length}</span></h3>
-          {!ideas.length && !pendingCapsules.length ? <p className="md-tray-empty">{t('记下灵感或做好稿子后，从这里拖到日历上。')}</p> : null}
+          {!ideas.length && !pendingCapsules.length ? <p className="md-tray-empty">{t('记下灵感或做好稿子后，从这里拖到日历上，或点右侧 + 排期。')}</p> : null}
           <div className="md-tray-list">
             {pendingCapsules.map(({ capsule, members, pending }) => {
               const target = dropFor('capsule', capsule.id)
               return (
                 <div className="md-tray-entry" key={capsule.id}>
-                  <TrayCapsule capsule={capsule} members={members} pending={pending} merge={mergeOver === target.key} drop={dropProps(target)} />
-                  <div className="md-tray-quick">
-                    <button type="button" onClick={() => quickSchedule('capsule', capsule.id, 0)}>{t('排到今天')}</button>
-                    <button type="button" onClick={() => quickSchedule('capsule', capsule.id, 1)}>{t('排到明天')}</button>
+                  <div className="md-tray-entry-main">
+                    <TrayCapsule capsule={capsule} members={members} pending={pending} merge={mergeOver === target.key} drop={dropProps(target)} />
+                    <ScheduleBox item={members[0]} variant="plus" />
                   </div>
                 </div>
               )
@@ -515,13 +598,12 @@ function Rail({ state, items, capsules }) {
               const target = dropFor('item', item.id)
               return (
                 <div className="md-tray-entry" key={item.id}>
-                  <button type="button" draggable className={`md-tray-item ${mergeOver === target.key ? 'is-merge' : ''}`} onDragStart={event => startDrag(event, item.id)} onClick={() => openItem(item.id)} {...dropProps(target)}>
-                    <Thumb item={item} />
-                    <span>{item.title}</span>
-                  </button>
-                  <div className="md-tray-quick">
-                    <button type="button" onClick={() => quickSchedule('item', item.id, 0)}>{t('排到今天')}</button>
-                    <button type="button" onClick={() => quickSchedule('item', item.id, 1)}>{t('排到明天')}</button>
+                  <div className="md-tray-entry-main">
+                    <button type="button" draggable className={`md-tray-item ${mergeOver === target.key ? 'is-merge' : ''}`} onDragStart={event => startDrag(event, item.id)} onClick={() => openItem(item.id)} {...dropProps(target)}>
+                      <Thumb item={item} />
+                      <span>{item.title}</span>
+                    </button>
+                    <ScheduleBox item={item} variant="plus" />
                   </div>
                 </div>
               )

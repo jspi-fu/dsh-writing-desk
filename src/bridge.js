@@ -268,7 +268,7 @@ export async function digestInbox(store, filesDir) {
  * 成功回执即写 published 并冻结当时的当前稿(ADR 0023),逐平台成败留在 dispatches 里。
  * @param {object} store - 工作台 Store。
  */
-export async function digestReceipts(store) {
+export async function digestReceipts(store, { autoArchive = true } = {}) {
   const paths = await ensureBridgeDirs()
   // 快照决定哪些自建站 id 可信;缺失时只认静态 DSL 表。
   const targets = await readDispatchTargets()
@@ -319,7 +319,7 @@ export async function digestReceipts(store) {
           }
           // 与 digestInbox 同构:平台结果落不进作品(典型是作品已被删)就把整份回执
           // 留档 .failed,绝不能吞掉错误后照常 rm——那等于平台结果永久丢失。
-          const { errors } = applyOps(draft, ops)
+          const { errors } = applyOps(draft, ops, { autoArchive })
           if (errors.length) throw new Error(errors[0])
           rememberSeen(draft, payload.operationId, digest, { ok: true })
           return { state: draft }

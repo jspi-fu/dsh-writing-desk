@@ -264,7 +264,7 @@ function clone(value) {
  * 发布:把当前稿深拷贝冻结成只读的 published,并把发布记录推到 published(ADR 0023)。
  * 投递成功与人工重新发布共用这一处,免得两份冻结逻辑各自漂移。
  */
-function stampPublished(work, now, snapshot) {
+function stampPublished(work, now, snapshot, autoArchive) {
   const source = snapshot && typeof snapshot === 'object' ? snapshot : work.current
   const frozen = {}
   for (const field of CURRENT_FIELDS) if (source?.[field] !== undefined) frozen[field] = clone(source[field])
@@ -275,6 +275,7 @@ function stampPublished(work, now, snapshot) {
     status: 'published',
     publishedAt: now,
     publishedRev: sourceRev,
+    autoArchived: autoArchive !== false,
   }
 }
 
@@ -417,16 +418,16 @@ const handlers = {
   },
   // 重新发布的唯一入口(ADR 0023):投递成功已经发过一次,这里覆盖冻结稿与发布时间。
   // 归档后接着改、接着发走的也是它;之后改 current 就只算「有未发布改动」。
-  publish_work(state, op, now) {
+  publish_work(state, op, now, context) {
     const work = findWork(state, op.id ?? op.workId)
     if (!workHasText(work)) throw new Error(tr('这份作品还没有正文，先写点内容再发布'))
-    stampPublished(work, now)
+    stampPublished(work, now, undefined, context.autoArchive)
     work.updatedAt = now
     return { text: tr('《{title}》已发布', { title: short(workTitle(work)) }), target: work.id, kind: 'work' }
   },
   // 投递回执(ADR 0009/0023):扩展把作品送进了平台草稿箱,逐平台结果留在 dispatches 里。
   // 投递即发布:任一平台成功就把状态与冻结稿一起落库;失败回执不动状态,也不回退已成功的部分。
-  record_work_dispatch(state, op, now) {
+  record_work_dispatch(state, op, now, context) {
     const work = findWork(state, op.id ?? op.workId)
     const dispatch = op.dispatch ?? {}
     const platform = typeof dispatch.platform === 'string' ? dispatch.platform : ''
@@ -445,7 +446,7 @@ const handlers = {
       const snapshotRev = typeof op.snapshot?.rev === 'number' ? op.snapshot.rev : (work.current?.rev ?? 0)
       // 回执可能乱序:旧投递的成功不能把刚发布的新稿覆盖回旧内容。
       if (typeof work.publication.publishedRev !== 'number' || snapshotRev >= work.publication.publishedRev) {
-        stampPublished(work, now, op.snapshot)
+        stampPublished(work, now, op.snapshot, context.autoArchive)
       }
     }
     work.updatedAt = now
@@ -666,7 +667,7 @@ const handlers = {
  * @param {Array<object>} ops - 操作列表。
  * @returns {{receipts: Array<object>, errors: string[]}} 面向用户的回执。
  */
-export function applyOps(state, ops) {
+export function applyOps(state, ops, { autoArchive = true } = {}) {
   const receipts = []
   const errors = []
   // 版本冲突(409)单独留一份,别的错误只有一句话:自动保存要凭 rev 弹「用最新的/覆盖」
@@ -679,7 +680,7 @@ export function applyOps(state, ops) {
       continue
     }
     try {
-      const receipt = handler(state, op, now)
+      const receipt = handler(state, op, now, { autoArchive })
       if (receipt) receipts.push(receipt)
     } catch (err) {
       errors.push(err.message)

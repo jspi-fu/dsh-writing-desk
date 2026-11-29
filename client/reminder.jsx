@@ -1,7 +1,7 @@
 // 排期提醒:到点后在应用左下角显示一条细条,8 秒后收敛为今日计数。
-// 稍后 1 小时与知道了 6 秒撤销都只放浏览器临时状态,不把 remindedAt 当未来静音时间。
+// 稍后 1 小时与知道了 3 秒撤销都只放浏览器临时状态,不把 remindedAt 当未来静音时间。
 import React from 'react'
-import { EMPTY_LIST, dispatchOps, openItem, refreshState, useDesk } from './desk.js'
+import { EMPTY_LIST, dispatchOps, openCapsule, openItem, refreshState, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
 import { Icon } from './ui.jsx'
 import { fmtWhen } from './util.js'
@@ -92,7 +92,7 @@ function ReminderBanner({ panelId, layout }) {
 
   React.useEffect(() => {
     if (!undoAck) return undefined
-    const timer = setTimeout(() => setUndoAck(null), 6000)
+    const timer = setTimeout(() => setUndoAck(null), 3000)
     return () => clearTimeout(timer)
   }, [undoAck])
 
@@ -100,7 +100,8 @@ function ReminderBanner({ panelId, layout }) {
   const title = alert?.capsule?.name || alert?.item?.title || t('（无标题）')
   const open = () => {
     layout?.selectPanel?.(panelId)
-    if (alert) openItem(alert.item.id)
+    if (alert.capsule) openCapsule(alert.capsule.id)
+    else openItem(alert.item.id)
   }
   const ack = () => {
     if (!alert) return
@@ -146,6 +147,7 @@ function ReminderBanner({ panelId, layout }) {
           <span className="md-reminder-title">{t('今天 {n} 条提醒', { n: alerts.length })}</span>
           <button type="button" className="md-reminder-btn is-primary" onClick={open}>{t('去处理')}</button>
           <button type="button" className="md-reminder-btn" onClick={snooze}>{t('稍后 1 小时')}</button>
+          <button type="button" className="md-reminder-close" aria-label={t('关闭提醒')} title={t('关闭提醒')} onClick={ack}><Icon name="close" size={14} /></button>
         </div>
       ) : (
         <div className="md-reminder" role="status" aria-live="polite">
@@ -162,6 +164,7 @@ function ReminderBanner({ panelId, layout }) {
             <button type="button" className="md-reminder-btn is-primary" onClick={open}>{t('去处理')}</button>
             <button type="button" className="md-reminder-btn" onClick={snooze}>{t('稍后 1 小时')}</button>
             <button type="button" className="md-reminder-link" onClick={ack}>{t('知道了')}</button>
+            <button type="button" className="md-reminder-close" aria-label={t('关闭提醒')} title={t('关闭提醒')} onClick={ack}><Icon name="close" size={14} /></button>
           </div>
         </div>
       )) : null}

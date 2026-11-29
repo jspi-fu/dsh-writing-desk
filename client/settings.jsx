@@ -1,10 +1,11 @@
-// 设置：界面语言、导出位置、桥接(浏览器扩展)与迁移。写作与生图都发生在创作会话侧(ADR 0006)。
+// 设置：界面语言、导出位置、桥接(浏览器扩展)与数据导入导出。写作与生图都发生在创作会话侧(ADR 0006)。
 import React from 'react'
-import { dispatchOps, fetchBridgeStatus, migrateMediaDesk, pickFolder, previewMediaDesk, report, saveSettings, setDesk, toast, useDesk } from './desk.js'
+import { dispatchOps, fetchBridgeStatus, importData, migrateMediaDesk, pickFolder, previewMediaDesk, report, saveSettings, setDesk, toast, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
 import { updateUrl, useVersionInfo } from './version.js'
-import { Dialog, Icon } from './ui.jsx'
+import { Dialog, Icon, useEscapeLayer } from './ui.jsx'
 import { TEMPLATES } from './template.js'
+import { initialMigrateState, isGroupOn, migrateSelectionPayload, toggleEntry, toggleGroup, toggleIdeasSection } from './migrate-selection.js'
 
 // 中文和 English 各用自己的语言写，切错了也认得出来
 const LANGUAGES = [
@@ -13,7 +14,34 @@ const LANGUAGES = [
   { value: 'en', label: () => 'English' },
 ]
 
-const EMPTY_SELECTION = { items: true, schedule: true, taxonomy: true, styles: true }
+const DATA_COLLECTIONS = ['items', 'capsules', 'works', 'people', 'angles', 'skills', 'styles']
+
+/** 导出载荷：内容集合原样带走，示例数据默认不导出；设置与本机路径不打包。 */
+function buildExport(state, includeSamples) {
+  const data = {}
+  for (const key of DATA_COLLECTIONS) {
+    const rows = Array.isArray(state?.[key]) ? state[key] : []
+    data[key] = (includeSamples ? rows : rows.filter(row => !row?.sample)).map(row => ({ ...row }))
+  }
+  return { format: 'dsh-writing-desk', version: 1, exportedAt: new Date().toISOString(), includeSamples, data }
+}
+
+function SampleToggle({ id, checked, onChange }) {
+  return (
+    <label className="md-setting-row" htmlFor={id}>
+      <span>{t('包含示例数据')}</span>
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        aria-checked={checked}
+        checked={checked}
+        {...({ switch: '' })}
+        onChange={event => onChange(event.target.checked)}
+      />
+    </label>
+  )
+}
 
 function BridgeRow({ bridge, onRefresh }) {
   const [guide, setGuide] = React.useState(false)
@@ -23,8 +51,7 @@ function BridgeRow({ bridge, onRefresh }) {
       <div className="md-integration-row">
         <span className="md-integration-icon"><Icon name="link" size={15} /></span>
         <div className="md-integration-main">
-          <strong>{t('浏览器收件')}</strong>
-          <small>{t('DSH创作助手')}</small>
+          <strong>{t('DSH创作助手')}</strong>
         </div>
         <span className={`md-integration-state ${connected ? 'is-ok' : ''}`}>
           <i />{bridge === null ? t('正在检查连接…') : connected ? t('已连接') : t('未连接')}
@@ -49,28 +76,80 @@ function BridgeRow({ bridge, onRefresh }) {
   )
 }
 
-function MigrationStep({ migration, onBack, onDone }) {
-  const [selection, setSelection] = React.useState(EMPTY_SELECTION)
+function MigrateSection({ id, title, hint, checked, known, onToggleAll, children }) {
+  const [open, setOpen] = React.useState(false)
+  const empty = known && React.Children.count(children) === 0
+  return (
+    <section className={`md-migrate-section ${checked ? 'is-on' : ''}`}>
+      <div className="md-migrate-section-head">
+        <label className="md-migrate-all" htmlFor={`md-migrate-${id}`}>
+          <input id={`md-migrate-${id}`} type="checkbox" checked={checked} onChange={onToggleAll} title={t('全选/取消这一组')} />
+        </label>
+        <button type="button" className="md-migrate-expand" aria-expanded={open} onClick={() => setOpen(v => !v)}>
+          <span className="md-migrate-caret">{open ? '▾' : '▸'}</span>
+          <span><strong>{title}</strong><small>{hint}</small></span>
+        </button>
+      </div>
+      {known ? (
+        <div className="md-migrate-entries" hidden={!open}>
+          {empty ? <p className="md-migrate-empty">{t('暂无可迁移的内容')}</p> : children}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+export function MigrationStep({ migration, includeSamples, onBack, onDone }) {
+  const entries = migration?.entries
+  // 旧 Host 没有逐条清单：null 表示「未知」，这时只能整组开关，点击照样生效。
+  const rows = React.useMemo(() => {
+    const rowsOf = name => {
+      const list = Array.isArray(entries?.[name]) ? entries[name] : null
+      return list ? list.filter(row => includeSamples || !row?.sample) : null
+    }
+    return {
+      items: rowsOf('items'),
+      schedule: rowsOf('items'),
+      angles: rowsOf('angles'),
+      people: rowsOf('people'),
+      styles: rowsOf('styles'),
+    }
+  }, [entries, includeSamples])
+  const lists = React.useMemo(() => Object.fromEntries(
+    Object.entries(rows).map(([name, list]) => [name, list ?? []]),
+  ), [rows])
+  const [state, setState] = React.useState(() => initialMigrateState(rows, includeSamples))
   const [migrating, setMigrating] = React.useState(false)
-  const toggle = (key) => setSelection(s => {
-    const next = { ...s, [key]: !s[key] }
-    // 角度和读者合并成一组勾选，服务端仍按两个字段接收
-    if (key === 'taxonomy') { next.angles = next.taxonomy; next.people = next.taxonomy }
-    if (next.items === false) next.schedule = false
-    return next
-  })
-  const any = selection.items || selection.schedule || selection.taxonomy || selection.styles
-  const groups = [selection.items, selection.schedule, selection.taxonomy, selection.styles].filter(Boolean).length
+  const toggleIdeas = () => setState(s => toggleIdeasSection(s, rows, includeSamples))
+  const active = {
+    ideas: isGroupOn(state, 'items'),
+    taxonomy: isGroupOn(state, 'taxonomy'),
+    styles: isGroupOn(state, 'styles'),
+  }
+  const activeGroups = Object.values(active).filter(Boolean).length
+  const itemCount = state.known.items ? state.picked.items.size : (migration.total ?? 0)
+  const mediaCount = state.known.items
+    ? lists.items.filter(row => state.picked.items.has(row.key) && row.media).length
+    : (migration.media ?? 0)
+  const angleCount = state.known.angles ? state.picked.angles.size : (migration.angles ?? 0)
+  const peopleCount = state.known.people ? state.picked.people.size : (migration.people ?? 0)
+  const styleCount = state.known.styles ? state.picked.styles.size : (migration.styles ?? 0)
+  const taxonomyRows = [
+    ...lists.angles.map(row => ({ ...row, key: `a-${row.key}`, group: 'angles' })),
+    ...lists.people.map(row => ({ ...row, key: `p-${row.key}`, group: 'people' })),
+  ]
+  const taxonomyPicked = new Set([
+    ...[...state.picked.angles].map(key => `a-${key}`),
+    ...[...state.picked.people].map(key => `p-${key}`),
+  ])
   const submit = async () => {
-    if (!any) return
+    if (!activeGroups) return
     setMigrating(true)
     try {
-      const result = await migrateMediaDesk({
-        items: selection.items,
-        schedule: selection.schedule,
-        angles: selection.taxonomy,
-        people: selection.taxonomy,
-        styles: selection.styles,
+      const { selection, selectionIds } = migrateSelectionPayload(state)
+      const result = await migrateMediaDesk(selection, {
+        includeSamples,
+        selectionIds: Object.keys(selectionIds).length ? selectionIds : undefined,
       })
       toast(result.added
         ? (result.missingMedia
@@ -86,34 +165,169 @@ function MigrationStep({ migration, onBack, onDone }) {
   }
   return (
     <div className="md-migrate-step">
-      <p className="md-field-hint">{t('旧工作台的数据会被复制，不会删除原文件。只勾选你现在想搬过来的部分。')}</p>
-      <div className="md-migrate-groups">
-        <label className={`md-migrate-row ${selection.items ? 'is-on' : ''}`}>
-          <input type="checkbox" checked={selection.items} onChange={() => toggle('items')} />
-          <span><strong>{t('灵感和媒体文件')}</strong><small>{t('{n} 条灵感 · {m} 个媒体', { n: migration.total, m: migration.media })}</small></span>
-        </label>
-        <label className={`md-migrate-row ${selection.schedule ? 'is-on' : ''}`}>
-          <input type="checkbox" checked={selection.schedule} disabled={!selection.items} onChange={() => toggle('schedule')} />
-          <span><strong>{t('排期与发布状态')}</strong><small>{t('{n} 条排期 · {p} 条已发布', { n: migration.scheduled, p: migration.published })}</small></span>
-        </label>
-        <label className={`md-migrate-row ${selection.taxonomy ? 'is-on' : ''}`}>
-          <input type="checkbox" checked={selection.taxonomy} onChange={() => toggle('taxonomy')} />
-          <span><strong>{t('角度与读者')}</strong><small>{t('{a} 个角度 · {p} 位读者', { a: migration.angles, p: migration.people })}</small></span>
-        </label>
-        <label className={`md-migrate-row ${selection.styles ? 'is-on' : ''}`}>
-          <input type="checkbox" checked={selection.styles} onChange={() => toggle('styles')} />
-          <span><strong>{t('风格')}</strong><small>{t('{n} 张风格卡', { n: migration.styles })}</small></span>
-        </label>
+      <p className="md-field-hint">{t('勾选要复制的内容，默认全选；点标题展开明细，可以只挑其中一条。')}</p>
+      {state.known.items ? null : <p className="md-field-hint is-warn">{t('重启 DeepSeek Harness 后才能逐条挑选；现在只能按组迁移。')}</p>}
+      <div className="md-migrate-scroll">
+        <MigrateSection
+          id="ideas" title={t('灵感和媒体文件')}
+          hint={t('{n} 条灵感 · {m} 个媒体', { n: itemCount, m: mediaCount })}
+          checked={active.ideas} known={state.known.items} onToggleAll={toggleIdeas}
+        >
+          {lists.items.map(row => {
+            const ideaOn = state.picked.items.has(row.key)
+            const schedOn = state.picked.schedule.has(row.key)
+            return (
+              <div className="md-migrate-entry-row" key={row.key}>
+                <label className={`md-migrate-entry ${ideaOn ? 'is-on' : ''}`} htmlFor={`md-item-${row.key}`}>
+                  <input id={`md-item-${row.key}`} type="checkbox" checked={ideaOn} onChange={() => setState(s => toggleEntry(s, 'items', row.key))} />
+                  <span className="md-migrate-name">{row.name || t('未命名')}</span>
+                  {row.sample ? <em>{t('示例')}</em> : null}
+                  {row.media ? <em>{t('媒体')}</em> : null}
+                </label>
+                {row.scheduled ? (
+                  <label className="md-migrate-sched" htmlFor={`md-sched-${row.key}`}>
+                    <input id={`md-sched-${row.key}`} type="checkbox" checked={schedOn} disabled={!ideaOn} onChange={() => setState(s => toggleEntry(s, 'schedule', row.key))} />
+                    <span>{t('排期')}</span>
+                  </label>
+                ) : null}
+              </div>
+            )
+          })}
+        </MigrateSection>
+        <MigrateSection
+          id="taxonomy" title={t('角度与读者')}
+          hint={t('{a} 个角度 · {p} 位读者', { a: angleCount, p: peopleCount })}
+          checked={active.taxonomy} known={state.known.angles && state.known.people}
+          onToggleAll={() => setState(s => toggleGroup(s, 'taxonomy', rows, includeSamples))}
+        >
+          {taxonomyRows.map(row => (
+            <label className={`md-migrate-entry ${taxonomyPicked.has(row.key) ? 'is-on' : ''}`} htmlFor={`md-tax-${row.key}`} key={row.key}>
+              <input id={`md-tax-${row.key}`} type="checkbox" checked={taxonomyPicked.has(row.key)} onChange={() => setState(s => toggleEntry(s, row.group, row.key.slice(2)))} />
+              <span><em>{row.group === 'angles' ? t('角度') : t('读者')}</em>{row.name || t('未命名')}</span>
+            </label>
+          ))}
+        </MigrateSection>
+        <MigrateSection
+          id="styles" title={t('风格')}
+          hint={t('{n} 张风格卡', { n: styleCount })}
+          checked={active.styles} known={state.known.styles}
+          onToggleAll={() => setState(s => toggleGroup(s, 'styles', rows, includeSamples))}
+        >
+          {lists.styles.map(row => (
+            <label className={`md-migrate-entry ${state.picked.styles.has(row.key) ? 'is-on' : ''}`} htmlFor={`md-style-${row.key}`} key={row.key}>
+              <input id={`md-style-${row.key}`} type="checkbox" checked={state.picked.styles.has(row.key)} onChange={() => setState(s => toggleEntry(s, 'styles', row.key))} />
+              <span>{row.name || t('未命名')}</span>
+            </label>
+          ))}
+        </MigrateSection>
       </div>
       <div className="md-migrate-meta">
-        {migration.samples ? <span>{t('其中 {n} 条是示例数据', { n: migration.samples })}</span> : null}
+        {includeSamples && migration.samples ? <span>{t('其中 {n} 条是示例数据', { n: migration.samples })}</span> : null}
         {migration.migratedAt ? <span>{t('上次迁移：{time}', { time: new Date(migration.migratedAt).toLocaleString() })}</span> : null}
       </div>
       <div className="md-form-foot">
         <button type="button" className="md-btn" onClick={onBack}>{t('取消')}</button>
-        <button type="button" className="md-btn is-primary" disabled={!any || migrating} onClick={submit}>
-          {migrating ? t('正在迁移…') : t('迁移这 {n} 组', { n: groups })}
+        <button type="button" className="md-btn is-primary" disabled={!activeGroups || migrating} onClick={submit}>
+          {migrating ? t('正在迁移…') : t('迁移这 {n} 组', { n: activeGroups })}
         </button>
+      </div>
+    </div>
+  )
+}
+
+function ImportDialog({ migration, onBack }) {
+  const [source, setSource] = React.useState(null)
+  const [includeSamples, setIncludeSamples] = React.useState(false)
+  const [file, setFile] = React.useState(null)
+  const [busy, setBusy] = React.useState(false)
+  const fileRef = React.useRef(null)
+  const submitLocal = async () => {
+    if (!file || busy) return
+    setBusy(true)
+    try {
+      const payload = JSON.parse(await file.text())
+      const result = await importData(payload, { includeSamples })
+      const total = Object.values(result).reduce((sum, n) => sum + (Number(n) || 0), 0)
+      toast(total ? t('已导入 {n} 条内容', { n: total }) : t('导入完成，没有新增内容'))
+      onBack()
+    } catch (err) {
+      report(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="md-transfer-step">
+      <p className="md-field-hint">{t('导入按 id 合并，重复内容会跳过；设置与本机路径不会被覆盖。')}</p>
+      <SampleToggle id="md-import-samples" checked={includeSamples} onChange={setIncludeSamples} />
+      {source === null ? (
+        <div className="md-transfer-choices">
+          <button type="button" className="md-btn" onClick={() => setSource('local')}><Icon name="folder" size={14} />{t('导入本地数据')}</button>
+          <button type="button" className="md-btn" onClick={() => setSource('media')}><Icon name="upload" size={14} />{t('从自媒体工作台迁移')}</button>
+        </div>
+      ) : source === 'local' ? (
+        <>
+          <div className="md-field">
+            <label htmlFor="md-import-file"><span>{t('选择数据文件')}</span></label>
+            <div className="md-path-line">
+              <input readOnly value={file?.name ?? ''} placeholder={t('未选择文件')} aria-label={t('选择数据文件')} />
+              <button type="button" className="md-btn is-mini md-folder-btn" aria-label={t('选择数据文件')} title={t('选择数据文件')} onClick={() => fileRef.current?.click()}>
+                <Icon name="folder" size={14} />
+              </button>
+            </div>
+            <input id="md-import-file" ref={fileRef} className="md-file-hidden" type="file" accept=".json,application/json" onChange={event => setFile(event.target.files?.[0] ?? null)} />
+          </div>
+          <div className="md-form-foot">
+            <button type="button" className="md-btn" onClick={() => setSource(null)}>{t('返回')}</button>
+            <button type="button" className="md-btn is-primary" disabled={!file || busy} onClick={submitLocal}>{busy ? t('正在导入…') : t('导入')}</button>
+          </div>
+        </>
+      ) : migration === null ? (
+        <>
+          <p className="md-field-hint">{t('正在识别…')}</p>
+          <div className="md-form-foot">
+            <button type="button" className="md-btn" onClick={() => setSource(null)}>{t('返回')}</button>
+          </div>
+        </>
+      ) : migration.found ? (
+        <MigrationStep key={includeSamples ? 'with-samples' : 'no-samples'} migration={migration} includeSamples={includeSamples} onBack={() => setSource(null)} onDone={onBack} />
+      ) : (
+        <>
+          <p className="md-field-hint is-warn">{t('没有找到自媒体工作台的数据。')}</p>
+          <div className="md-form-foot">
+            <button type="button" className="md-btn" onClick={() => setSource(null)}>{t('返回')}</button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function ExportDialog({ onBack }) {
+  const [includeSamples, setIncludeSamples] = React.useState(false)
+  const state = useDesk(s => s.state)
+  const submit = () => {
+    const payload = buildExport(state, includeSamples)
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `writing-desk-${new Date().toISOString().slice(0, 10)}.json`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    const total = Object.values(payload.data).reduce((sum, rows) => sum + rows.length, 0)
+    toast(t('已导出 {n} 条内容', { n: total }))
+    onBack()
+  }
+  return (
+    <div className="md-transfer-step">
+      <p className="md-field-hint">{t('导出本插件的灵感、胶囊、作品、读者、角度、规则与风格；媒体文件不会一并打包。')}</p>
+      <SampleToggle id="md-export-samples" checked={includeSamples} onChange={setIncludeSamples} />
+      <div className="md-form-foot">
+        <button type="button" className="md-btn" onClick={onBack}>{t('取消')}</button>
+        <button type="button" className="md-btn is-primary" onClick={submit}>{t('导出')}</button>
       </div>
     </div>
   )
@@ -142,12 +356,20 @@ export function SettingsDialog() {
   const settings = useDesk(s => s.settings)
   const [form, setForm] = React.useState(null)
   const [migration, setMigration] = React.useState(null)
-  const [migrationStep, setMigrationStep] = React.useState(false)
-  const [checking, setChecking] = React.useState(false)
+  const [transfer, setTransfer] = React.useState(null)
   const [picking, setPicking] = React.useState(false)
-  const [note, setNote] = React.useState('')
   const [bridge, setBridge] = React.useState(null)
+  const [themeOpen, setThemeOpen] = React.useState(false)
+  const themeRef = React.useRef(null)
   const version = useVersionInfo()
+  useEscapeLayer(() => setThemeOpen(false), themeOpen)
+  React.useEffect(() => {
+    if (!themeOpen) return undefined
+    const onPointerDown = event => { if (!themeRef.current?.contains(event.target)) setThemeOpen(false) }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    return () => window.removeEventListener('pointerdown', onPointerDown, true)
+  }, [themeOpen])
+  React.useEffect(() => { if (!open) setThemeOpen(false) }, [open])
   React.useEffect(() => {
     if (!open || !settings) return
     setForm({
@@ -160,10 +382,8 @@ export function SettingsDialog() {
   React.useEffect(() => {
     if (!open) {
       setMigration(null)
-      setMigrationStep(false)
-      setChecking(false)
+      setTransfer(null)
       setPicking(false)
-      setNote('')
       setBridge(null)
       return
     }
@@ -176,34 +396,6 @@ export function SettingsDialog() {
   const close = () => setDesk({ settingsOpen: false })
   const set = (key, value) => setForm(f => ({ ...f, [key]: value }))
   const refreshBridge = () => { fetchBridgeStatus().then(setBridge).catch(() => {}) }
-  const startMigration = async () => {
-    setChecking(true)
-    setNote('')
-    try {
-      const data = await previewMediaDesk()
-      setMigration(data)
-      if (data.found) setMigrationStep(true)
-      else setNote(data.error ? data.error : t('没有找到自媒体工作台的数据。'))
-    } catch (err) {
-      setNote(err.message)
-    } finally {
-      setChecking(false)
-    }
-  }
-  const migrateAll = async () => {
-    setChecking(true)
-    setNote('')
-    try {
-      const result = await migrateMediaDesk()
-      toast(result.added ? t('已迁移 {n} 条灵感', { n: result.added }) : t('迁移完成'))
-      const next = await previewMediaDesk()
-      setMigration(next)
-    } catch (err) {
-      report(err)
-    } finally {
-      setChecking(false)
-    }
-  }
   const chooseFolder = async () => {
     setPicking(true)
     try {
@@ -213,14 +405,15 @@ export function SettingsDialog() {
       setPicking(false)
     }
   }
+  const themeOptions = [{ id: '', name: t('跟随作品') }, ...TEMPLATES.map(row => ({ id: row.id, name: t(row.name) }))]
+  const currentTheme = themeOptions.find(option => option.id === form.defaultTheme) ?? themeOptions[0]
+  const title = transfer === 'import' ? t('导入数据') : transfer === 'export' ? t('导出数据') : t('设置')
   return (
-    <Dialog title={migrationStep ? t('迁移数据') : t('设置')} onClose={close} width={520}>
-      {migrationStep && migration ? (
-        <MigrationStep
-          migration={migration}
-          onBack={() => setMigrationStep(false)}
-          onDone={close}
-        />
+    <Dialog title={title} onClose={close} width={520}>
+      {transfer === 'import' ? (
+        <ImportDialog migration={migration} onBack={() => setTransfer(null)} />
+      ) : transfer === 'export' ? (
+        <ExportDialog onBack={() => setTransfer(null)} />
       ) : (
         <form className="md-form" onSubmit={async (event) => {
           event.preventDefault()
@@ -235,47 +428,63 @@ export function SettingsDialog() {
             </div>
           </div>
           <div className="md-field">
-            <span>{t('发布后自动归档')}</span>
-            <label className="md-check">
-              <input type="checkbox" checked={form.autoArchive} onChange={e => set('autoArchive', e.target.checked)} />
-              {t('发布过的作品直接收进归档')}
+            <label className="md-setting-row">
+              <span>{t('发布后自动归档')}</span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-checked={form.autoArchive}
+                checked={form.autoArchive}
+                {...({ switch: '' })}
+                onChange={event => {
+                  const checked = event.target.checked
+                  set('autoArchive', checked)
+                  saveSettings({ autoArchive: checked })
+                }}
+              />
             </label>
-            <p className="md-field-hint">{t('关掉后，发布过的作品会留在未发布里，需要你自己归档。')}</p>
+            {!form.autoArchive ? <p className="md-field-hint">{t('关掉后，发布过的作品会留在未发布里，需要你自己归档。')}</p> : null}
           </div>
           <div className="md-field">
             <span>{t('默认排版风格')}</span>
-            <select value={form.defaultTheme} onChange={e => set('defaultTheme', e.target.value)} aria-label={t('默认排版风格')}>
-              <option value="">{t('跟随作品')}</option>
-              {TEMPLATES.map(row => <option key={row.id} value={row.id}>{t(row.name)}</option>)}
-            </select>
+            <div className="md-select" ref={themeRef}>
+              <button
+                type="button"
+                className="md-select-button"
+                aria-expanded={themeOpen}
+                onClick={() => setThemeOpen(open => !open)}
+              >
+                <span>{currentTheme.name}</span>
+                <Icon name="chevD" size={13} />
+              </button>
+              {themeOpen ? (
+                <div className="md-select-menu" role="group" aria-label={t('默认排版风格')}>
+                  {themeOptions.map(option => (
+                    <button
+                      type="button"
+                      key={option.id || 'work'}
+                      className={`md-select-option ${form.defaultTheme === option.id ? 'is-on' : ''}`}
+                      aria-pressed={form.defaultTheme === option.id}
+                      autoFocus={form.defaultTheme === option.id}
+                      onClick={() => { set('defaultTheme', option.id); setThemeOpen(false) }}
+                    >
+                      <span>{option.name}</span>
+                      {form.defaultTheme === option.id ? <Icon name="check" size={13} /> : null}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           </div>
           <div className="md-field">
             <span>{t('成稿保存到')}</span>
             <div className="md-path-line">
               <input value={form.exportDir} onChange={e => set('exportDir', e.target.value)} placeholder={settings.defaultExportDir} />
-              <button type="button" className="md-btn is-mini" disabled={picking} onClick={chooseFolder}>
-                <Icon name="folder" size={13} />{picking ? t('正在选择…') : t('选择文件夹')}
+              <button type="button" className="md-btn is-mini md-folder-btn" disabled={picking} aria-label={t('选择文件夹')} title={t('选择文件夹')} onClick={chooseFolder}>
+                <Icon name="folder" size={14} />
               </button>
             </div>
             <p className="md-field-hint">{t('作品第一次保存时会让你确认文件夹，之后直接写回同一处。')}</p>
-          </div>
-          <div className="md-field">
-            <span>{t('从自媒体工作台迁移')}</span>
-            <p className="md-field-hint">{t('先识别旧数据，再选择要复制哪几组；原工作台不会被改动。')}</p>
-            {note ? <p className="md-field-hint is-warn">{note}</p> : null}
-            <div className="md-migrate-actions">
-              {migration?.found ? (
-                <>
-                  <button type="button" className="md-btn is-mini is-primary" disabled={checking} onClick={migrateAll}>{checking ? t('正在迁移…') : t('全部迁移')}</button>
-                  <button type="button" className="md-btn is-mini" disabled={checking} onClick={() => setMigrationStep(true)}>{t('只迁移部分…')}</button>
-                </>
-              ) : (
-                <button type="button" className="md-btn is-mini" disabled={checking} onClick={startMigration}>
-                  {checking ? t('正在识别…') : t('开始迁移')}
-                </button>
-              )}
-              {migration?.migratedAt ? <span className="md-field-hint">{t('上次迁移：{time}', { time: new Date(migration.migratedAt).toLocaleString() })}</span> : null}
-            </div>
           </div>
           <div className="md-field">
             <span>{t('浏览器扩展')}</span>
@@ -285,7 +494,11 @@ export function SettingsDialog() {
             <span>{t('版本')} {version?.current ? `v${version.current}` : '—'}</span>
             {version?.updateAvailable ? <a href={updateUrl(version)} target="_blank" rel="noreferrer">{t('有新版本 ↑ v{version}', { version: version.latest })}</a> : null}
           </div>
-          <SampleCleanup />
+          <div className="md-data-actions">
+            <SampleCleanup />
+            <button type="button" className="md-btn" onClick={() => setTransfer('import')}><Icon name="folder" size={13} />{t('导入')}</button>
+            <button type="button" className="md-btn" onClick={() => setTransfer('export')}><Icon name="upload" size={13} />{t('导出')}</button>
+          </div>
           <div className="md-form-foot">
             <span className="md-grow" />
             <button type="button" className="md-btn" onClick={close}>{t('取消')}</button>

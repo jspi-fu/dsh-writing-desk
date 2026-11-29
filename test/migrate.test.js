@@ -40,7 +40,7 @@ test('迁移概览按写作台口径归类,quote 算笔记', () => {
 test('迁移条目:保留时间/状态/标签并重映射角度与读者;重复运行不重复添加', () => {
   const state = buildSeed(NOW)
   const media = new Map([['media-desk/assets/hills.jpg', { src: 'writing-desk/files/md-hills.jpg' }]])
-  const result = migrateMediaDesk(state, source(), { media, now: '2026-11-18T00:00:00.000Z' })
+  const result = migrateMediaDesk(state, source(), { media, now: '2026-11-18T00:00:00.000Z', includeSamples: true })
   assert.deepEqual(result, { added: 2, skipped: 0, missingMedia: 0 })
   const image = state.items.find(item => item.id === 'md-seed_1')
   assert.equal(image.kind, 'image')
@@ -60,7 +60,7 @@ test('迁移条目:保留时间/状态/标签并重映射角度与读者;重复�
   assert.equal(quote.media, null)
   assert.equal(quote.sample, false)
   // 再跑一次:同源 id 已经存在,跳过
-  const again = migrateMediaDesk(state, source(), { media, now: '2026-11-19T00:00:00.000Z' })
+  const again = migrateMediaDesk(state, source(), { media, now: '2026-11-19T00:00:00.000Z', includeSamples: true })
   assert.deepEqual(again, { added: 0, skipped: 2, missingMedia: 0 })
   assert.equal(state.items.filter(item => item.id.startsWith('md-')).length, 2)
   assert.equal(state.migrations['dsh-media-desk'], '2026-11-19T00:00:00.000Z')
@@ -74,6 +74,7 @@ test('迁移可以只搬选中的分组,没勾的分组保持原样', () => {
     media,
     now: NOW.toISOString(),
     selection: { items: true, schedule: false, angles: false, people: false, styles: false },
+    includeSamples: true,
   })
   assert.deepEqual(result, { added: 2, skipped: 0, missingMedia: 0 })
   const image = state.items.find(item => item.id === 'md-seed_1')
@@ -105,9 +106,50 @@ test('同名角度、读者、风格按名字合并,不重复建实体', () => {
 
 test('媒体文件缺失时条目仍迁移,只丢掉媒体', () => {
   const state = buildSeed(NOW)
-  const result = migrateMediaDesk(state, source(), { now: NOW.toISOString() })
+  const result = migrateMediaDesk(state, source(), { now: NOW.toISOString(), includeSamples: true })
   assert.equal(result.missingMedia, 1)
   const image = state.items.find(item => item.id === 'md-seed_1')
   assert.equal(image.media, null)
   assert.equal(image.title, '一条灵感')
+})
+
+test('概览给出逐条清单,供设置页勾选具体内容', () => {
+  const summary = summarizeMediaDesk(source())
+  assert.deepEqual(summary.entries.items.map(row => row.key), ['0', '1'])
+  assert.equal(summary.entries.items[0].name, '一条灵感')
+  assert.equal(summary.entries.items[0].sample, true)
+  assert.equal(summary.entries.items[1].media, false)
+  assert.equal(summary.entries.angles[0].name, '真实案例')
+  assert.equal(summary.entries.people[0].name, '想入门的小林')
+  assert.equal(summary.entries.styles[0].name, 'AI 科技博主')
+})
+
+test('按 selectionIds 只搬指定的单条内容,排期也能逐条挑', () => {
+  const state = buildSeed(NOW)
+  const before = { angles: state.angles.length, people: state.people.length, styles: state.styles.length }
+  const result = migrateMediaDesk(state, source(), {
+    now: NOW.toISOString(),
+    includeSamples: true,
+    selectionIds: { items: ['0'], schedule: [], angles: [], people: [], styles: [] },
+  })
+  assert.equal(result.added, 1)
+  assert.equal(state.items.some(row => row.id === 'md-seed_2'), false)
+  const image = state.items.find(row => row.id === 'md-seed_1')
+  assert.equal(image.status, 'idea', '没勾这条的排期,旧状态不带过来')
+  assert.equal(image.scheduledAt, null)
+  assert.equal(image.angleId, null)
+  assert.equal(image.personaIds.length, 0)
+  assert.equal(state.angles.length, before.angles)
+  assert.equal(state.people.length, before.people)
+  assert.equal(state.styles.length, before.styles)
+})
+
+test('默认不搬示例数据，打开包含示例数据后才搬', () => {
+  const state = buildSeed(NOW)
+  const first = migrateMediaDesk(state, source(), { now: NOW.toISOString() })
+  assert.equal(first.added, 1)
+  assert.equal(state.items.some(row => row.id === 'md-seed_1'), false)
+  const second = migrateMediaDesk(state, source(), { now: NOW.toISOString(), includeSamples: true })
+  assert.equal(second.added, 1)
+  assert.ok(state.items.some(row => row.id === 'md-seed_1' && row.sample === true))
 })

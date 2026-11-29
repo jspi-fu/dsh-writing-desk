@@ -73,11 +73,13 @@ export function isUsed(state, itemId) {
 }
 
 /**
- * 作品是否算归档(ADR 0023):归档是派生的——已发布就是归档,手动归档另写 archivedAt。
- * 开关由调用方传进来,这里不读 settings,纯函数才能被 Host 与 Client 共用。
+ * 作品是否算归档(ADR 0023):手动归档写 archivedAt;自动归档在发布时固化。
+ * 旧数据没有发布时快照时才回退到当前开关,避免升级瞬间移动历史作品。
  */
 export function isArchived(work, { autoArchive = true } = {}) {
-  return Boolean(work?.archivedAt) || (autoArchive && workState(work) === 'published')
+  if (work?.archivedAt) return true
+  if (workState(work) !== 'published') return false
+  return typeof work?.publication?.autoArchived === 'boolean' ? work.publication.autoArchived : autoArchive
 }
 
 /** 当前稿与冻结的发布稿是否已经不一致——作品页据此标「有未发布改动」。 */

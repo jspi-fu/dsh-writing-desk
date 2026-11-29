@@ -4,7 +4,7 @@ import { chmod, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tr } from './i18n.js'
 
-// autoArchive：发布后是否自动进归档页（ADR 0023）。归档是派生视图，这个开关只影响归档页的过滤谓词。
+// autoArchive：发布时是否自动进归档页（ADR 0023）。发布时固化到 publication.autoArchived，之后切开关不追溯移动作品。
 // defaultTheme：新作品默认用哪套模板（ADR 0024），空串表示用内置默认套。
 const DEFAULTS = { language: 'auto', exportDir: '', autoArchive: true, defaultTheme: '' }
 

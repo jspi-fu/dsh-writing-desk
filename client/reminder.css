@@ -49,6 +49,12 @@
 .md-reminder-btn.is-primary:hover { background: var(--primary); opacity: .92; }
 .md-reminder-link { min-height: 34px; padding: 0 6px; border: 0; background: none; color: var(--ink2); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .md-reminder-link:hover { color: var(--ink); }
+.md-reminder-close {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px;
+  border-radius: 50%; background: none; color: var(--ink3);
+  transition: color .15s, background .15s;
+}
+.md-reminder-close:hover { color: var(--ink); background: var(--hover); }
 @media (max-width: 520px) {
   .md-reminder { left: 8px; bottom: 8px; max-width: calc(100vw - 16px); flex-wrap: wrap; }
   .md-reminder-main { flex: 1; }

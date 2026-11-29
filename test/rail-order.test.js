@@ -1,39 +1,41 @@
-// 缩略图那排的先后跟排期界面一个口径：上日历的按日期从早到晚，没排期的接在后面。
+// 缩略图那排分三段:本周 / 其余已排期 / 未排期。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { railOrder } from '../client/rail-order.js'
 import { nextSlot } from '../client/schedule-time.js'
 
+const NOW = new Date(2026, 10, 25, 12)
 const item = (id, scheduledAt, at) => ({ type: 'item', id, at, item: { id, scheduledAt } })
 const capsule = (id, times, at) => ({ type: 'capsule', id, at, members: times.map((time, index) => ({ id: `m${index}`, scheduledAt: time })) })
 
-test('有排期的按 scheduledAt 从早到晚排前面,没排期的接在后面(新的在前)', () => {
+test('已排期分本周与其余已排期,未排期接在最后', () => {
   const entries = [
-    item('late', null, '2026-11-18T10:00:00.000Z'),
-    item('third', '2026-11-23T09:00:00.000Z', '2026-11-01T10:00:00.000Z'),
-    item('first', '2026-11-20T09:00:00.000Z', '2026-11-02T10:00:00.000Z'),
-    item('newer', null, '2026-11-19T10:00:00.000Z'),
+    item('unscheduled', null, '2026-11-24T10:00:00.000Z'),
+    item('next-week', '2026-12-01T09:00:00.000Z', '2026-11-01T10:00:00.000Z'),
+    item('this-week', '2026-11-24T09:00:00.000Z', '2026-11-02T10:00:00.000Z'),
+    item('overdue', '2026-11-22T09:00:00.000Z', '2026-11-03T10:00:00.000Z'),
   ]
-  const { list, cut } = railOrder(entries)
-  assert.deepEqual(list.map(entry => entry.id), ['first', 'third', 'newer', 'late'])
-  assert.equal(cut, 2)
+  const { list, cuts } = railOrder(entries, NOW)
+  assert.deepEqual(list.map(entry => entry.id), ['this-week', 'overdue', 'next-week', 'unscheduled'])
+  assert.deepEqual(cuts, [1, 3])
 })
 
-test('胶囊不上日历,按它最早的那个成员算;没成员排过期就落到未排期那一段', () => {
+test('胶囊按最早成员归段;没有成员排期就落到未排期', () => {
   const entries = [
-    capsule('cap_late', [null, '2026-11-25T09:00:00.000Z'], '2026-11-01T10:00:00.000Z'),
-    item('single', '2026-11-21T09:00:00.000Z', '2026-11-02T10:00:00.000Z'),
-    capsule('cap_none', [null, null], '2026-11-03T10:00:00.000Z'),
+    capsule('cap-next-week', [null, '2026-12-02T09:00:00.000Z'], '2026-11-01T10:00:00.000Z'),
+    item('this-week', '2026-11-23T09:00:00.000Z', '2026-11-02T10:00:00.000Z'),
+    capsule('cap-none', [null, null], '2026-11-03T10:00:00.000Z'),
   ]
-  const { list, cut } = railOrder(entries)
-  assert.deepEqual(list.map(entry => entry.id), ['single', 'cap_late', 'cap_none'])
-  assert.equal(cut, 2)
+  const { list, cuts } = railOrder(entries, NOW)
+  assert.deepEqual(list.map(entry => entry.id), ['this-week', 'cap-next-week', 'cap-none'])
+  assert.deepEqual(cuts, [1, 2])
 })
 
-test('一条都没排期就没有分界;全排了也没有', () => {
-  assert.equal(railOrder([item('a', null, '2026-11-18T10:00:00.000Z')]).cut, 0)
-  assert.equal(railOrder([item('a', '2026-11-18T10:00:00.000Z')]).cut, 1)
-  assert.deepEqual(railOrder([]).list, [])
+test('空分组由界面省略,cuts 仍能准确切出非空段', () => {
+  assert.deepEqual(railOrder([item('a', null, '2026-11-18T10:00:00.000Z')], NOW).cuts, [0, 0])
+  assert.deepEqual(railOrder([item('a', '2026-11-24T09:00:00.000Z')], NOW).cuts, [1, 1])
+  assert.deepEqual(railOrder([item('a', '2026-12-01T09:00:00.000Z')], NOW).cuts, [0, 1])
+  assert.deepEqual(railOrder([], NOW).list, [])
 })
 
 test('nextSlot:今天 20:00 前排今天,过后排明天 09:00;指定未来日仍 20:00', () => {
@@ -50,8 +52,11 @@ test('nextSlot:今天 20:00 前排今天,过后排明天 09:00;指定未来日�
   assert.equal(future.getHours(), 20)
 })
 
-test('同一天同一时刻的两张卡:新的排前面,顺序稳定不随墙上排序跳', () => {
-  const entries = [item('old', '2026-11-20T09:00:00.000Z', '2026-11-01T10:00:00.000Z'), item('new', '2026-11-20T09:00:00.000Z', '2026-11-05T10:00:00.000Z')]
-  assert.deepEqual(railOrder(entries).list.map(entry => entry.id), ['new', 'old'])
-  assert.deepEqual(railOrder([...entries].reverse()).list.map(entry => entry.id), ['new', 'old'])
+test('同一周同一时刻的两张卡:新的排前面,顺序稳定不随墙上排序跳', () => {
+  const entries = [
+    item('old', '2026-11-24T09:00:00.000Z', '2026-11-20T10:00:00.000Z'),
+    item('new', '2026-11-24T09:00:00.000Z', '2026-11-21T10:00:00.000Z'),
+  ]
+  assert.deepEqual(railOrder(entries, NOW).list.map(entry => entry.id), ['new', 'old'])
+  assert.deepEqual(railOrder([...entries].reverse(), NOW).list.map(entry => entry.id), ['new', 'old'])
 })

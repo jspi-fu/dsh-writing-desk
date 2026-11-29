@@ -115,8 +115,10 @@ test('没确认就什么也不发生:空稿与找不到的作品都拒绝发布'
 
 test('投递回执:成功即发布并冻结当时的当前稿,失败只记回执', () => {
   const { state, work } = workState()
-  applyOps(state, [{ op: 'record_work_dispatch', id: work.id, dispatch: { platform: 'zhihu', ok: true, url: 'https://example.com/draft' } }])
+  applyOps(state, [{ op: 'record_work_dispatch', id: work.id, dispatch: { platform: 'zhihu', ok: true, url: 'https://example.com/draft' } }], { autoArchive: false })
   assert.equal(work.publication.status, 'published')
+  assert.equal(work.publication.autoArchived, false, '投递成功时固化自动归档决定')
+  assert.equal(isArchived(work, { autoArchive: true }), false, '之后打开开关也不追溯移动')
   assert.ok(work.publication.publishedAt)
   // 投递即发布(ADR 0023):成功回执与 publish_work 做的是同一件事
   assert.equal(work.published.title, '已排期的稿')
@@ -188,14 +190,21 @@ test('workState:历史值一律按已发布读,没有发布记录仍是草稿', 
   assert.equal(isArchived({ publication: { status: 'submitted' } }), true, '归成已发布后也就落在归档页')
 })
 
-test('归档是派生的:已发布即归档,autoArchive 关掉时只认手写的 archivedAt', () => {
+test('自动归档在发布时固化,之后切开关不追溯移动作品', () => {
   const { state, work } = workState()
   assert.equal(isArchived(work), false, '草稿不在归档页')
   applyOps(state, [{ op: 'publish_work', id: work.id }])
-  assert.equal(isArchived(work), true, '发布过就进归档页')
-  assert.equal(isArchived(work, { autoArchive: false }), false, '关掉自动归档后已发布也不进')
+  assert.equal(work.publication.autoArchived, true)
+  assert.equal(isArchived(work, { autoArchive: false }), true, '发布时开了自动归档,之后关闭也仍留归档')
   applyOps(state, [{ op: 'update_work', id: work.id, rev: work.current.rev, article: '改过的正文' }])
-  assert.equal(isArchived(work), true, '回归档页的作品改过也还留在归档页')
+  applyOps(state, [{ op: 'publish_work', id: work.id }], { autoArchive: false })
+  assert.equal(work.publication.autoArchived, false, '重新发布时按当时开关固化')
+  assert.equal(isArchived(work, { autoArchive: true }), false, '之后打开开关也不追溯移动')
+})
+
+test('旧已发布数据没有自动归档快照时,回退到当前开关', () => {
+  assert.equal(isArchived({ publication: { status: 'published' } }, { autoArchive: false }), false)
+  assert.equal(isArchived({ publication: { status: 'published' } }, { autoArchive: true }), true)
 })
 
 function hostCtx() {

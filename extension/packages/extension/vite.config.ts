@@ -1,10 +1,10 @@
-import { defineConfig } from 'vite'
+import { defineConfig, transformWithEsbuild } from 'vite'
 import react from '@vitejs/plugin-react'
 import { crx } from '@crxjs/vite-plugin'
 import yaml from '@modyfi/vite-plugin-yaml'
 import { resolve } from 'path'
 import { createRequire } from 'node:module'
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, writeFileSync } from 'fs'
 import baseManifest from './manifest.json'
 
 const manifest = baseManifest
@@ -13,7 +13,7 @@ const manifest = baseManifest
 function copyStaticFilesPlugin() {
   return {
     name: 'copy-static-files',
-    writeBundle() {
+    async writeBundle() {
       // 复制 reader 脚本（避免被 vite 转换为 ES modules）
       // 唯一来源是 src/lib/reader/，与打包引用共用一份
       const readerDir = resolve(__dirname, 'src/lib/reader')
@@ -21,8 +21,16 @@ function copyStaticFilesPlugin() {
 
       const readerFiles = ['reader.js', 'Readability.js']
       for (const file of readerFiles) {
-        copyFileSync(resolve(readerDir, file), resolve(distDir, file))
-        console.log(`[copy-static] Copied ${file} to dist/`)
+        const sourcePath = resolve(readerDir, file)
+        const source = readFileSync(sourcePath, 'utf8')
+        const result = await transformWithEsbuild(source, file, {
+          loader: 'js',
+          minify: true,
+          target: 'chrome120',
+          legalComments: 'inline',
+        })
+        writeFileSync(resolve(distDir, file), result.code)
+        console.log(`[copy-static] Minified ${file}`)
       }
 
       // 修改输出的 manifest.json，添加 reader 脚本到 content_scripts

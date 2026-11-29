@@ -42,7 +42,7 @@ function useWorks() {
   const settings = useDesk(s => s.settings)
   const query = useDesk(s => s.query).trim().toLowerCase()
   return React.useMemo(() => {
-    // 归档是派生的(ADR 0023):设置开关只改这里的过滤谓词,不改任何数据
+    // 自动归档在发布时固化;当前开关只作为旧数据缺少快照时的回退。
     const flag = { autoArchive: settings?.autoArchive !== false }
     const all = [...works].sort(byUpdatedDesc)
     return {

@@ -180,10 +180,13 @@ export class ExtensionRuntime implements RuntimeInterface {
   downloads = {
     async download(blob: Blob, filename: string, saveAs = true): Promise<number> {
       // 将 Blob 转换为 data URL
-      const buffer = await blob.arrayBuffer()
-      const base64 = btoa(
-        new Uint8Array(buffer).reduce((data, byte) => data + String.fromCharCode(byte), '')
-      )
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      const chunks: string[] = []
+      const chunkSize = 32 * 1024
+      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + chunkSize)))
+      }
+      const base64 = btoa(chunks.join(''))
       const mimeType = blob.type || 'application/octet-stream'
       const dataUrl = `data:${mimeType};base64,${base64}`
 

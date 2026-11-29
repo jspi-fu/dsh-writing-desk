@@ -46,13 +46,16 @@ function Thumb({ entry }) {
   return <span className={`md-rail-glyph is-${categoryOf(entry.item)}`} aria-hidden="true"><Icon name={itemIcon(entry.item)} size={15} /></span>
 }
 
-/** 第二行:邮票风格的缩略图。跟排期界面一个口径——上日历的按日期先后排在前面,
- * 没排期的接在后面,中间一条黑短竖杠:杠左竖排「本周」,杠右竖排「未排期」。
+/** 第二行:邮票风格的缩略图。跟排期界面一个口径——已排期的按日期先后排在前面,
+ * 没排期的接在后面;整体分为「本周 / 其余已排期 / 未排期」三段。
  * 左右可滑,两侧渐隐提示到头;悬停出箭头,键盘切到哪张就把它滚到正中。 */
-function ThumbRail({ entries, cut, onOpen, total }) {
+function ThumbRail({ entries, cuts, onOpen, total }) {
   const scroll = React.useRef(null)
-  const split = cut > 0 && cut < entries.length
-  const parts = split ? [entries.slice(0, cut), entries.slice(cut)] : [entries]
+  const groups = [
+    { label: t('本周'), entries: entries.slice(0, cuts[0]) },
+    { label: null, entries: entries.slice(cuts[0], cuts[1]) },
+    { label: t('未排期'), entries: entries.slice(cuts[1]) },
+  ].filter(group => group.entries.length)
   const [edges, setEdges] = React.useState({ left: false, right: false })
   const [hover, setHover] = React.useState('')
 
@@ -125,17 +128,17 @@ function ThumbRail({ entries, cut, onOpen, total }) {
     <div className="md-railbar">
       <div className="md-railstage" onPointerLeave={() => setHover('')}>
         <div className="md-railscroll" ref={scroll} onScroll={measure} onKeyDown={onKeyDown} onFocus={onFocus}>
-          {parts.map((part, index) => (
-            <React.Fragment key={index}>
-              {index === 1 ? (
+          {groups.map((group, index) => (
+            <React.Fragment key={group.label}>
+              {index > 0 ? (
                 <span className="md-railsplit" aria-hidden="true">
-                  <em className="md-railsplit-label is-left">{t('已排期')}</em>
+                  {groups[index - 1].label ? <em className="md-railsplit-label is-left">{groups[index - 1].label}</em> : null}
                   <i className="md-railsplit-bar" />
-                  <em className="md-railsplit-label is-right">{t('未排期')}</em>
+                  {group.label ? <em className="md-railsplit-label is-right">{group.label}</em> : null}
                 </span>
               ) : null}
               <div className="md-railgroup">
-                {part.map(entry => (
+                {group.entries.map(entry => (
                   <div className="md-rail-cell" key={`${entry.type}-${entry.id}`}>
                     <button type="button" className="md-rail" title={entry.title} aria-label={entry.title} onClick={() => onOpen(entry)}>
                       <Thumb entry={entry} />
@@ -169,7 +172,7 @@ function ThumbRail({ entries, cut, onOpen, total }) {
   )
 }
 
-/** 标签筛选:锚在底栏按钮上的小面板,单选、带计数;行尾「⋯」可重命名/删除标签。
+/** 标签筛选:锚在底栏按钮上的小面板,单选、带计数;行尾在 hover/聚焦时直接显示重命名与删除。
  * 与参考项目 StashDock 的 ShelfTagFilter 同一套信息(All tags + 每项计数 + 勾),
  * 但这里从按钮上方展开,不覆盖下半屏。 */
 function TagFilter({ shelf, total }) {
@@ -201,10 +204,6 @@ function TagFilter({ shelf, total }) {
     setDesk({ wallTagsOpen: false })
     dispatchOps([{ op: 'delete_tag', tag: name }], { label: t('删除标签') })
   }
-  const moreFor = (event, name) => openMenuAt(event, [
-    { label: t('重命名标签'), icon: 'pen', onSelect: () => rename(name) },
-    { label: t('删除标签'), icon: 'trash', danger: true, onSelect: () => drop(name) },
-  ])
   return (
     <span className="md-taganchor" ref={panelRef}>
       <button type="button" className={`md-dockbar-tags ${tag ? 'is-on' : ''}`} aria-expanded={open} onClick={() => setDesk({ wallTagsOpen: !open })} title={t('按标签筛选')}>
@@ -229,7 +228,8 @@ function TagFilter({ shelf, total }) {
                   <b>{option.count}</b>
                   {tag === option.tag ? <Icon name="check" size={12} /> : null}
                 </button>
-                <button type="button" className="md-tagrow-more" aria-label={t('标签操作')} onClick={event => moreFor(event, option.tag)}><Icon name="more" size={13} /></button>
+                <button type="button" className="md-tagrow-action" aria-label={t('重命名标签')} title={t('重命名标签')} onClick={() => rename(option.tag)}><Icon name="pen" size={13} /></button>
+                <button type="button" className="md-tagrow-action is-danger" aria-label={t('删除标签')} title={t('删除标签')} onClick={() => drop(option.tag)}><Icon name="trash" size={13} /></button>
               </div>
             ))}
           </div>
@@ -442,7 +442,7 @@ export function Wall() {
           <IconButton icon="sort" label={t('排序：{name}', { name: t(SORT_OPTIONS.find(option => option.value === sort)?.label ?? '最近添加') })} onClick={sortMenu} className="md-wall-sort" />
         </div>
 
-        <ThumbRail entries={rail.list} cut={rail.cut} onOpen={openEntry} total={entries.length} />
+        <ThumbRail entries={rail.list} cuts={rail.cuts} onOpen={openEntry} total={entries.length} />
 
         {entries.length ? (
           <div className="md-wall">

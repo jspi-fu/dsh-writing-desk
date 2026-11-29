@@ -1,5 +1,5 @@
 // 胶囊:一组灵感卡片的集合(ADR 0004)。它和灵感卡长得同一种,但没有「编辑」——
-// 点开是集合的浮层,右上角是「解散」;多选、解散、添加成员都和多选条走同一套动作。
+// 点开是集合的浮层;多选、解散、添加成员都和多选条走同一套动作。
 // 成员灵感仍独立存在,只是不再单独出现在墙面上。
 import React from 'react'
 import { Card } from './card.jsx'
@@ -16,29 +16,26 @@ function dragHasFiles(event) {
 
 /** 浮层一页六张:两列瀑布流,三行放得下。 */
 const PER_PAGE = 6
-/** 卡面拼贴最多四格;再多只报张数,和微信相册一样靠「有几张图」一眼分辨。 */
+/** 卡面拼贴固定四格;再多只报张数,和微信相册一样靠「有几张图」一眼分辨。 */
 const MOSAIC_SLOTS = 4
 
 /**
- * 关闭态胶囊的封面位:和灵感卡同一个 16:9 骨架,里面拼成员自己的图。
- * 一张铺满、两张并排、三张左大右两小、四张两行两列;没有图的成员用类型色块 + 图标。
+ * 关闭态胶囊的封面位:和灵感卡同一个 16:9 骨架,里面固定铺成 2×2 四格。
+ * 不足四张时留空槽,保证每张胶囊卡大小一致;没有图的成员用类型色块 + 图标。
  * 胶囊是「一篇稿子的全部素材」,所以读成员自己的封面,不读成稿产物上的标题。
  */
 function CapsuleMosaic({ members }) {
   const shown = members.slice(0, MOSAIC_SLOTS)
+  const cells = [...shown, ...Array.from({ length: MOSAIC_SLOTS - shown.length }, () => null)]
   return (
-    <span className={`md-capsule-mosaic is-${shown.length}`} aria-hidden="true">
-      {shown.map(item => {
-        const poster = posterOf(item)
-        const category = categoryOf(item)
-        return (
-          <span className={`md-capsule-cell is-${category}`} key={item.id}>
-            {poster
-              ? <img src={poster} alt="" loading="lazy" draggable={false} referrerPolicy="no-referrer" />
-              : <Icon name={itemIcon(item)} size={18} />}
-          </span>
-        )
-      })}
+    <span className="md-capsule-mosaic is-4" aria-hidden="true">
+      {cells.map((item, index) => item ? (
+        <span className={`md-capsule-cell is-${categoryOf(item)}`} key={item.id}>
+          {posterOf(item)
+            ? <img src={posterOf(item)} alt="" loading="lazy" draggable={false} referrerPolicy="no-referrer" />
+            : <Icon name={itemIcon(item)} size={18} />}
+        </span>
+      ) : <span className="md-capsule-cell is-empty" key={`empty-${index}`} />)}
     </span>
   )
 }
@@ -55,10 +52,10 @@ export function removeFromCapsule(capsule, itemId) {
 
 /**
  * 关闭态胶囊:不是「另换一种尺寸的卡」,而是和灵感卡共用同一个 md-tile 骨架。
- * 封面位里放 1–4 张相册拼贴,右下角只报张数;卡片大小、标题、站点行、黑胶囊按钮
- * 都和单张灵感卡一致,扫一眼靠「里面有几张图」区分(排期四项的第 1 条)。
+ * 封面位固定 2×2 四格,右下角只报张数;卡片大小、标题、站点行、黑胶囊按钮
+ * 都和单张灵感卡一致,扫一眼靠「四格里装了几张图」区分。
  * 点卡打开浮层;左上圆钮多选,右上解散(仅悬停或选中时显形);
- * 底部黑胶囊进创作会话,右侧小箭头是「添加到对话 / 添加灵感 / 解散」。
+ * 底部黑胶囊进创作会话,右侧小箭头是「添加到对话 / 添加灵感」。
  */
 export function CapsuleCard({ capsule, members, selected = false, compact = false }) {
   const [drop, setDrop] = React.useState(false)
@@ -128,7 +125,6 @@ export function CapsuleCard({ capsule, members, selected = false, compact = fals
       { label: t('复制给 AI'), icon: 'copy', onSelect: () => copyReferenceForAI({ capsuleIds: [capsule.id] }) },
       { label: t('添加到当前会话'), icon: 'link', onSelect: () => addReferenceToCurrentSession({ capsuleIds: [capsule.id] }) },
       { label: t('添加灵感'), icon: 'plus', onSelect: () => setDesk({ capsuleAdd: capsule.id }) },
-      { label: t('解散胶囊'), icon: 'trash', danger: true, onSelect: () => dissolveCapsule(capsule) },
     ])
   }
   return (
@@ -222,7 +218,7 @@ function CapsuleName({ capsule }) {
 
 /**
  * 胶囊浮层:卡堆放大居中,一页六张两列瀑布流,两侧翻页,成员可拖拽排序、拖出去即移出。
- * 头部是名字 + 张数 + 解散按钮——名字点一下就地改,合成时先给一个默认名。
+ * 头部是名字 + 张数 + 添加灵感——名字点一下就地改,合成时先给一个默认名。
  */
 export function CapsuleView() {
   const id = useDesk(s => s.capsuleId)
@@ -237,6 +233,22 @@ export function CapsuleView() {
   const pageTimer = React.useRef(0)
   const suppressClick = React.useRef(false)
   const viewRef = React.useRef(null)
+
+  const clearDrag = () => {
+    dragRef.current?.ghost?.remove()
+    dragRef.current?.tileEl?.classList.remove('is-ghosted')
+    dragRef.current = null
+    setDraggingId(null)
+    setOverId(null)
+    setDropOut(false)
+    clearTimeout(pageTimer.current)
+    pageTimer.current = 0
+  }
+
+  // 拖拽中途浮层被远端解散/撤销而卸载时,ghost 与纸堆样式一并收尾。
+  // 这个 effect 必须待在下面那个 `if (!id || !capsule) return null` 之前:
+  // CapsuleView 关闭态也常挂载,早退之后再加 hook 会让下一次打开胶囊时 hook 数量变化(React #310)。
+  React.useEffect(() => () => clearDrag(), [])
 
   // 正看着的胶囊被解散、撤销或自动解散时,退回灵感墙
   React.useEffect(() => { if (id && !capsule) closeCapsule() }, [id, capsule])
@@ -265,17 +277,6 @@ export function CapsuleView() {
   }, [id, pages])
 
   if (!id || !capsule) return null
-
-  const clearDrag = () => {
-    dragRef.current?.ghost?.remove()
-    dragRef.current?.tileEl?.classList.remove('is-ghosted')
-    dragRef.current = null
-    setDraggingId(null)
-    setOverId(null)
-    setDropOut(false)
-    clearTimeout(pageTimer.current)
-    pageTimer.current = 0
-  }
 
   // 拖到浮层左右边缘停一下:让目标页先翻出来,跨页也能排序
   const edgePage = (event) => {
@@ -353,9 +354,6 @@ export function CapsuleView() {
     window.addEventListener('pointerup', onUp)
   }
 
-  // 拖拽中途浮层被远端解散/撤销而卸载时,ghost 与纸堆样式一并收尾
-  React.useEffect(() => () => clearDrag(), [])
-
   const reorder = (dragId, targetId, after = false) => {
     const ids = [...capsule.itemIds]
     const from = ids.indexOf(dragId)
@@ -410,9 +408,6 @@ export function CapsuleView() {
             {pages > 1 ? ` · ${t('第 {page} / {pages} 页', { page: page + 1, pages })}` : ''}
           </span>
           <button type="button" className="md-btn md-capsule-action" aria-label={t('添加灵感')} title={t('添加灵感')} onClick={() => setDesk({ capsuleAdd: capsule.id })}><Icon name="plus" size={22} /><span className="md-capsule-action-label">{t('添加灵感')}</span></button>
-          <button type="button" className="md-btn md-capsule-action" aria-label={t('更多')} title={t('更多')} onClick={event => openMenuAt(event, [
-            { label: t('解散胶囊'), icon: 'trash', danger: true, onSelect: () => dissolveCapsule(capsule) },
-          ])}><Icon name="more" size={22} /><span className="md-capsule-action-label">{t('更多')}</span></button>
         </header>
 
         <div className="md-pile-grid is-large">

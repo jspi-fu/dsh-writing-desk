@@ -202,10 +202,19 @@ export async function previewMediaDesk() {
   return request('migrate/preview')
 }
 
-export async function migrateMediaDesk(selection) {
-  const data = await request('migrate', selection ? { selection } : {})
+export async function migrateMediaDesk(selection, { includeSamples = false, selectionIds } = {}) {
+  const body = { includeSamples }
+  if (selection) body.selection = selection
+  if (selectionIds) body.selectionIds = selectionIds
+  const data = await request('migrate', body)
   if (data.state) setDesk({ state: data.state })
   return data
+}
+
+export async function importData(data, { includeSamples = false } = {}) {
+  const result = await request('data/import', { data, includeSamples })
+  if (result.state) setDesk({ state: result.state })
+  return result
 }
 
 export async function saveSettings(payload) {

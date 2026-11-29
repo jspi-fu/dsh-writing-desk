@@ -2,11 +2,12 @@
 import React from 'react'
 // 图标统一走 lucide-react：只 import 用到的图标，esbuild 会把其余摇掉。
 import {
-  ArrowUp, ArrowUpDown, ArrowUpRight, Baby, BookOpen, Briefcase, Calendar, ChartLine, Check,
-  ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Copy, Cpu, Film, Filter, Flame,
-  Folder, GitBranch, Image, Lamp, LayoutDashboard, LayoutGrid, Lightbulb, Link2, MapPin, Monitor, Moon,
-  MoreHorizontal, Newspaper, Pause, Pen, Pencil, Plane, Play, Plus, RefreshCw, Save, Search, Settings,
-  Shirt, Shuffle, Smartphone, Sparkles, Star, Trash2, Utensils, Upload, Video, Wrench, X, Zap,
+  ArrowUp, ArrowUpDown, ArrowUpRight, Baby, Bold, BookOpen, Briefcase, Calendar, ChartLine, Check,
+  ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Code, Copy, Cpu, Film, Filter, Flame,
+  Folder, GitBranch, Heading1, Heading2, Heading3, Image, Italic, Lamp, LayoutDashboard, LayoutGrid,
+  Lightbulb, Link2, List, ListTodo, MapPin, Monitor, Moon, Palette, MoreHorizontal, Newspaper, Pause,
+  Pen, Pencil, Plane, Play, Plus, RefreshCw, Save, Search, Settings, Shirt, Shuffle, Smartphone,
+  Sparkles, Star, Strikethrough, TextQuote, Trash2, Utensils, Upload, Video, Wrench, X, Zap,
 } from 'lucide-react'
 import { closeMenu, openMenu, setDesk, undo, useDesk } from './desk.js'
 import { t } from './i18n.js'
@@ -40,10 +41,22 @@ const LUCIDE = {
   edit: Pencil,
   upRight: ArrowUpRight,
   image: Image,
+  palette: Palette,
   clock: Clock,
   save: Save,
   folder: Folder,
   more: MoreHorizontal,
+  // 格式工具条的字形:线形图标,不用字母/汉字;键名与工具 id 对齐
+  bold: Bold,
+  italic: Italic,
+  strike: Strikethrough,
+  h1: Heading1,
+  h2: Heading2,
+  h3: Heading3,
+  quote: TextQuote,
+  code: Code,
+  list: List,
+  task: ListTodo,
   // 作品编辑器预览栏的「桌面」形态：手机/桌面是一对，成对才有意义
   monitor: Monitor,
   filter: Filter,
@@ -137,12 +150,15 @@ export function Menu() {
   React.useEffect(() => {
     if (!menu) return undefined
     const onPointerDown = event => { if (!ref.current?.contains(event.target)) closeMenu() }
+    const onFocusIn = event => { if (!ref.current?.contains(event.target)) closeMenu() }
     window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('focusin', onFocusIn)
     window.addEventListener('resize', closeMenu)
     window.addEventListener('wheel', closeMenu, true)
     ref.current?.querySelector('button')?.focus({ preventScroll: true })
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('focusin', onFocusIn)
       window.removeEventListener('resize', closeMenu)
       window.removeEventListener('wheel', closeMenu, true)
     }

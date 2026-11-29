@@ -1,6 +1,6 @@
 // 作品编辑器(ADR 0024):摊开的书桌——左边写草稿,右边看样刊。
 // 写的地方只放写的工具(文章信息、格式工具条、源码),看的地方只放看的工具
-// (排版风格、手机/桌面形态、样刊);顶栏只答两件事:这是哪篇、发出去。
+// (手机/桌面形态、样刊);顶栏管「这是哪篇、什么排版、发出去」,动作集中在右上角。
 // 保存仍然自动(停笔约 700ms 落一次),带 rev 乐观锁;模板只改 themeId,不重写正文。
 import React from 'react'
 import { BRIDGE_ADAPTERS } from '../src/platforms.js'
@@ -24,19 +24,19 @@ const DSL_TARGETS = Object.entries(BRIDGE_ADAPTERS).map(([id, label]) => ({ id, 
 
 const HEADING_STRIP = /^#{1,6}\s+/
 // 格式工具条:每一项只发一条 CM 命令,回声走 onChange,与打字同一条路。
-// 用字母/短汉字当字形,不用 emoji;完整名称进 title 与 aria-label。
+// 图标即语义(lucide 线形),不用字母/汉字当字形;完整名称进 title 与 aria-label。
 const FORMAT_TOOLS = [
-  { id: 'bold', label: '加粗', glyph: 'B', cls: 'is-b', run: api => api.wrap('**', '**', '加粗文字') },
-  { id: 'italic', label: '斜体', glyph: 'I', cls: 'is-i', run: api => api.wrap('*', '*', '斜体文字') },
-  { id: 'strike', label: '删除线', glyph: 'S', cls: 'is-s', run: api => api.wrap('~~', '~~', '删除文字') },
-  { id: 'h1', label: '一级标题', glyph: 'H1', run: api => api.line('# ', HEADING_STRIP) },
-  { id: 'h2', label: '二级标题', glyph: 'H2', run: api => api.line('## ', HEADING_STRIP) },
-  { id: 'h3', label: '三级标题', glyph: 'H3', run: api => api.line('### ', HEADING_STRIP) },
-  { id: 'quote', label: '引用', glyph: '引', run: api => api.line('> ', /^>\s?/) },
-  { id: 'code', label: '行内码', glyph: '<>', run: api => api.wrap('`', '`', '代码') },
-  { id: 'list', label: '列表', glyph: '列', run: api => api.line('- ', /^(?:[-*+]|\d+\.)\s+/) },
-  { id: 'task', label: '任务', glyph: '任', run: api => api.line('- [ ] ', /^(?:[-*+]\s\[[ xX]\]\s+|[-*+]\s+|\d+\.\s+)/) },
-  { id: 'link', label: '链接', glyph: '链', run: api => api.wrap('[', '](https://)', '链接文字') },
+  { id: 'bold', label: '加粗', icon: 'bold', cls: 'is-b', run: api => api.wrap('**', '**', '加粗文字') },
+  { id: 'italic', label: '斜体', icon: 'italic', cls: 'is-i', run: api => api.wrap('*', '*', '斜体文字') },
+  { id: 'strike', label: '删除线', icon: 'strike', cls: 'is-s', run: api => api.wrap('~~', '~~', '删除文字') },
+  { id: 'h1', label: '一级标题', icon: 'h1', run: api => api.line('# ', HEADING_STRIP) },
+  { id: 'h2', label: '二级标题', icon: 'h2', run: api => api.line('## ', HEADING_STRIP) },
+  { id: 'h3', label: '三级标题', icon: 'h3', run: api => api.line('### ', HEADING_STRIP) },
+  { id: 'quote', label: '引用', icon: 'quote', run: api => api.line('> ', /^>\s?/) },
+  { id: 'code', label: '行内码', icon: 'code', run: api => api.wrap('`', '`', '代码') },
+  { id: 'list', label: '列表', icon: 'list', run: api => api.line('- ', /^(?:[-*+]|\d+\.)\s+/) },
+  { id: 'task', label: '任务', icon: 'task', run: api => api.line('- [ ] ', /^(?:[-*+]\s\[[ xX]\]\s+|[-*+]\s+|\d+\.\s+)/) },
+  { id: 'link', label: '链接', icon: 'link', run: api => api.wrap('[', '](https://)', '链接文字') },
 ]
 
 function fieldsOf(work, themeId) {
@@ -111,10 +111,10 @@ function PublishDialog({ work, flush, onClose }) {
       return
     }
     const fields = flushed.fields ?? {}
-    const html = renderInline(fields.article, fields.themeId)
     // 模板只服务公众号；其它平台让扩展按 Markdown 自行转换，避免同一套排版污染所有目标。
     const htmlPlatforms = platforms.filter(id => id === 'weixin')
     const plainPlatforms = platforms.filter(id => id !== 'weixin')
+    const html = htmlPlatforms.length ? renderInline(fields.article, fields.themeId) : undefined
     const calls = []
     if (htmlPlatforms.length) calls.push(dispatchPublish(work.id, htmlPlatforms, html, fields))
     if (plainPlatforms.length) calls.push(dispatchPublish(work.id, plainPlatforms, undefined, fields))
@@ -207,54 +207,78 @@ function PublishDialog({ work, flush, onClose }) {
   )
 }
 
-/** 顶栏只答两件事:这是哪篇、发出去。其余动作各归其所。 */
-function WorkHead({ draft, saveState, canSave, publishable, onTitle, onSave, onBack, onMore, onPublish }) {
+/** 顶栏:整条留给工具——返回、保存态、排版风格、更多、继续创作、发布,全在一条线上(参照公众号编辑器)。 */
+function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, onMore, onTheme, onContinue, onPublish }) {
   return (
     <header className="md-work-editor-head">
       <IconButton icon="chevL" label={t('返回')} onClick={onBack} className="md-work-editor-back" />
-      <input className="md-work-editor-title" value={draft.title} aria-label={t('标题')} placeholder={t('（无标题）')}
-        onChange={event => onTitle(event.target.value)} />
+      <span className="md-grow" />
       <button type="button" className={`md-work-editor-save is-${saveState}`} role="status" aria-live="polite"
         aria-label={t('保存')} title={t('保存')} onClick={onSave} disabled={!canSave}>{t(SAVE_LABEL[saveState])}</button>
-      <IconButton icon="more" label={t('更多')} onClick={onMore} className="md-work-editor-more is-hidden-wide" />
-      <button type="button" className="md-btn is-small is-primary md-work-editor-publish is-hidden-narrow"
-        onClick={onPublish} disabled={!publishable}>
+      <button type="button" className="md-work-editor-theme" onClick={onTheme}
+        title={t('排版风格')} aria-haspopup="dialog">
+        <Icon name="palette" size={14} />
+        <span>{themeName}</span>
+        <Icon name="chevD" size={12} />
+      </button>
+      <IconButton icon="more" label={t('更多')} onClick={onMore} className="md-work-editor-more" />
+      <IconButton icon="spark" label={t('继续创作')} onClick={onContinue} className="md-work-editor-continue" />
+      <button type="button" className="md-btn is-small is-primary md-work-editor-publish"
+        onClick={onPublish} disabled={!publishable} title={publishable ? undefined : t('先写正文再发布')}>
         <Icon name="send" size={13} />{t('发布')}
       </button>
     </header>
   )
 }
 
-/** 文章信息细条:封面文案与封面缩略图跟着文章走,不单独占一行标题区。 */
-function ArticleInfo({ draft, onCoverText, onCover }) {
-  const fileRef = React.useRef(null)
+/** 文章信息行:标题顶格,右侧只留封面钮——文案与图都进弹窗收齐(参照公众号「封面和摘要」卡)。 */
+function ArticleInfo({ draft, onTitle, onCoverOpen, onCoverPick }) {
   const cover = draft.cover?.src
-  const take = async (event) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (file) onCover(file)
-  }
   return (
     <div className="md-work-article-info">
-      <label className="md-work-covertext">
-        <span>{t('封面文案')}</span>
-        <input value={draft.coverText} maxLength={40} aria-label={t('封面文案')} placeholder={t('一句话顶在封面上')}
-          onChange={event => onCoverText(event.target.value)} />
-      </label>
+      <input className="md-work-article-title" value={draft.title} aria-label={t('标题')} placeholder={t('（无标题）')}
+        onChange={event => onTitle(event.target.value)} />
       <span className="md-grow" />
       <button type="button" className={`md-work-cover ${cover ? 'is-set' : 'is-empty'}`}
-        aria-label={cover ? t('换封面') : t('加封面')} title={cover ? t('换封面') : t('加封面')}
-        onClick={() => fileRef.current?.click()}>
+        aria-label={cover ? t('预览封面') : t('加封面')} title={cover ? t('预览封面') : t('加封面')}
+        onClick={cover ? onCoverOpen : onCoverPick}>
         {cover ? <img src={cover} alt="" draggable={false} /> : <Icon name="image" size={15} />}
         {cover ? null : <span>{t('加封面')}</span>}
       </button>
-      <input ref={fileRef} type="file" accept="image/*" hidden onChange={take} />
     </div>
   )
 }
 
-/** 格式工具条:只放写的工具。onMouseDown 挡住默认行为,点按钮不抢编辑器的选区。 */
-function FormatBar({ editorRef }) {
+/** 封面弹窗:大图单独预览,封面文案与更换入口同卡收齐(参照公众号「封面和摘要」)。 */
+function CoverDialog({ cover, coverText, onCoverText, onPick, onClose }) {
+  return (
+    <Dialog title={t('封面')} onClose={onClose} width={520}>
+      <div className="md-work-cover-stage">
+        {cover
+          ? <img src={cover} alt={t('封面')} draggable={false} />
+          : (
+            <div className="md-work-cover-stage-empty">
+              <Icon name="image" size={20} />
+              <span>{t('还没有封面。')}</span>
+            </div>
+          )}
+      </div>
+      <label className="md-field">
+        <span>{t('封面文案')}</span>
+        <input value={coverText} maxLength={40} placeholder={t('一句话顶在封面上')}
+          onChange={event => onCoverText(event.target.value)} />
+      </label>
+      <div className="md-form-foot">
+        <button type="button" className="md-btn" onClick={onPick}>{cover ? t('更换封面') : t('选一张封面')}</button>
+        <span className="md-grow" />
+        <button type="button" className="md-btn" onClick={onClose}>{t('关闭')}</button>
+      </div>
+    </Dialog>
+  )
+}
+
+/** 格式工具条:只放写的工具,右侧留一段位置给窄屏的写作/预览切换。onMouseDown 挡住默认行为,点按钮不抢编辑器的选区。 */
+function FormatBar({ editorRef, children }) {
   return (
     <div className="md-work-formatbar" role="toolbar" aria-label={t('格式工具')}>
       {FORMAT_TOOLS.map(tool => (
@@ -262,8 +286,12 @@ function FormatBar({ editorRef }) {
           className={`md-work-format ${tool.cls ?? ''}`}
           title={t(tool.label)} aria-label={t(tool.label)}
           onMouseDown={event => event.preventDefault()}
-          onClick={() => tool.run(editorRef.current)}>{tool.glyph}</button>
+          onClick={() => tool.run(editorRef.current)}>
+          <Icon name={tool.icon} size={15} />
+        </button>
       ))}
+      <span className="md-grow" />
+      {children}
     </div>
   )
 }
@@ -271,20 +299,18 @@ function FormatBar({ editorRef }) {
 /**
  * 预览栏:renderBody 原样输出,html 里已经带了 <section id="wd">,外面不再套一层 id。
  * CSS 走一个 <style> 节点,换模板只换它的内容——输入即刷,不内联。
+ * 排版风格收进顶栏,这里只剩看的工具:手机/桌面形态。
  */
-function PreviewPane({ markdown, theme, shape, hidden, onTheme, onShape }) {
+function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape }) {
   const { html, css } = React.useMemo(() => renderBody(markdown, theme), [markdown, theme])
   const empty = !String(markdown ?? '').trim()
   return (
     <aside className={`md-work-editor-preview ${hidden ? 'is-hidden' : ''}`}>
       <div className="md-work-preview-bar">
-        <label className="md-work-style-pick">
-          <span>{t('排版风格')}</span>
-          <select value={theme} aria-label={t('排版风格')} onChange={event => onTheme(event.target.value)}>
-            {TEMPLATES.map(row => <option key={row.id} value={row.id}>{t(row.name)}</option>)}
-          </select>
-          <Icon name="chevD" size={12} />
-        </label>
+        <div className="is-hidden-wide">
+          <Segmented value={stage} onChange={onStage} label={t('编辑与预览')}
+            options={[{ value: 'edit', label: t('编辑') }, { value: 'preview', label: t('预览') }]} />
+        </div>
         <div className="md-work-devices" role="group" aria-label={t('预览形态')}>
           <button type="button" className="md-icon-btn" aria-pressed={shape === 'phone'}
             aria-label={t('手机')} title={t('手机')} onClick={() => onShape('phone')}>
@@ -312,34 +338,18 @@ function PreviewPane({ markdown, theme, shape, hidden, onTheme, onShape }) {
   )
 }
 
-/** 底栏:统计归统计;窄屏把编辑/预览与发布放在手边。 */
-function WorkFoot({ words, sources, stage, onStage, publishable, onPublish }) {
+/** 底栏:只答「写了多少」;发布、模板、切换各归各位,这里不再堆。 */
+function WorkFoot({ words }) {
   return (
     <footer className="md-work-editor-foot">
       <div className="md-work-editor-stats">
         <span><b>{words}</b>{t('字', { s: plural(words, '', 's') })}</span>
-        <span className="md-muted">{t('停笔约 0.7 秒自动保存')}</span>
-        {!publishable ? <span className="md-work-publish-blocked">{t('先写正文再发布')}</span> : null}
-        <span className="md-grow" />
-        <span className="md-work-sources">
-          {sources.map(source => (
-            <span key={source.itemId} className="md-work-source">{source.title || t('（无标题）')}</span>
-          ))}
-        </span>
-      </div>
-      <div className="md-work-editor-actions is-hidden-wide">
-        <Segmented value={stage} onChange={onStage} label={t('编辑与预览')}
-          options={[{ value: 'edit', label: t('编辑') }, { value: 'preview', label: t('预览') }]} />
-        <span className="md-grow" />
-        <button type="button" className="md-btn is-primary" onClick={onPublish} disabled={!publishable}>
-          <Icon name="send" size={13} />{t('发布')}
-        </button>
       </div>
     </footer>
   )
 }
 
-/** 窄屏从 ⋯ 进模板:宽屏那个原生 select 在这里没有位置。 */
+/** 排版风格:顶栏按钮唤起,六套即点即换;换套只动 themeId,正文不动。 */
 function TemplateDialog({ value, onPick, onClose }) {
   return (
     <Dialog title={t('模板')} onClose={onClose}>
@@ -374,6 +384,7 @@ function WorkPane({ work }) {
   const [modal, setModal] = React.useState(null)
   const rootRef = React.useRef(null)
   const editorRef = React.useRef(null)
+  const coverFileRef = React.useRef(null)
 
   // 闭包都是「最近一次渲染」的:保存、卸载兜底与 Esc 都读 ref,不重挂监听
   const revRef = React.useRef(rev)
@@ -539,22 +550,13 @@ function WorkPane({ work }) {
   const continueMenu = (event) => openMenuAt(event, continueItems(), 'end')
 
   // 菜单项拿不到 DOM 事件(openMenuAt 要锚在同一个按钮上),这里补一个够用的假事件
-  const anchored = (el) => ({ preventDefault() {}, stopPropagation() {}, currentTarget: el, clientX: 0, clientY: 0 })
-
   const moreMenu = (event) => {
-    const el = event.currentTarget
     openMenuAt(event, [
-      // 窄屏顶栏只剩 ⋯:模板与继续创作跟着进来,不然没地方放
-      ...(wide ? [] : [
-        { label: t('模板'), icon: 'edit', onSelect: () => setModal('template') },
-      ]),
-      ...(wide ? [] : [{ label: t('继续创作'), icon: 'spark', onSelect: () => openMenuAt(anchored(el), continueItems(), 'end') }]),
       { label: t('提炼'), icon: 'branch', onSelect: () => setModal('learn') },
       { label: t('来源'), icon: 'link', onSelect: () => setModal('sources') },
       { label: t('删除作品'), icon: 'trash', danger: true, onSelect: () => setModal('delete') },
     ], 'end')
   }
-
   const remove = async () => {
     // 删掉的作品不该再补写一次稿子
     closingRef.current = true
@@ -570,9 +572,11 @@ function WorkPane({ work }) {
 
   return (
     <div className={`md-work-editor ${wide ? 'is-wide' : 'is-narrow'}`} role="dialog" aria-modal="true" aria-label={t('作品编辑器')} ref={rootRef}>
-      <WorkHead draft={draft} saveState={saveState} canSave={dirty && !saving && !conflict} publishable={publishable}
-        onTitle={value => update('title', value)} onSave={() => save()} onBack={close}
-        onMore={moreMenu} onPublish={() => setModal('publish')} />
+      <WorkHead saveState={saveState} canSave={dirty && !saving && !conflict} publishable={publishable}
+        themeName={t(templateOf(draft.themeId).name)}
+        onSave={() => save()} onBack={close}
+        onMore={moreMenu} onTheme={() => setModal('template')} onContinue={continueMenu}
+        onPublish={() => setModal('publish')} />
       {conflict ? (
         <div className="md-work-conflict" role="alert">
           <Icon name="spark" size={13} />
@@ -593,28 +597,31 @@ function WorkPane({ work }) {
       ) : null}
       <div className="md-work-editor-body">
         <section className={`md-work-editor-writing ${!wide && stage === 'preview' ? 'is-hidden' : ''}`}>
-          <ArticleInfo draft={draft} onCoverText={value => update('coverText', value)} onCover={takeCover} />
-          <FormatBar editorRef={editorRef} />
+          <ArticleInfo draft={draft} onTitle={value => update('title', value)}
+            onCoverOpen={() => setModal('cover')} onCoverPick={() => coverFileRef.current?.click()} />
+          <FormatBar editorRef={editorRef}>
+            <div className="is-hidden-wide">
+              <Segmented value={stage} onChange={setStage} label={t('编辑与预览')}
+                options={[{ value: 'edit', label: t('编辑') }, { value: 'preview', label: t('预览') }]} />
+            </div>
+          </FormatBar>
           <MarkdownEditorPane ref={editorRef} className="md-work-editor-article-pane"
             mode={wide ? 'source' : 'rich'} minHeight={0}
             value={draft.article} ariaLabel={t('正文')} placeholder={t('正文从这儿开始……也可以先让 AI 起草')}
             onChange={value => update('article', value)} />
-          <div className="md-work-writing-foot">
-            <button type="button" className="md-work-continue" onClick={continueMenu}>
-              {t('继续创作')}<Icon name="chevD" size={12} />
-            </button>
-            <span className="md-grow" />
-            <IconButton icon="more" label={t('更多')} onClick={moreMenu} className="is-hidden-narrow" />
-          </div>
         </section>
         <PreviewPane markdown={draft.article} theme={draft.themeId} shape={shape}
-          hidden={!wide && stage === 'edit'} onTheme={chooseTheme} onShape={setShape} />
+          hidden={!wide && stage === 'edit'} stage={stage} onStage={setStage} onShape={setShape} />
       </div>
-      <WorkFoot words={words} sources={sources} stage={stage} onStage={setStage}
-        publishable={publishable} onPublish={() => setModal('publish')} />
+      <WorkFoot words={words} />
       {modal === 'publish' ? <PublishDialog work={work} flush={save} onClose={() => setModal(null)} /> : null}
+      {modal === 'cover' ? (
+        <CoverDialog cover={draft.cover?.src} coverText={draft.coverText}
+          onCoverText={value => update('coverText', value)}
+          onPick={() => coverFileRef.current?.click()} onClose={() => setModal(null)} />
+      ) : null}
       {modal === 'learn' ? <LearnFromWorksDialog initialIds={[work.id]} onClose={() => setModal(null)} /> : null}
-      {modal === 'template' ? <TemplateDialog value={draft.themeId} onPick={(id) => { setModal(null); chooseTheme(id) }} onClose={() => setModal(null)} /> : null}
+      {modal === 'template' ? <TemplateDialog value={draft.themeId} onPick={chooseTheme} onClose={() => setModal(null)} /> : null}
       {modal === 'sources' ? (
         <Dialog title={t('来源')} onClose={() => setModal(null)}>
           <div className="md-form">
@@ -642,6 +649,12 @@ function WorkPane({ work }) {
           </div>
         </Dialog>
       ) : null}
+      <input ref={coverFileRef} type="file" accept="image/*" hidden
+        onChange={event => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) takeCover(file)
+        }} />
     </div>
   )
 }
