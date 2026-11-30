@@ -12,6 +12,7 @@ import { LearnFromWorksDialog } from './learn-from-works.jsx'
 import { absoluteUrl, fmtWhen, textLength } from './util.js'
 import { MarkdownEditorPane } from './md-cm.jsx'
 import { TEMPLATES, renderPage, renderInline, renderThumb, templateOf } from './template.js'
+import { COVER_RATIOS, FULL_CROP, cropWindow, normalizeCrop } from './cover-crop.js'
 import { AVATAR_URI } from './avatar.js'
 import { inspectPublish } from './publish-check.js'
 import { openExistingSession, openWritingSession } from './session-link.js'
@@ -56,9 +57,9 @@ function fieldsOf(work, themeId, settings) {
 
 // 保存回来时判断「这段时间里用户又改了没有」——脏标记只认字段本身,不认时间
 function fieldsKey(fields) {
-  const focus = fields.cover?.focus
-  const focusKey = focus ? `${focus.x ?? ''},${focus.y ?? ''}` : null
-  return JSON.stringify([fields.title, fields.coverText, fields.article, fields.cover?.src ?? null, focusKey, fields.themeId, fields.accountName])
+  const crop = fields.cover?.crop
+  const cropKey = crop ? [crop.x1, crop.y1, crop.x2, crop.y2].map(n => (Number.isFinite(n) ? n : '')).join(',') : null
+  return JSON.stringify([fields.title, fields.coverText, fields.article, fields.cover?.src ?? null, cropKey, fields.themeId, fields.accountName])
 }
 
 /** 作品的模板:自己的 themeId 优先,其次设置里的默认套,最后落第一套。 */
@@ -130,8 +131,8 @@ function PublishDialog({ work, draft, flush, onClose }) {
     const extras = {
       cover: fields.cover?.src ?? null,
       digest: (fields.coverText ?? '').trim(),
-      // 封面裁剪焦点(0~1):公众号三比例裁剪绕它取景,不传则适配器居中裁
-      coverFocus: fields.cover?.focus ?? null,
+      // 封面框选(0~1 归一化):公众号按它在同一块区域里取各比例窗口,不传则整图居中裁
+      coverCrop: fields.cover?.crop ?? null,
     }
     const calls = []
     if (htmlPlatforms.length) calls.push(dispatchPublish(work.id, htmlPlatforms, html, fields, extras))
@@ -279,31 +280,38 @@ function ArticleInfo({ draft, onTitle, onCoverOpen, onCoverPick }) {
   )
 }
 
-/** 封面弹窗:大图单独预览,封面文案与更换入口同卡收齐(参照公众号「封面和摘要」)。 */
-/** 封面裁剪预览:按公众号三比例(object-fit cover + object-position 焦点)实时取景。 */
-function CoverCropPreview({ src, ratio, label, focus }) {
+/** 封面裁剪预览:把取景窗口精确放大到整帧(不靠 object-fit 猜,窗口即所见)。 */
+function CoverCropPreview({ src, ratio, label, window: win }) {
+  const w = win.x2 - win.x1
+  const h = win.y2 - win.y1
   return (
     <div className="md-work-cover-crop">
       <span className="md-work-cover-crop-label">{label}</span>
-      <div className="md-work-cover-crop-frame" style={{ aspectRatio: ratio }}>
-        {src ? <img src={src} alt="" draggable={false} style={{ objectPosition: `${focus.x * 100}% ${focus.y * 100}%` }} /> : null}
+      <div className="md-work-cover-crop-frame" style={{ aspectRatio: String(ratio) }}>
+        {src && w > 0 && h > 0
+          ? <img src={src} alt="" draggable={false} style={{
+              width: `${100 / w}%`,
+              left: `${(-win.x1 / w) * 100}%`,
+              top: `${(-win.y1 / h) * 100}%`,
+            }} />
+          : null}
       </div>
     </div>
   )
 }
 
-/** 封面弹窗:左大图拖拽定焦点(十字准星),右三比例实时预览(2.35:1 头图 / 1:1 转发卡 / 3:4),下方封面文案。 */
-function CoverDialog({ cover, coverText, coverFocus, onCoverText, onCoverFocus, onPick, onClose }) {
+/**
+ * 封面弹窗:左大图拖拽框选取景范围(框外压暗),右按公众号两个真实比例
+ * 实时预览(2.35:1 头图 / 1:1 转发卡片),下方封面文案。
+ * 框选存 cover.crop(0~1 归一化),发布时适配器在同一块区域里按比例取窗。
+ */
+function CoverDialog({ cover, coverText, coverCrop, onCoverText, onCoverCrop, onPick, onClose }) {
   const stageRef = React.useRef(null)
-  const [dragging, setDragging] = React.useState(false)
-  const focus = coverFocus ?? { x: 0.5, y: 0.5 }
-  const moveFocus = React.useCallback((event, pointerId) => {
-    const rect = stageRef.current?.getBoundingClientRect()
-    if (!rect || rect.width <= 0 || rect.height <= 0) return
-    const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width))
-    const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height))
-    onCoverFocus({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 })
-  }, [onCoverFocus])
+  const dragRef = React.useRef(null)
+  const [drawing, setDrawing] = React.useState(false)
+  const [aspect, setAspect] = React.useState(1)
+  const crop = normalizeCrop(coverCrop) ?? FULL_CROP
+
   if (!cover) {
     return (
       <Dialog title={t('封面')} onClose={onClose} width={520}>
@@ -326,30 +334,71 @@ function CoverDialog({ cover, coverText, coverFocus, onCoverText, onCoverFocus, 
       </Dialog>
     )
   }
-  const startDrag = event => {
-    event.preventDefault()
-    setDragging(true)
-    moveFocus(event)
+
+  const pointOf = event => {
+    const rect = stageRef.current?.getBoundingClientRect()
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null
+    return {
+      x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
+      y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
+    }
   }
+  const onDown = event => {
+    const point = pointOf(event)
+    if (!point) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    dragRef.current = point
+    setDrawing(true)
+  }
+  const onMove = event => {
+    if (!drawing || !dragRef.current) return
+    const point = pointOf(event)
+    if (!point) return
+    const start = dragRef.current
+    const next = normalizeCrop({
+      x1: start.x, y1: start.y, x2: point.x, y2: point.y,
+    })
+    // 拖动中面积太小就先不落库,免得框还没画完就把取景缩成一条缝
+    if (next) onCoverCrop(next)
+  }
+  const onUp = () => { dragRef.current = null; setDrawing(false) }
+  const resetCrop = () => onCoverCrop(FULL_CROP)
+
+  const windows = COVER_RATIOS.map(row => ({ ...row, window: cropWindow(crop, row.ratio, aspect) }))
+  const head = windows[0]?.window
   return (
-    <Dialog title={t('封面')} onClose={onClose} width={720}>
+    <Dialog title={t('封面')} onClose={onClose} width={760}>
       <div className="md-work-cover-edit">
         <div
           ref={stageRef}
-          className={`md-work-cover-stage is-crop ${dragging ? 'is-dragging' : ''}`}
-          onPointerDown={startDrag}
-          onPointerMove={event => { if (dragging) moveFocus(event) }}
-          onPointerUp={() => setDragging(false)}
-          onPointerLeave={() => setDragging(false)}
-          role="img" aria-label={t('拖动十字选择封面焦点,发布时按它裁剪')}
+          className={`md-work-cover-stage is-crop ${drawing ? 'is-drawing' : ''}`}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
+          role="application" aria-label={t('在封面上拖拽框选裁剪范围')}
         >
-          <img src={cover} alt="" draggable={false} className="md-work-cover-origin" />
-          <span className="md-work-cover-cross" style={{ left: `${focus.x * 100}%`, top: `${focus.y * 100}%` }} aria-hidden="true" />
+          <img src={cover} alt="" draggable={false} className="md-work-cover-origin"
+            onLoad={event => {
+              const img = event.currentTarget
+              if (img.naturalWidth > 0 && img.naturalHeight > 0) setAspect(img.naturalWidth / img.naturalHeight)
+            }} />
+          <span className="md-work-cover-roi" aria-hidden="true" style={{
+            left: `${crop.x1 * 100}%`, top: `${crop.y1 * 100}%`,
+            width: `${(crop.x2 - crop.x1) * 100}%`, height: `${(crop.y2 - crop.y1) * 100}%`,
+          }} />
+          {head ? <span className="md-work-cover-guide" aria-hidden="true" style={{
+            left: `${head.x1 * 100}%`, top: `${head.y1 * 100}%`,
+            width: `${(head.x2 - head.x1) * 100}%`, height: `${(head.y2 - head.y1) * 100}%`,
+          }} /> : null}
         </div>
-        <div className="md-work-cover-crops" aria-hidden="true">
-          <CoverCropPreview src={cover} ratio="2.35 / 1" label={t('2.35:1（看一看）')} focus={focus} />
-          <CoverCropPreview src={cover} ratio="1 / 1" label={t('1:1（转发卡片）')} focus={focus} />
-          <CoverCropPreview src={cover} ratio="3 / 4" label="3:4" focus={focus} />
+        <div className="md-work-cover-crops">
+          {windows.map(row => (
+            <CoverCropPreview key={row.key} src={cover} ratio={row.ratio} label={t(row.label)} window={row.window} />
+          ))}
+          <button type="button" className="md-btn is-mini md-work-cover-reset" onClick={resetCrop}>{t('重置取景')}</button>
+          <p className="md-field-hint">{t('在封面上拖拽框选范围,两种比例都按它取景。')}</p>
         </div>
       </div>
       <label className="md-field">
@@ -883,9 +932,9 @@ function WorkPane({ work }) {
       <WorkFoot words={words} />
       {modal === 'publish' ? <PublishDialog work={work} draft={draft} flush={save} onClose={() => setModal(null)} /> : null}
       {modal === 'cover' ? (
-        <CoverDialog cover={draft.cover?.src} coverText={draft.coverText} coverFocus={draft.cover?.focus}
+        <CoverDialog cover={draft.cover?.src} coverText={draft.coverText} coverCrop={draft.cover?.crop}
           onCoverText={value => update('coverText', value)}
-          onCoverFocus={value => update('cover', { ...(draft.cover ?? {}), src: draft.cover?.src ?? '', focus: value })}
+          onCoverCrop={value => update('cover', { ...(draft.cover ?? {}), src: draft.cover?.src ?? '', crop: value })}
           onPick={() => coverFileRef.current?.click()} onClose={() => setModal(null)} />
       ) : null}
       {modal === 'learn' ? <LearnFromWorksDialog initialIds={[work.id]} onClose={() => setModal(null)} /> : null}

@@ -1,4 +1,15 @@
 /**
+ * 封面框选:0~1 归一化矩形(相对图片宽高)。作者在大图上框一块取景范围,
+ * 各封面比例都在这块区域内取贴合自身比例的最大窗口并居中。
+ */
+export interface CoverCrop {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+/**
  * 文章内容
  *
  * 内容格式说明：
@@ -11,8 +22,8 @@ export interface Article {
   html?: string       // 原始 HTML（可选，用于某些需要 HTML 的平台）
   summary?: string
   cover?: string
-  /** 封面裁剪焦点(0~1 归一化坐标):公众号三比例裁剪绕它取景,缺省居中 */
-  coverFocus?: { x: number; y: number }
+  /** 封面框选(0~1 归一化矩形):公众号按它在同一块区域里取各比例窗口,缺省整图 */
+  coverCrop?: CoverCrop
   tags?: string[]
   category?: string
   source?: {

@@ -2,6 +2,7 @@
  * NM 协议事实层(ADR 0012):与本地助手 helper.mjs 的消息面按协议事实对齐,
  * 不拷贝 GPL 上游代码;本文件只含纯函数,chrome 装配在 client.ts,方便单测。
  */
+import type { CoverCrop } from '@wechatsync/core'
 
 /** NM host 名:与主仓库 native/helper.mjs 的 HOST_NAME 一致。 */
 export const HOST_NAME = 'app.dswritesync.plugin'
@@ -28,8 +29,8 @@ export interface TaskMeta {
   cover?: string
   /** 封面文案当摘要(截 120 字),仅公众号适配器消费;旧宿主不写 */
   digest?: string
-  /** 封面裁剪焦点(0~1 归一化坐标),仅公众号适配器消费;旧宿主不写 */
-  coverFocus?: { x: number; y: number }
+  /** 封面框选(0~1 归一化矩形),仅公众号适配器消费;旧宿主不写 */
+  coverCrop?: CoverCrop
   images: Array<{ ref: string; mime: string; shards: number }>
 }
 

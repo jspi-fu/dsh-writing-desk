@@ -128,18 +128,16 @@ describe('WeixinAdapter 封面与摘要', () => {
     expect(create).toBeTruthy()
     const crop = port.calls.find(call => call.url.includes('cropimage'))
     expect(crop).toBeTruthy()
-    // 一次裁剪请求带三组坐标(size_count=3)
-    expect(field(crop?.body, 'size_count')).toBe('3')
-    // 封面三比例与默认位都回填
+    // 一次裁剪请求带两个比例(公众号图文只有 2.35:1 与 1:1)
+    expect(field(crop?.body, 'size_count')).toBe('2')
+    // 封面两个真实比例与默认位都回填
     expect(field(create?.body, 'cdn_url0')).toBe('https://mmbiz.qpic.cn/crop-169')
-    expect(field(create?.body, 'cdn_16_9_url0')).toBe('https://mmbiz.qpic.cn/crop-169')
     expect(field(create?.body, 'cdn_1_1_url0')).toBe('https://mmbiz.qpic.cn/crop-11')
-    expect(field(create?.body, 'cdn_3_4_url0')).toBe('https://mmbiz.qpic.cn/crop-34')
     expect(field(create?.body, 'cdn_235_1_url0')).toBe('https://mmbiz.qpic.cn/crop-169')
     expect(field(create?.body, 'cdn_url_back0')).toBe('https://mmbiz.qpic.cn/crop-11')
-    // crop_list0 带 16_9/1_1/3_4 三个裁剪比
+    // crop_list0 带 2_35_1/1_1 两个裁剪比
     const cropList = JSON.parse(field(create?.body, 'crop_list0') || '{}')
-    expect(cropList.crop_list?.map((row: { ratio: string }) => row.ratio)).toEqual(['16_9', '1_1', '3_4'])
+    expect(cropList.crop_list?.map((row: { ratio: string }) => row.ratio)).toEqual(['2_35_1', '1_1'])
     // 摘要:digest0=摘要,auto_gen_digest0=0
     expect(field(create?.body, 'digest0')).toBe('这是我认真写的摘要')
     expect(field(create?.body, 'auto_gen_digest0')).toBe('0')
@@ -172,47 +170,73 @@ describe('WeixinAdapter 封面与摘要', () => {
     expect(field(create?.body, 'cdn_url0')).toBe('')
   })
 
-  it('封面焦点:宽图横向开窗绕焦点,焦点在左 1/4 处时裁剪窗贴着它;超高图纵向同理', async () => {
-    // 宽图 1800x900(2:1):16:9 裁剪窗宽 = 900*(16/9)/1800 = 0.889,焦点 x=0.25 时
-    // 无夹取的窗心开窗 x1=0.25-0.444<0,夹取后 x1=0(窗贴左边,焦点仍在窗内)
-    stubImageSize(1800, 900)
-    const article: Article & { coverFocus?: { x: number; y: number } } = {
-      ...baseArticle,
-      cover: 'data:image/png;base64,AAA',
-      coverFocus: { x: 0.25, y: 0.5 },
-    }
+  it('封面只裁公众号图文的两个真实比例:2.35:1 头图与 1:1 转发卡片,不再有 16:9/3:4', async () => {
+    stubImageSize(900, 900)
+    const article: Article = { ...baseArticle, cover: 'data:image/png;base64,AAA' }
     await adapter.publish(article)
     const crop = port.calls.find(call => call.url.includes('cropimage'))
     expect(crop).toBeTruthy()
-    // 16:9(第一个比例):0.889 窗绕 0.25 开窗夹取后贴左
-    expect(Number(field(crop?.body, 'size0_x1'))).toBeCloseTo(0, 5)
-    expect(Number(field(crop?.body, 'size0_x2'))).toBeCloseTo(0.8889, 3)
-    // 焦点必须落在窗内:0.25 ∈ [0, 0.889]
-    expect(Number(field(crop?.body, 'size0_x1'))).toBeLessThanOrEqual(0.25)
-    expect(Number(field(crop?.body, 'size0_x2'))).toBeGreaterThanOrEqual(0.25)
+    expect(field(crop?.body, 'size_count')).toBe('2')
+    const create = port.calls.find(call => call.url.includes('operate_appmsg'))
+    // 方形图整图取景:2.35 满宽、高 1/2.35,纵向居中
+    expect(Number(field(crop?.body, 'size0_x1'))).toBeCloseTo(0, 6)
+    expect(Number(field(crop?.body, 'size0_x2'))).toBeCloseTo(1, 6)
+    expect(Number(field(crop?.body, 'size0_y2')) - Number(field(crop?.body, 'size0_y1'))).toBeCloseTo(1 / 2.35, 6)
+    // 1:1 满整图
+    expect(Number(field(crop?.body, 'size1_x1'))).toBeCloseTo(0, 6)
+    expect(Number(field(crop?.body, 'size1_y2'))).toBeCloseTo(1, 6)
+    // 表单回填两个真实位,16:9 / 3:4 不再出现
+    expect(field(create?.body, 'cdn_url0')).toBe('https://mmbiz.qpic.cn/crop-169')
+    expect(field(create?.body, 'cdn_235_1_url0')).toBe('https://mmbiz.qpic.cn/crop-169')
+    expect(field(create?.body, 'cdn_1_1_url0')).toBe('https://mmbiz.qpic.cn/crop-11')
+    expect(Object.keys(Object.fromEntries(new URLSearchParams(create?.body ?? '')))).not.toContain('cdn_16_9_url0')
+    expect(Object.keys(Object.fromEntries(new URLSearchParams(create?.body ?? '')))).not.toContain('cdn_3_4_url0')
+    // crop_list0 记的是真实用到的两个矩形
+    const cropList = JSON.parse(field(create?.body, 'crop_list0') || '{}')
+    expect(cropList.crop_list?.map((row: { ratio: string }) => row.ratio)).toEqual(['2_35_1', '1_1'])
+    expect(Number(cropList.crop_list[0].x2) - Number(cropList.crop_list[0].x1)).toBeCloseTo(1, 6)
   })
 
-  it('封面焦点:超高图纵向绕焦点开窗;焦点缺省时回落居中裁', async () => {
-    // 超高图 900x1800(1:2):3:4 裁剪窗高 = 900/(3/4)/1800 = 0.667,焦点 y=0.8
-    // 无夹取窗心开窗 y1=0.8-0.333=0.467,1-0.667=0.333,0.467<0.333 不成立→贴底 y1=0.333
-    stubImageSize(900, 1800)
-    const article: Article & { coverFocus?: { x: number; y: number } } = {
+  it('封面框选决定取景:左上四分之一框选时两种比例的窗口都落在框内', async () => {
+    stubImageSize(1200, 1200) // 方形图,框选左上 1/4
+    const article: Article = {
       ...baseArticle,
       cover: 'data:image/png;base64,AAA',
-      coverFocus: { x: 0.5, y: 0.8 },
+      coverCrop: { x1: 0, y1: 0, x2: 0.5, y2: 0.5 },
     }
     await adapter.publish(article)
     const crop = port.calls.find(call => call.url.includes('cropimage'))
     expect(crop).toBeTruthy()
-    // 第三个比例是 3:4:y1 贴底 0.333,窗仍含焦点 0.8? 0.333+0.667=1.0 ≥ 0.8 ✓
-    expect(Number(field(crop?.body, 'size2_y1'))).toBeCloseTo(0.3333, 3)
-    expect(Number(field(crop?.body, 'size2_y2'))).toBeCloseTo(1, 5)
+    // 2.35 窗口宽度受限:满框宽 0.5,高 = 0.5/2.35
+    expect(Number(field(crop?.body, 'size0_x1'))).toBeCloseTo(0, 6)
+    expect(Number(field(crop?.body, 'size0_x2'))).toBeCloseTo(0.5, 6)
+    // 1:1 窗口 = 框本身
+    expect(Number(field(crop?.body, 'size1_y1'))).toBeCloseTo(0, 6)
+    expect(Number(field(crop?.body, 'size1_y2'))).toBeCloseTo(0.5, 6)
+    // 所有窗口都不越出框选区域
+    for (const index of [0, 1]) {
+      expect(Number(field(crop?.body, `size${index}_x1`))).toBeGreaterThanOrEqual(0)
+      expect(Number(field(crop?.body, `size${index}_x2`))).toBeLessThanOrEqual(0.5 + 1e-9)
+      expect(Number(field(crop?.body, `size${index}_y1`))).toBeGreaterThanOrEqual(0)
+      expect(Number(field(crop?.body, `size${index}_y2`))).toBeLessThanOrEqual(0.5 + 1e-9)
+    }
+  })
 
-    // 无 focus:回落居中(y1=(1-0.667)/2=0.1667)
-    port.calls.length = 0
+  it('封面框选缺省或非法时回落整图居中裁', async () => {
+    stubImageSize(900, 1800) // 超高图:1:1 高度受限
     await adapter.publish({ ...baseArticle, cover: 'data:image/png;base64,AAA' })
+    const crop = port.calls.find(call => call.url.includes('cropimage'))
+    // 1:1 窗高 = 900/1800 = 0.5,居中 y1 = 0.25
+    expect(Number(field(crop?.body, 'size1_y1'))).toBeCloseTo(0.25, 6)
+
+    port.calls.length = 0
+    await adapter.publish({
+      ...baseArticle,
+      cover: 'data:image/png;base64,AAA',
+      coverCrop: { x1: 0.5, y1: 0.5, x2: 0.51, y2: 0.51 }, // 面积过小
+    })
     const crop2 = port.calls.find(call => call.url.includes('cropimage'))
-    expect(Number(field(crop2?.body, 'size2_y1'))).toBeCloseTo(0.1667, 3)
+    expect(Number(field(crop2?.body, 'size1_y1'))).toBeCloseTo(0.25, 3)
   })
 
   it('封面上传失败:不阻断投递,正文仍建草稿', async () => {

@@ -165,26 +165,18 @@ export class WeixinAdapter extends CodeAdapter {
       }
 
       // 封面与摘要:cover 是 data URI(桥接侧已把资产引用内联)或 http(s) 地址,
-      // 上传后按三比例裁剪回填封面表单项;失败不阻断正文投递,只跳过封面。
+      // 上传后按公众号两个真实封面比例(2.35:1 / 1:1)裁剪回填表单;失败只跳过封面。
       let coverFields: Record<string, string> = {}
       if (article.source?.platform !== 'weixin' && article.cover) {
         try {
-          const cover = await this.uploadCoverWithCrops(article.cover, article.coverFocus)
+          const cover = await this.uploadCoverWithCrops(article.cover, article.coverCrop)
           if (cover) {
             coverFields = {
               cdn_url0: cover.cdnUrl,
-              cdn_235_1_url0: cover.cdn169 || cover.cdnUrl,
-              cdn_16_9_url0: cover.cdn169,
+              cdn_235_1_url0: cover.cdn235 || cover.cdnUrl,
               cdn_1_1_url0: cover.cdn11,
-              cdn_3_4_url0: cover.cdn34,
               cdn_url_back0: cover.cdn11 || cover.cdnUrl,
-              crop_list0: JSON.stringify({
-                crop_list: [
-                  { ratio: '16_9', x1: 0, y1: 0.289, x2: 1, y2: 0.711 },
-                  { ratio: '1_1', x1: 0, y1: 0.125, x2: 1, y2: 0.875 },
-                  { ratio: '3_4', x1: 0, y1: 0, x2: 0.9998, y2: 1 },
-                ],
-              }),
+              crop_list0: JSON.stringify({ crop_list: cover.rects }),
             }
           }
         } catch (error) {
@@ -407,8 +399,21 @@ export class WeixinAdapter extends CodeAdapter {
     )
   }
 
-  /** 裁剪封面成 16:9 / 1:1 / 3:4 三个比例(居中裁剪),返回按比例下标对齐的 cdn url。 */
-  private async uploadCoverWithCrops(coverUri: string, coverFocus?: { x: number; y: number }): Promise<{ cdnUrl: string; cdn169: string; cdn11: string; cdn34: string } | null> {
+  /**
+   * 裁剪封面成公众号图文的两个真实比例(2.35:1 头图 / 1:1 转发卡片)。
+   * 取景算法与 client/cover-crop.js 逐字对应(扩展是独立包,只能镜像一份):
+   * 作者框选的区域决定取景范围,每个比例在区域里取贴合自身比例的最大窗口并居中。
+   */
+  private async uploadCoverWithCrops(
+    coverUri: string,
+    coverCrop?: { x1: number; y1: number; x2: number; y2: number },
+  ): Promise<{
+    cdnUrl: string
+    cdn235: string
+    cdn11: string
+    /** 实际用到的裁剪矩形,回填 crop_list0(公众号按它记住两个封面位的裁切) */
+    rects: Array<{ ratio: string; x1: number; y1: number; x2: number; y2: number }>
+  } | null> {
     if (!this.weixinMeta) throw new Error('未登录')
     const { token } = this.weixinMeta
 
@@ -417,30 +422,42 @@ export class WeixinAdapter extends CodeAdapter {
     const size = await this.fetchImageSize(coverUri)
     if (!size) return null
     const { width, height } = size
+    const aspect = width / height
 
-    // 2) 绕焦点裁剪(0~1 归一化,缺省居中):与公众号后台编辑器的三比例一致;
-    // 焦点落在裁剪窗中心,窗口贴边时夹取保证 0≤x1<x2≤1
-    const fx = coverFocus && Number.isFinite(coverFocus.x) ? Math.min(1, Math.max(0, coverFocus.x)) : 0.5
-    const fy = coverFocus && Number.isFinite(coverFocus.y) ? Math.min(1, Math.max(0, coverFocus.y)) : 0.5
-    const ratios: Array<{ key: 'cdn169' | 'cdn11' | 'cdn34'; ratio: number; name: string }> = [
-      { key: 'cdn169', ratio: 16 / 9, name: '16_9' },
+    // 2) 框选区域(缺省整图);两端排序并夹在 0~1
+    const box = coverCrop
+      && ['x1', 'y1', 'x2', 'y2'].every(key => Number.isFinite((coverCrop as Record<string, number>)[key]))
+      ? {
+          x1: Math.min(1, Math.max(0, Math.min(coverCrop.x1, coverCrop.x2))),
+          y1: Math.min(1, Math.max(0, Math.min(coverCrop.y1, coverCrop.y2))),
+          x2: Math.min(1, Math.max(0, Math.max(coverCrop.x1, coverCrop.x2))),
+          y2: Math.min(1, Math.max(0, Math.max(coverCrop.y1, coverCrop.y2))),
+        }
+      : { x1: 0, y1: 0, x2: 1, y2: 1 }
+    // 面积过小不算框选(与 client/cover-crop.js 的 normalizeCrop 同一条规矩)
+    const partial = box.x2 - box.x1 >= 0.02 && box.y2 - box.y1 >= 0.02
+    const area = partial ? box : { x1: 0, y1: 0, x2: 1, y2: 1 }
+
+    const ratios: Array<{ key: 'cdn235' | 'cdn11'; ratio: number; name: string }> = [
+      { key: 'cdn235', ratio: 2.35, name: '2_35_1' },
       { key: 'cdn11', ratio: 1, name: '1_1' },
-      { key: 'cdn34', ratio: 3 / 4, name: '3_4' },
     ]
+    // 与 client/cover-crop.js 的 cropWindow 同一套:区域宽高换算成真实形状,取贴合比例的最大窗口
     const crops = ratios.map(({ ratio }) => {
-      if (width / height > ratio) {
-        // 图片太宽,裁剪窗宽 = height*ratio,横向绕焦点开窗再夹回图内
-        const wRatio = Math.min(1, (height * ratio) / width)
-        const x1 = Math.min(1 - wRatio, Math.max(0, fx - wRatio / 2))
-        return { x1, y1: 0, x2: x1 + wRatio, y2: 1 }
-      }
-      // 图片太高,裁剪窗高 = width/ratio,纵向绕焦点开窗再夹回图内
-      const hRatio = Math.min(1, width / ratio / height)
-      const y1 = Math.min(1 - hRatio, Math.max(0, fy - hRatio / 2))
-      return { x1: 0, y1, x2: 1, y2: y1 + hRatio }
+      const boxW = Math.max(0, area.x2 - area.x1)
+      const boxH = Math.max(0, area.y2 - area.y1)
+      const innerW = boxW * aspect
+      const winW = boxH > 0 && innerW / boxH > ratio ? boxH * ratio : innerW
+      const winH = winW / ratio
+      const wFrac = winW / aspect
+      const cx = (area.x1 + area.x2) / 2
+      const cy = (area.y1 + area.y2) / 2
+      const x1 = Math.min(1 - wFrac, Math.max(0, cx - wFrac / 2))
+      const y1 = Math.min(1 - winH, Math.max(0, cy - winH / 2))
+      return { x1, y1, x2: x1 + wFrac, y2: y1 + winH }
     })
 
-    // 3) crop_multi 一次裁出三个比例
+    // 3) crop_multi 一次裁出两个比例
     const formData = new FormData()
     formData.append('imgurl', upload.url)
     formData.append('size_count', String(crops.length))
@@ -466,17 +483,17 @@ export class WeixinAdapter extends CodeAdapter {
     }
     if (res.base_resp?.err_msg !== 'ok' || !Array.isArray(res.result)) return null
 
-    const byIndex: Record<'cdn169' | 'cdn11' | 'cdn34', string> = { cdn169: '', cdn11: '', cdn34: '' }
+    const byIndex: Record<'cdn235' | 'cdn11', string> = { cdn235: '', cdn11: '' }
     res.result.forEach((item, index) => {
       const key = ratios[index]?.key
       if (key && item?.cdnurl) byIndex[key] = item.cdnurl
     })
-    // 默认封面位用 16:9,缺失时退 1:1 再退原图
+    // 头图缺失时退 1:1 再退原图
     return {
-      cdnUrl: byIndex.cdn169 || byIndex.cdn11 || upload.url,
-      cdn169: byIndex.cdn169,
+      cdnUrl: byIndex.cdn235 || byIndex.cdn11 || upload.url,
+      cdn235: byIndex.cdn235,
       cdn11: byIndex.cdn11,
-      cdn34: byIndex.cdn34,
+      rects: ratios.map(({ name }, index) => ({ ratio: name, ...crops[index] })),
     }
   }
 

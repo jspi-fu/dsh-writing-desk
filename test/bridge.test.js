@@ -222,14 +222,14 @@ test('发布任务写进 outbox,未知平台被过滤', async () => {
     images: { 'images/cover.jpg': join(root, 'cover.jpg') },
     platforms: ['weixin'],
     cover: 'images/cover.jpg',
-    coverFocus: { x: 0.25, y: 1.7 },
+    coverCrop: { x1: 0.2, y1: 0.1, x2: 0.6, y2: 0.5 },
     digest: '这是我认真写的摘要',
   })
   const rawCover = JSON.parse(await readFile(withCover.file, 'utf8'))
   assert.equal(rawCover.cover, 'images/cover.jpg')
   assert.equal(rawCover.digest, '这是我认真写的摘要')
-  // 焦点坐标夹取到 0~1:1.7 → 1
-  assert.deepEqual(rawCover.coverFocus, { x: 0.25, y: 1 })
+  // 框选矩形两端排序并夹在 0~1
+  assert.deepEqual(rawCover.coverCrop, { x1: 0.2, y1: 0.1, x2: 0.6, y2: 0.5 })
   // 没有封面时焦点省略(没有裁剪对象)
   const noCover = await writePublishTask({
     itemId: 'it_c2',
@@ -237,10 +237,10 @@ test('发布任务写进 outbox,未知平台被过滤', async () => {
     articleMd: '# 正文',
     images: {},
     platforms: ['weixin'],
-    coverFocus: { x: 0.5, y: 0.5 },
+    coverCrop: { x1: 0.2, y1: 0.2, x2: 0.8, y2: 0.8 },
   })
   const rawNoCover = JSON.parse(await readFile(noCover.file, 'utf8'))
-  assert.equal(rawNoCover.coverFocus, undefined)
+  assert.equal(rawNoCover.coverCrop, undefined, '没有封面时框选省略(没有裁剪对象)')
 })
 
 test('发布回执落成作品 dispatches,投递成功即发布', async () => {
