@@ -1,6 +1,7 @@
 import Defuddle from 'defuddle'
 import { createLogger } from '../logger'
 import { detectCodeLang } from '../code-language'
+import { findInnerLineNumberColumns } from '../line-number-columns'
 
 const logger = createLogger('Reader')
 
@@ -124,7 +125,10 @@ function backupAndReplaceCodeBlocks(): ElementBackup[] {
   ].join(', ')
 
   document.querySelectorAll('pre').forEach((pre) => {
-    const gutterEls = pre.querySelectorAll(GUTTER_SELECTORS)
+    const gutterEls = Array.from(new Set([
+      ...Array.from(pre.querySelectorAll(GUTTER_SELECTORS)),
+      ...findInnerLineNumberColumns(pre),
+    ]))
     gutterEls.forEach(el => (el as HTMLElement).style.display = 'none')
 
     const code = pre.querySelector('code')

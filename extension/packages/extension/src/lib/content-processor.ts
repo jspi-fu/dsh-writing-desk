@@ -1,6 +1,7 @@
 import { htmlToMarkdownNative, markdownToHtml, SOURCE_LINK_REMOVE_DOMAINS, SOURCE_LINK_REDIRECT_RULES, type PreprocessConfig } from '@wechatsync/core'
 import { createLogger } from './logger'
 import { detectCodeLang } from './code-language'
+import { findInnerLineNumberColumns } from './line-number-columns'
 
 const logger = createLogger('ContentProcessor')
 
@@ -333,6 +334,7 @@ function processCodeBlocks(container: HTMLElement, source?: Element): void {
       const original = sourceBlocks?.[index]
       const lang = detectCodeLang(pre)
       pre.querySelectorAll(embeddedGutter).forEach(gutter => gutter.remove())
+      findInnerLineNumberColumns(pre).forEach(el => el.remove())
       const linesContainer = findCodeLinesContainer(pre)
       const hasBreaks = !!pre.querySelector('br')
       pre.querySelectorAll('br').forEach(br => br.replaceWith('\n'))
