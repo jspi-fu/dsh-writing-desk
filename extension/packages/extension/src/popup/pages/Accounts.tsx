@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
-import { ArrowLeft, Globe, Loader2, Plus, Trash2, Check, X, RefreshCw, ChevronRight } from 'lucide-react'
+import { ArrowLeft, Globe, Loader2, Plus, Trash2, Check, X, Clock, RefreshCw, ChevronRight } from 'lucide-react'
 import { platformDisplayName } from '@/lib/platform-names'
 import { translateAdapterError } from '@/lib/i18n'
+import { listUnresolvedCmsAccounts, resolveLegacyCmsAccount, type UnresolvedCmsAccount } from '@/lib/migration'
 import { Button } from '../components/ui/Button'
 import { useCMSStore, type CMSType } from '../stores/cms'
 import { useI18n } from '../LocaleProvider'
@@ -12,15 +13,6 @@ interface PlatformStatus {
   homepage: string
   isAuthenticated: boolean
   username?: string
-}
-
-interface CMSAccount {
-  id: string
-  name: string
-  type: string
-  url: string
-  isConnected?: boolean
-  lastError?: string
 }
 
 const cmsOptions: { id: CMSType; name: string; description: string; icon?: string }[] = [
@@ -76,12 +68,33 @@ function PlatformRow({ platform, isLast }: { platform: PlatformStatus; isLast: b
 
 export function AccountsPage() {
   const { t } = useI18n()
-  const { addAccount, testConnection } = useCMSStore()
+  const { accounts: cmsAccounts, loadAccounts, addAccount, removeAccount, testConnection } = useCMSStore()
 
   const [platforms, setPlatforms] = useState<PlatformStatus[]>([])
   const [platformsLoading, setPlatformsLoading] = useState(true)
   const [platformsError, setPlatformsError] = useState('')
-  const [cmsAccounts, setCmsAccounts] = useState<CMSAccount[]>([])
+  const [deleteError, setDeleteError] = useState(false)
+  const [unresolved, setUnresolved] = useState<UnresolvedCmsAccount[]>([])
+  const [legacyError, setLegacyError] = useState(false)
+  const [resolving, setResolving] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState<string | null>(null)
+
+  const readLegacy = async () => {
+    setLegacyError(false)
+    try { setUnresolved(await listUnresolvedCmsAccounts()) } catch { setLegacyError(true) }
+  }
+
+  const resolveLegacy = async (id: string, action: 'restore' | 'discard') => {
+    setResolving(true)
+    setLegacyError(false)
+    try {
+      setUnresolved(await resolveLegacyCmsAccount(id, action))
+      setConfirmDiscard(null)
+      await loadAccounts()
+      if (action === 'restore') refreshTargets()
+    } catch { setLegacyError(true) }
+    finally { setResolving(false) }
+  }
 
   // CMS form state
   const [step, setStep] = useState<'list' | 'add-cms-select' | 'add-cms-config'>('list')
@@ -124,12 +137,13 @@ export function AccountsPage() {
 
   useEffect(() => {
     // Cache first, then live refresh（缓存回调不覆盖已到达的新回包）
-    chrome.storage.local.get(['platformListCache', 'cmsAccounts'], (result) => {
+    void loadAccounts()
+    void readLegacy()
+    chrome.storage.local.get('platformListCache', (result) => {
       if (result.platformListCache?.length) {
         setPlatforms(prev => prev.length ? prev : mapPlatforms(result.platformListCache))
         setPlatformsLoading(false)
       }
-      setCmsAccounts(result.cmsAccounts || [])
     })
 
     loadPlatforms()
@@ -140,22 +154,24 @@ export function AccountsPage() {
   }
 
   const deleteCmsAccount = async (id: string) => {
-    const storage = await chrome.storage.local.get('cmsAccounts')
-    const updated = (storage.cmsAccounts || []).filter((a: CMSAccount) => a.id !== id)
-    await chrome.storage.local.set({ cmsAccounts: updated })
-    await chrome.storage.local.remove(`cms_pwd_${id}`)
-    setCmsAccounts(updated)
-    refreshTargets()
+    setDeleteError(false)
+    try {
+      await removeAccount(id)
+      refreshTargets()
+    } catch {
+      setDeleteError(true)
+    }
   }
 
   // 测试已有站点:连接状态写回 storage,工作台的自建站目标随之更新
   const testCmsAccount = async (id: string) => {
     setTestingId(id)
-    await testConnection(id)
-    const storage = await chrome.storage.local.get('cmsAccounts')
-    setCmsAccounts(storage.cmsAccounts || [])
-    setTestingId(null)
-    refreshTargets()
+    try {
+      await testConnection(id)
+      refreshTargets()
+    } finally {
+      setTestingId(null)
+    }
   }
 
   const handleSubmitCMS = async (e: React.FormEvent) => {
@@ -165,8 +181,6 @@ export function AccountsPage() {
     try {
       const result = await addAccount({ type: selectedCMS!, name: config.name, url: config.url, username: config.username, password: config.password })
       if (result.success) {
-        const storage = await chrome.storage.local.get('cmsAccounts')
-        setCmsAccounts(storage.cmsAccounts || [])
         setStep('list')
         setConfig({ url: '', username: '', password: '', name: '' })
         setSelectedCMS(null)
@@ -308,6 +322,31 @@ export function AccountsPage() {
         {/* Divider */}
         {platforms.length > 0 && <div className="mx-4 my-1 border-t" />}
 
+        {(legacyError || unresolved.length > 0) && (
+          <section className="px-4 py-2" aria-label={t('待确认的旧账号')}>
+            <h3 className="text-xs font-medium">{t('待确认的旧账号')}</h3>
+            {legacyError && <div role="alert" className="flex items-center gap-2 py-1 text-xs text-status-danger">
+              {t('旧账号处理未完成')}
+              <button className="text-primary hover:underline" onClick={() => void readLegacy()}>{t('重试')}</button>
+            </div>}
+            {unresolved.length > 0 && <p className="my-1 text-xs text-muted-foreground">{t('旧版未记录这些账号是否已删除。它们尚未启用。')}</p>}
+            {unresolved.map(account => (
+              <div key={account.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/40 py-2 text-xs">
+                <span className="min-w-0 flex-1 break-all">{account.username} · {account.host || account.type}</span>
+                <span className="flex flex-wrap items-center gap-2">
+                  {confirmDiscard === account.id ? <>
+                    <button disabled={resolving} className="py-1 text-status-danger hover:underline" onClick={() => void resolveLegacy(account.id, 'discard')}>{t('确认永久丢弃')}</button>
+                    <button disabled={resolving} className="py-1 hover:underline" onClick={() => setConfirmDiscard(null)}>{t('取消')}</button>
+                  </> : <>
+                    <button disabled={resolving} className="py-1 text-primary hover:underline" onClick={() => void resolveLegacy(account.id, 'restore')}>{t('恢复为待验证')}</button>
+                    <button disabled={resolving} className="p-1 text-muted-foreground hover:text-status-danger" aria-label={t('丢弃')} title={t('丢弃')} onClick={() => setConfirmDiscard(account.id)}><Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} /></button>
+                  </>}
+                </span>
+              </div>
+            ))}
+          </section>
+        )}
+
         {/* CMS accounts:平台状态未定时不同时渲染空态,避免「转圈 + 暂无」同屏 */}
         {!platformsLoading && (
           <div className="px-4 pt-2 pb-4">
@@ -322,6 +361,7 @@ export function AccountsPage() {
               </button>
             </div>
 
+            {deleteError && <p role="alert" className="text-xs text-status-danger">{t('删除失败')}</p>}
             {cmsAccounts.length === 0 ? (
               <p className="py-5 text-center text-xs text-muted-foreground">{t('暂无自建站点')}</p>
             ) : (
@@ -331,15 +371,16 @@ export function AccountsPage() {
                     key={account.id}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-border bg-card"
                   >
-                    <span className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 ${account.isConnected ? 'bg-status-published/10' : 'bg-status-danger/10'}`}>
-                      {account.isConnected
-                        ? <Check className="w-3 h-3 text-status-published"  strokeWidth={1.6} />
-                        : <X className="w-3 h-3 text-status-danger"  strokeWidth={1.6} />}
+                    <span aria-hidden="true" className="w-5 h-5 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
+                      {account.connectionStatus === 'verified' ? <Check className="w-3 h-3 text-status-published" />
+                        : account.connectionStatus === 'failed' ? <X className="w-3 h-3 text-status-danger" />
+                        : <Clock className="w-3 h-3 text-muted-foreground" />}
                     </span>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm truncate">{account.name}</p>
-                      <p className={`text-[11px] truncate ${account.isConnected ? 'text-muted-foreground' : 'text-status-danger'}`}>
-                        {account.isConnected ? account.url : (account.lastError || t('未连接'))}
+                      <p className={`text-[11px] truncate ${account.connectionStatus === 'failed' ? 'text-status-danger' : 'text-muted-foreground'}`}>
+                        {account.connectionStatus === 'verified' ? t('已连接') : account.connectionStatus === 'failed' ? t('连接失败') : t('待验证')}
+                        {' · '}{account.connectionStatus === 'failed' && account.lastError ? translateAdapterError(account.lastError) : account.url}
                       </p>
                     </div>
                     {confirmingDelete === account.id ? (

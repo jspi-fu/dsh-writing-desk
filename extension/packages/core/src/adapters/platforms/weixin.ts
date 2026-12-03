@@ -6,8 +6,26 @@ import type { Article, AuthResult, SyncResult, PlatformMeta, CoverCrop, CoverCro
 import type { PublishOptions } from '../types'
 import { createLogger } from '../../lib/logger'
 import juice from 'juice'
+import { z } from 'zod'
 
 const logger = createLogger('Weixin')
+
+interface SaveResponse {
+  appMsgId?: string
+  ret?: number
+  errcode?: number
+  errmsg?: string
+  base_resp?: { ret?: number; err_msg?: string }
+}
+
+const ipAddress = z.string().ip()
+
+function reportedIp(message?: string): string | undefined {
+  if (typeof message !== 'string') return undefined
+  return message.split(/[\s,;，；、()[\]"'=]+/)
+    .map(word => word.replace(/^ipv?[46]?:/i, ''))
+    .find(word => ipAddress.safeParse(word).success)
+}
 
 interface WeixinMeta {
   token: string
@@ -157,43 +175,41 @@ export class WeixinAdapter extends CodeAdapter {
       }
 
       // 微信到微信：使用原始 HTML，跳过所有处理
-      let content = (article.source?.platform === 'weixin' && (article as any).rawHtml)
-        ? (article as any).rawHtml
-        : (article.html || '')
+      const rawHtml = (article as Article & { rawHtml?: string }).rawHtml
+      const content = (article.source?.platform === 'weixin' && rawHtml) || article.html || ''
+      let images = { content, retained: 0, missing: 0 }
 
       if (article.source?.platform === 'weixin') {
         logger.info('Source is WeChat, using raw HTML, skipping content processing')
       } else {
-        content = this.processLatex(content)
-        content = this.stripExternalLinks(content)
-        content = await this.processImages(
-          content,
+        images = await this.processImagesWithReport(
+          this.stripExternalLinks(this.processLatex(content)),
           (src) => this.uploadImageByUrl(src),
           {
             skipPatterns: ['mmbiz.qpic.cn', 'mmbiz.qlogo.cn'],
             onProgress: options?.onImageProgress,
           }
         )
-        content = this.processContent(content)
+        images.content = this.processContent(images.content)
       }
 
       // 封面与摘要:cover 是 data URI(桥接侧已把资产引用内联)或 http(s) 地址,
       // 上传后按公众号两个真实封面比例(2.35:1 / 1:1)裁剪回填表单;失败只跳过封面。
       let coverFields: Record<string, string> = {}
+      let coverWarning: string | undefined
       if (article.source?.platform !== 'weixin' && article.cover) {
         try {
           const cover = await this.uploadCoverWithCrops(article.cover, article.coverCrops)
-          if (cover) {
-            coverFields = {
-              cdn_url0: cover.cdnUrl,
-              cdn_235_1_url0: cover.cdn235 || cover.cdnUrl,
-              cdn_1_1_url0: cover.cdn11,
-              cdn_url_back0: cover.cdn11 || cover.cdnUrl,
-              crop_list0: JSON.stringify({ crop_list: cover.rects }),
-            }
+          coverFields = {
+            cdn_url0: cover.cdn235,
+            cdn_235_1_url0: cover.cdn235,
+            cdn_1_1_url0: cover.cdn11,
+            cdn_url_back0: cover.cdn11,
+            crop_list0: JSON.stringify({ crop_list: cover.rects }),
           }
-        } catch (error) {
-          logger.warn('Cover upload failed, publishing without cover:', error)
+        } catch {
+          coverWarning = '封面未添加，请在公众号草稿中手动补上封面。'
+          logger.warn('Cover upload failed, publishing without cover')
         }
       }
 
@@ -223,7 +239,7 @@ export class WeixinAdapter extends CodeAdapter {
         writerid0: '0',
         fileid0: '',
         ...digestFields,
-        content0: content,
+        content0: images.content,
         sourceurl0: '',
         need_open_comment0: '1',
         only_fans_can_comment0: '0',
@@ -282,13 +298,7 @@ export class WeixinAdapter extends CodeAdapter {
         }
       )
 
-      const res = await response.json() as {
-        appMsgId?: string
-        ret?: number
-        base_resp?: { ret: number; err_msg?: string }
-      }
-
-      logger.debug(' Save response:', res)
+      const res = await response.json() as SaveResponse
 
       if (!res.appMsgId) {
         const errMsg = this.formatError(res)
@@ -297,26 +307,28 @@ export class WeixinAdapter extends CodeAdapter {
 
       const draftUrl = `https://mp.weixin.qq.com/cgi-bin/appmsg?t=media/appmsg_edit&action=edit&type=77&appmsgid=${res.appMsgId}&token=${this.weixinMeta!.token}&lang=zh_CN`
 
-      return this.createResult(true, {
-        postId: res.appMsgId,
-        postUrl: draftUrl,
-        draftOnly: options?.draftOnly ?? true,
-      })
+      const draft = this.savedDraft(res.appMsgId, draftUrl, images)
+      if (!coverWarning) return draft
+      return draft.success
+        ? { ...draft, message: coverWarning }
+        : { ...draft, error: `${draft.error} ${coverWarning}` }
     }).catch((error) => this.createResult(false, {
       error: (error as Error).message,
     }))
   }
 
-  protected async uploadImageByUrl(src: string): Promise<ImageUploadResult> {
-    if (!this.weixinMeta) {
-      throw new Error('未登录')
-    }
+  private async fetchImageBlob(src: string): Promise<Blob> {
+    const response = await fetch(src)
+    if (!response.ok) throw new Error(`图片下载失败 (HTTP ${response.status})`)
+    return response.blob()
+  }
 
-    const imageResponse = await fetch(src)
-    if (!imageResponse.ok) {
-      throw new Error('图片下载失败: ' + src)
-    }
-    const imageBlob = await imageResponse.blob()
+  protected async uploadImageByUrl(src: string): Promise<ImageUploadResult> {
+    return this.uploadImageBlob(await this.fetchImageBlob(src))
+  }
+
+  private async uploadImageBlob(imageBlob: Blob): Promise<ImageUploadResult> {
+    if (!this.weixinMeta) throw new Error('未登录')
 
     const formData = new FormData()
     const timestamp = Date.now()
@@ -347,10 +359,8 @@ export class WeixinAdapter extends CodeAdapter {
       base_resp?: { err_msg: string; ret: number }
     }
 
-    logger.debug(' Image upload response:', res)
-
-    if (res.base_resp?.err_msg !== 'ok' || !res.cdn_url) {
-      throw new Error('图片上传失败: ' + src)
+    if (!response.ok || res.base_resp?.err_msg !== 'ok' || !res.cdn_url) {
+      throw new Error('图片上传失败')
     }
 
     return {
@@ -421,25 +431,25 @@ export class WeixinAdapter extends CodeAdapter {
     coverUri: string,
     coverCrops?: CoverCrops,
   ): Promise<{
-    cdnUrl: string
     cdn235: string
     cdn11: string
     /** 实际用到的裁剪矩形,回填 crop_list0(公众号按它记住两个封面位的裁切) */
     rects: Array<{ ratio: string; x1: number; y1: number; x2: number; y2: number }>
-  } | null> {
+  }> {
     if (!this.weixinMeta) throw new Error('未登录')
     const { token } = this.weixinMeta
 
-    // 1) 封面先走素材上传,拿到cdn_url与真实尺寸
-    const upload = await this.uploadImageByUrl(coverUri)
-    const size = await this.fetchImageSize(coverUri)
-    if (!size) return null
-    const { width, height } = size
+    const blob = await this.fetchImageBlob(coverUri)
+    const bitmap = await createImageBitmap(blob)
+    const { width, height } = bitmap
+    bitmap.close()
+    if (!width || !height) throw new Error('封面尺寸无效')
     const aspect = width / height
+    const upload = await this.uploadImageBlob(blob)
 
-    const ratios: Array<{ crop: keyof CoverCrops; cdn: 'cdn235' | 'cdn11'; ratio: number; name: string }> = [
-      { crop: 'head', cdn: 'cdn235', ratio: 2.35, name: '2_35_1' },
-      { crop: 'card', cdn: 'cdn11', ratio: 1, name: '1_1' },
+    const ratios: Array<{ crop: keyof CoverCrops; ratio: number; name: string }> = [
+      { crop: 'head', ratio: 2.35, name: '2_35_1' },
+      { crop: 'card', ratio: 1, name: '1_1' },
     ]
     const crops = ratios.map(({ crop, ratio }) => {
       const locked = lockCrop(coverCrops?.[crop])
@@ -475,34 +485,24 @@ export class WeixinAdapter extends CodeAdapter {
       base_resp?: { err_msg?: string }
       result?: Array<{ cdnurl?: string; file_id?: number }>
     }
-    if (res.base_resp?.err_msg !== 'ok' || !Array.isArray(res.result)) return null
-
-    const byIndex: Record<'cdn235' | 'cdn11', string> = { cdn235: '', cdn11: '' }
-    res.result.forEach((item, index) => {
-      const key = ratios[index]?.cdn
-      if (key && item?.cdnurl) byIndex[key] = item.cdnurl
-    })
-    // 头图缺失时退 1:1 再退原图
+    const cdn235 = res.result?.[0]?.cdnurl
+    const cdn11 = res.result?.[1]?.cdnurl
+    if (!response.ok || res.base_resp?.err_msg !== 'ok' || !cdn235 || !cdn11) {
+      throw new Error('公众号未返回完整的封面裁剪结果')
+    }
     return {
-      cdnUrl: byIndex.cdn235 || byIndex.cdn11 || upload.url,
-      cdn235: byIndex.cdn235,
-      cdn11: byIndex.cdn11,
+      cdn235,
+      cdn11,
       rects: ratios.map(({ name }, index) => ({ ratio: name, ...crops[index] })),
     }
   }
 
-  /** 读图片真实尺寸,量不到(非图片/解码失败)时返回 null,调用方放弃裁剪。 */
-  private fetchImageSize(src: string): Promise<{ width: number; height: number } | null> {
-    return new Promise((resolve) => {
-      const image = new Image()
-      image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight })
-      image.onerror = () => resolve(null)
-      image.src = src
-    })
-  }
-
-  private formatError(res: { ret?: number; base_resp?: { ret: number } }): string {
-    const ret = res.ret ?? res.base_resp?.ret
+  private formatError(res: SaveResponse): string {
+    const ret = res.ret ?? res.errcode ?? res.base_resp?.ret
+    if (ret === 40164) {
+      const ip = reportedIp(res.errmsg) ?? reportedIp(res.base_resp?.err_msg)
+      return `本机 IP 不在公众号后台的 IP 白名单里，请到公众号后台「安全中心」把${ip ? ` ${ip} ` : '当前 IP '}加入白名单后重试`
+    }
 
     const errorMap: Record<number, string> = {
       [-6]: '请输入验证码',
@@ -514,7 +514,6 @@ export class WeixinAdapter extends CodeAdapter {
       [-206]: '服务负荷过大，请稍后重试',
       [200002]: '参数错误，请注意备份内容后重试',
       [200003]: '登录态超时，请重新登录',
-      [40164]: '本机 IP 不在公众号后台的 IP 白名单里，请到公众号后台「安全中心」把当前 IP 加入白名单后重试',
       [412]: '图文中含非法外链',
       [62752]: '可能含有具备安全风险的链接，请检查',
       [64502]: '你输入的微信号不存在',

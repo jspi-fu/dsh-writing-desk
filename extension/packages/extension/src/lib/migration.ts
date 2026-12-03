@@ -1,136 +1,117 @@
-/**
- * 数据迁移模块
- * 从旧版本 (v1.x) 迁移到新版本 (v2.x)
- */
-import { createLogger } from './logger'
-
-const logger = createLogger('Migration')
+import { cmsAccountId, type CmsProtocol } from './cms-id'
+import { migrateCmsAccountIds, passwordKey, RETIRED, retiredCmsIds, storedCmsAccounts, withCmsAccountLock, type StoredCmsAccount } from './cms-accounts'
 
 const MIGRATION_KEY = 'v2_migration_done'
+const SOURCE_KEY = 'accounts'
 
-interface OldAccount {
-  uid: string
-  type: 'wordpress' | 'typecho'
-  params: {
-    wpUrl: string
-    wpUser: string
-    wpPwd: string
-    meta?: {
-      blogName?: string
-    }
-  }
-  title?: string
+type LegacySite = { type: CmsProtocol; url: string; username: string; name: string; password: string }
+export type UnresolvedCmsAccount = { id: string; host: string; username: string; type: CmsProtocol }
+type Resolution = { id: string; action: 'restore' | 'discard' }
+
+function readLegacySites(raw: string | null) {
+  if (raw === null) return []
+  let rows: unknown
+  try { rows = JSON.parse(raw) } catch { throw new Error('Unreadable legacy CMS accounts') }
+  if (!Array.isArray(rows)) throw new Error('Invalid legacy CMS accounts')
+  return rows.map(original => {
+    const p = original?.params
+    if (!['wordpress', 'typecho'].includes(original?.type) || typeof p?.wpUrl !== 'string' || !p.wpUrl.trim() ||
+      typeof p.wpUser !== 'string' || typeof p.wpPwd !== 'string') throw new Error('Invalid legacy CMS account')
+    const site: LegacySite = { type: original.type, name: original.title || p.meta?.blogName || p.wpUrl, url: p.wpUrl, username: p.wpUser, password: p.wpPwd }
+    return { original, site, id: cmsAccountId(site) }
+  })
 }
 
-interface NewCMSAccount {
-  id: string
-  type: 'wordpress' | 'typecho' | 'metaweblog'
-  name: string
-  url: string
-  username: string
-  isConnected: boolean
+function describeAccount(id: string, { type, username, url }: LegacySite): UnresolvedCmsAccount {
+  let host = ''
+  try { host = new URL(url).host } catch {}
+  return { id, type, username, host }
 }
 
-/**
- * 检查并执行迁移
- * 在 popup 页面加载时调用（因为需要访问 localStorage）
- */
-export async function checkAndMigrate(): Promise<void> {
-  try {
-    // 检查是否已迁移
-    const storage = await chrome.storage.local.get(MIGRATION_KEY)
-    if (storage[MIGRATION_KEY]) {
-      logger.debug('Migration already done, skipping')
-      return
+async function reconcileLegacy(resolution?: Resolution) {
+  const idsChanged = await migrateCmsAccountIds()
+  return withCmsAccountLock(async () => {
+    const raw = localStorage.getItem(SOURCE_KEY)
+    const rows = readLegacySites(raw)
+    const legacy = new Map(rows.map(({ id, site }) => [id, site]))
+    const storage = await chrome.storage.local.get([MIGRATION_KEY, 'cmsAccounts', RETIRED])
+    const accounts = storedCmsAccounts(storage.cmsAccounts)
+    const retired = new Set(retiredCmsIds(storage[RETIRED]))
+    const done = Boolean(storage[MIGRATION_KEY])
+    const expected = new Map<string, StoredCmsAccount>()
+    let changed = false
+    for (const account of accounts) {
+      if (account.connectionStatus) { expected.set(account.id, account); continue }
+      const status = account.lastError ? 'failed' : account.isConnected === true && !legacy.has(account.id) ? 'verified' : 'pending'
+      expected.set(account.id, { ...account, connectionStatus: status, isConnected: status === 'verified' })
+      changed = true
     }
-
-    // 检查 localStorage 中的旧数据
-    const oldAccountsStr = localStorage.getItem('accounts')
-    if (!oldAccountsStr) {
-      logger.debug('No old accounts found in localStorage')
-      await markMigrationDone()
-      return
-    }
-
-    const oldAccounts: OldAccount[] = JSON.parse(oldAccountsStr)
-    if (!oldAccounts.length) {
-      logger.debug('Old accounts array is empty')
-      await markMigrationDone()
-      return
-    }
-
-    logger.info(`Found ${oldAccounts.length} old accounts to migrate`)
-
-    // 获取现有的新版账户
-    const existingStorage = await chrome.storage.local.get('cmsAccounts')
-    const existingAccounts: NewCMSAccount[] = existingStorage.cmsAccounts || []
-
-    // 转换并合并
-    const migratedAccounts: NewCMSAccount[] = []
-    const passwordUpdates: Record<string, string> = {}
-
-    for (const oldAccount of oldAccounts) {
-      // 检查是否已存在（通过 URL 判断）
-      const exists = existingAccounts.some(
-        a => a.url === oldAccount.params.wpUrl
-      )
-      if (exists) {
-        logger.debug(`Account ${oldAccount.params.wpUrl} already exists, skipping`)
-        continue
+    const required: Record<string, string> = {}
+    const keys = [...legacy.keys()].map(passwordKey)
+    const saved = keys.length ? await chrome.storage.local.get(keys) : {}
+    const copies: Record<string, string> = {}
+    const unresolved = new Map<string, UnresolvedCmsAccount>()
+    const orphanKeys: string[] = []
+    for (const [id, site] of legacy) {
+      const key = passwordKey(id)
+      if (!expected.has(id)) {
+        if (retired.has(id) || (done && resolution?.id === id && resolution.action === 'discard')) {
+          if (saved[key] !== undefined) orphanKeys.push(key)
+          continue
+        }
+        if (done && !(resolution?.id === id && resolution.action === 'restore')) {
+          unresolved.set(id, describeAccount(id, site))
+          continue
+        }
+        expected.set(id, { id, type: site.type, name: site.name, url: site.url, username: site.username, connectionStatus: 'pending', isConnected: false })
+        changed = true
       }
-
-      const id = `cms_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`
-      const newAccount: NewCMSAccount = {
-        id,
-        type: oldAccount.type,
-        name: oldAccount.title || oldAccount.params.meta?.blogName || oldAccount.params.wpUrl,
-        url: oldAccount.params.wpUrl,
-        username: oldAccount.params.wpUser,
-        isConnected: true, // 假设之前能用就是连接的
+      if (saved[key] !== undefined && typeof saved[key] !== 'string') throw new Error('Invalid saved CMS password')
+      required[key] = saved[key] || site.password
+      if (saved[key] !== required[key]) copies[key] = required[key]
+    }
+    const next = [...expected.values()]
+    if (changed || Object.keys(copies).length) await chrome.storage.local.set({ cmsAccounts: next, ...copies })
+    if (raw !== null) {
+      const persisted = await chrome.storage.local.get(['cmsAccounts', ...Object.keys(required)])
+      const actual = storedCmsAccounts(persisted.cmsAccounts)
+      const fields = ['id', 'name', 'type', 'url', 'username', 'connectionStatus', 'isConnected', 'lastError'] as const
+      if (actual.length !== next.length || next.some((row, i) => fields.some(f => row[f] !== actual[i][f])) ||
+        Object.entries(required).some(([key, value]) => persisted[key] !== value)) {
+        throw new Error('CMS migration write incomplete; source retained')
       }
-
-      migratedAccounts.push(newAccount)
-      passwordUpdates[`cms_pwd_${id}`] = oldAccount.params.wpPwd
-
-      logger.info(`Migrating account: ${newAccount.name} (${newAccount.type})`)
     }
-
-    if (migratedAccounts.length === 0) {
-      logger.info('No new accounts to migrate')
-      await markMigrationDone()
-      return
+    if (!done) await chrome.storage.local.set({ [MIGRATION_KEY]: Date.now() })
+    if (raw !== null) {
+      const verifySource = () => {
+        if (localStorage.getItem(SOURCE_KEY) !== raw) throw new Error('Legacy CMS accounts changed during migration')
+      }
+      if (orphanKeys.length) {
+        verifySource()
+        await chrome.storage.local.remove(orphanKeys)
+      }
+      const kept = rows.filter(({ id }) => unresolved.has(id))
+      verifySource()
+      if (!kept.length) localStorage.removeItem(SOURCE_KEY)
+      else if (kept.length !== rows.length) localStorage.setItem(SOURCE_KEY, JSON.stringify(kept.map(({ original }) => original)))
     }
-
-    // 保存迁移后的数据
-    const allAccounts = [...existingAccounts, ...migratedAccounts]
-    await chrome.storage.local.set({
-      cmsAccounts: allAccounts,
-      ...passwordUpdates,
-    })
-
-    logger.info(`Successfully migrated ${migratedAccounts.length} accounts`)
-
-    // 标记迁移完成
-    await markMigrationDone()
-
-    // 可选：清理旧数据（或保留作为备份）
-    // localStorage.removeItem('accounts')
-
-  } catch (error) {
-    logger.error('Migration failed:', error)
-    // 不标记为完成，下次还会尝试
-  }
+    if (storage[RETIRED] !== undefined) await chrome.storage.local.remove(RETIRED)
+    return { changed: idsChanged || changed, unresolved: [...unresolved.values()] }
+  })
 }
 
-async function markMigrationDone(): Promise<void> {
-  await chrome.storage.local.set({ [MIGRATION_KEY]: Date.now() })
-  logger.debug('Migration marked as done')
+export async function checkAndMigrate(): Promise<boolean> {
+  return (await reconcileLegacy()).changed
 }
 
-/**
- * 重置迁移状态（用于调试）
- */
+export async function listUnresolvedCmsAccounts(): Promise<UnresolvedCmsAccount[]> {
+  return (await reconcileLegacy()).unresolved
+}
+
+export async function resolveLegacyCmsAccount(id: string, action: Resolution['action']): Promise<UnresolvedCmsAccount[]> {
+  return (await reconcileLegacy({ id, action })).unresolved
+}
+
 export async function resetMigration(): Promise<void> {
   await chrome.storage.local.remove(MIGRATION_KEY)
-  logger.info('Migration status reset')
 }

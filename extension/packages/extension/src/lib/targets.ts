@@ -88,7 +88,7 @@ export function buildTargetSnapshot(input: {
       name: str(record.name, 100) || id,
       url: str(record.url, 500),
       username: str(record.username, 200),
-      connected: record.isConnected === true,
+      connected: record.connectionStatus === 'verified',
     })
     if (cms.length >= MAX_SITES) break
   }

@@ -43,6 +43,20 @@ describe('NM protocol', () => {
     expect(inlineImageRefs(html, images)).toBe('<img src="data:image/jpeg;base64,eno=" />')
   })
 
+  it('仅将微信的成功降级提示透传为警告；不完整草稿保留错误与链接', () => {
+    const url = 'https://example.test/drafts/1'
+    const rows = mapDispatchResults(['weixin', 'xiaohongshu', 'juejin'], [
+      { platform: 'weixin', success: true, postUrl: url, message: ' 封面未添加 ' },
+      { platform: 'xiaohongshu', success: true, message: '已存草稿' },
+      { platform: 'juejin', success: false, postUrl: url, error: '图片未转存' },
+    ])
+    expect(rows).toEqual([
+      { platform: 'weixin', ok: true, url, warning: '封面未添加' },
+      { platform: 'xiaohongshu', ok: true },
+      { platform: 'juejin', ok: false, url, error: '图片未转存' },
+    ])
+  })
+
   it('投递结果映射:成功带草稿链接,缺行按失败补齐,失败带错误', () => {
     const rows = mapDispatchResults(['zhihu', 'juejin'], [
       { platform: 'zhihu', success: true, postUrl: 'https://zhuanlan.zhihu.com/p/1/edit' },

@@ -22,7 +22,7 @@ describe('buildTargetSnapshot', () => {
         name: '我的博客',
         url: 'https://blog.example.com',
         username: 'me',
-        isConnected: true,
+        connectionStatus: 'verified',
         password: 'secret',
       }],
     })

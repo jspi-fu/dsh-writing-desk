@@ -50,6 +50,7 @@ export interface DispatchResultRow {
   platformName?: string
   ok: boolean
   url?: string
+  warning?: string
   error?: string
 }
 
@@ -104,10 +105,14 @@ export function mapDispatchResults(
   return platforms.map((platform) => {
     const row = list.find((candidate: unknown) =>
       typeof candidate === 'object' && candidate !== null && (candidate as { platform?: unknown }).platform === platform)
-    const typed = row as { success?: unknown; postUrl?: unknown; error?: unknown; platformName?: unknown } | undefined
+    const typed = row as { success?: unknown; postUrl?: unknown; error?: unknown; message?: unknown; platformName?: unknown } | undefined
     const mapped: DispatchResultRow = { platform, ok: typed?.success === true }
     if (typeof typed?.platformName === 'string' && typed.platformName) mapped.platformName = typed.platformName.slice(0, 100)
     if (typeof typed?.postUrl === 'string' && typed.postUrl) mapped.url = typed.postUrl
+    // 微信仅在封面被跳过时返回 message；其它平台的 message 可能只是普通成功提示。
+    if (platform === 'weixin' && mapped.ok && typeof typed?.message === 'string' && typed.message.trim()) {
+      mapped.warning = typed.message.trim().slice(0, 200)
+    }
     if (typed?.success !== true) {
       mapped.error = typeof typed?.error === 'string' && typed.error ? typed.error : 'no result'
     }

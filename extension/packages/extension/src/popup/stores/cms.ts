@@ -1,30 +1,38 @@
 import { create } from 'zustand'
 import { createLogger } from '../../lib/logger'
 import { cmsAccountId, type CmsProtocol } from '../../lib/cms-id'
+import { passwordKey, replaceCmsAccounts, storedCmsAccounts, withCmsAccountLock, type StoredCmsAccount } from '../../lib/cms-accounts'
+import { checkAndMigrate } from '../../lib/migration'
 
 const logger = createLogger('CMSStore')
-
 export type CMSType = CmsProtocol
-
-export interface CMSAccount {
-  id: string
-  type: CMSType
-  name: string
-  url: string
-  username: string
-  // 密码存储在 chrome.storage.local 中，不在状态里
-  isConnected: boolean
-  lastError?: string
-}
+export type CMSAccount = StoredCmsAccount
+type SiteInput = Pick<CMSAccount, 'type' | 'name' | 'url' | 'username'> & { password: string }
+type ProbeResult = { success: boolean; error?: string }
 
 interface CMSState {
   accounts: CMSAccount[]
   loading: boolean
-
   loadAccounts: () => Promise<void>
-  addAccount: (account: Omit<CMSAccount, 'id' | 'isConnected'> & { password: string }) => Promise<{ success: boolean; error?: string }>
+  addAccount: (account: SiteInput) => Promise<ProbeResult>
   removeAccount: (id: string) => Promise<void>
-  testConnection: (id: string) => Promise<{ success: boolean; error?: string }>
+  testConnection: (id: string) => Promise<ProbeResult>
+}
+
+async function readAccounts(): Promise<CMSAccount[]> {
+  return storedCmsAccounts((await chrome.storage.local.get('cmsAccounts')).cmsAccounts)
+}
+
+async function probe(site: Pick<CMSAccount, 'type' | 'url' | 'username'>, password: string): Promise<ProbeResult> {
+  if (!password) return { success: false, error: '密码未找到，请重新添加账户' }
+  try {
+    const { type, url, username } = site
+    const result = await chrome.runtime.sendMessage({ type: 'TEST_CMS_CONNECTION', payload: { type, url, username, password } })
+    if (result?.success === true) return { success: true }
+    return { success: false, error: result?.error || '连接失败' }
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : '连接失败' }
+  }
 }
 
 export const useCMSStore = create<CMSState>((set) => ({
@@ -34,111 +42,70 @@ export const useCMSStore = create<CMSState>((set) => ({
   loadAccounts: async () => {
     set({ loading: true })
     try {
-      const storage = await chrome.storage.local.get('cmsAccounts')
-      const accounts = storage.cmsAccounts || []
-      set({ accounts, loading: false })
-    } catch (error) {
-      logger.error('Failed to load CMS accounts:', error)
+      set({ accounts: await readAccounts() })
+    } catch {
+      logger.error('Failed to load CMS accounts')
+    } finally {
       set({ loading: false })
     }
   },
 
-  addAccount: async (accountData) => {
+  addAccount: async ({ password, ...site }) => {
     try {
-      // 直接从 storage 读取，避免 Zustand state 未加载导致覆盖
-      const storage = await chrome.storage.local.get('cmsAccounts')
-      const accounts: CMSAccount[] = storage.cmsAccounts || []
-      const id = cmsAccountId({ type: accountData.type, url: accountData.url, username: accountData.username })
-      if (accounts.some(account => account.id === id)) {
-        return { success: false, error: '这个站点已经添加过了' }
-      }
-
-      const newAccount: CMSAccount = {
-        id,
-        type: accountData.type,
-        name: accountData.name,
-        url: accountData.url,
-        username: accountData.username,
-        isConnected: false,
-      }
-
-      // 测试连接
-      const testResult = await chrome.runtime.sendMessage({
-        type: 'TEST_CMS_CONNECTION',
-        payload: {
-          type: accountData.type,
-          url: accountData.url,
-          username: accountData.username,
-          password: accountData.password,
-        },
+      const id = cmsAccountId(site)
+      const duplicate = { success: false, error: '这个站点已经添加过了' }
+      if ((await readAccounts()).some(a => a.id === id)) return duplicate
+      const result = await probe(site, password)
+      if (!result.success) return result
+      return await withCmsAccountLock(async () => {
+        const accounts = await readAccounts()
+        if (accounts.some(a => a.id === id)) return duplicate
+        const next: CMSAccount[] = [...accounts, { ...site, id, connectionStatus: 'verified', isConnected: true }]
+        await chrome.storage.local.set({ cmsAccounts: next, [passwordKey(id)]: password })
+        set({ accounts: next })
+        return result
       })
-
-      if (!testResult.success) {
-        return { success: false, error: testResult.error || '连接失败' }
-      }
-
-      newAccount.isConnected = true
-
-      // 保存账户信息
-      const updatedAccounts = [...accounts, newAccount]
-      await chrome.storage.local.set({ cmsAccounts: updatedAccounts })
-
-      // 单独保存密码 (加密存储)
-      await chrome.storage.local.set({ [`cms_pwd_${id}`]: accountData.password })
-
-      set({ accounts: updatedAccounts })
-      return { success: true }
     } catch (error) {
       return { success: false, error: (error as Error).message }
     }
   },
 
-  removeAccount: async (id: string) => {
-    try {
-      // 直接从 storage 读取，避免 state 未加载导致覆盖
-      const storage = await chrome.storage.local.get('cmsAccounts')
-      const accounts: CMSAccount[] = storage.cmsAccounts || []
-      const updatedAccounts = accounts.filter(a => a.id !== id)
-      await chrome.storage.local.set({ cmsAccounts: updatedAccounts })
-      await chrome.storage.local.remove(`cms_pwd_${id}`)
-      set({ accounts: updatedAccounts })
-    } catch (error) {
-      logger.error('Failed to remove CMS account:', error)
-    }
+  removeAccount: async id => {
+    // A previous migration or cleanup may have failed. Don't report deletion
+    // while the v1 copy still exists (or could resurrect this account).
+    await checkAndMigrate()
+    await withCmsAccountLock(async () => {
+      const accounts = await readAccounts()
+      const next = accounts.filter(a => a.id !== id)
+      await replaceCmsAccounts(next, [id])
+      set({ accounts: next })
+    })
   },
 
-  testConnection: async (id: string) => {
+  testConnection: async id => {
     try {
-      // 直接从 storage 读取，确保数据最新
-      const storage = await chrome.storage.local.get(['cmsAccounts', `cms_pwd_${id}`])
-      const accounts: CMSAccount[] = storage.cmsAccounts || []
-      const account = accounts.find(a => a.id === id)
-      if (!account) {
-        return { success: false, error: '账户不存在' }
-      }
-
-      const password = storage[`cms_pwd_${id}`]
-
-      const result = await chrome.runtime.sendMessage({
-        type: 'TEST_CMS_CONNECTION',
-        payload: {
-          type: account.type,
-          url: account.url,
-          username: account.username,
-          password,
-        },
+      const key = passwordKey(id)
+      const storage = await chrome.storage.local.get(['cmsAccounts', key])
+      const account = storedCmsAccounts(storage.cmsAccounts).find(a => a.id === id)
+      if (!account) return { success: false, error: '账户不存在' }
+      const result = await probe(account, storage[key])
+      return await withCmsAccountLock(async () => {
+        // Re-read after network I/O: a test must not resurrect a deleted account
+        // or overwrite a concurrently added site or rotated password.
+        const latest = await chrome.storage.local.get(['cmsAccounts', key])
+        const accounts = storedCmsAccounts(latest.cmsAccounts)
+        if (!accounts.some(a => a.id === id) || latest[key] !== storage[key]) return { success: false, error: '账户不存在' }
+        const next = accounts.map((a): CMSAccount => {
+          if (a.id !== id) return a
+          const updated: CMSAccount = { ...a, isConnected: result.success, connectionStatus: result.success ? 'verified' : 'failed' }
+          if (result.success) delete updated.lastError
+          else updated.lastError = result.error
+          return updated
+        })
+        await chrome.storage.local.set({ cmsAccounts: next })
+        set({ accounts: next })
+        return result
       })
-
-      // 更新连接状态
-      const updatedAccounts = accounts.map(a =>
-        a.id === id
-          ? { ...a, isConnected: result.success, lastError: result.error }
-          : a
-      )
-      await chrome.storage.local.set({ cmsAccounts: updatedAccounts })
-      set({ accounts: updatedAccounts })
-
-      return result
     } catch (error) {
       return { success: false, error: (error as Error).message }
     }
