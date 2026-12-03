@@ -1,10 +1,52 @@
 /**
  * Turndown HTML→Markdown 转换测试
  */
-import { describe, it, expect } from 'vitest'
-import { createTurndownService, htmlToMarkdown } from '../turndown'
+import { describe, it, expect, vi } from 'vitest'
+import { parseHTML } from 'linkedom'
+import JSZip from 'jszip'
+import { ZipDownloadAdapter } from '../../adapters/platforms/zip-download'
+import type { RuntimeInterface } from '../../runtime/interface'
+import { createTurndownService, htmlToMarkdown, htmlToMarkdownNative, markdownToHtml } from '../turndown'
 
 describe('htmlToMarkdown', () => {
+  const articleHtml = '<h1>Types</h1><p>Use <strong>collections</strong> &amp; maps: List&lt;String&gt;.</p><p><code>List&lt;String&gt;</code></p><pre data-lang="java"><code>List&lt;String&gt; names;\nif (a &lt; b) return;</code></pre>'
+
+  it('keeps headings, text, inline and fenced code equivalent with and without a document', () => {
+    const { document } = parseHTML('<html></html>')
+    const options = { headingStyle: 'setext', strongDelimiter: '__' } as const
+    const expected = 'Types\n=====\n\nUse __collections__ & maps: List<String\\>.\n\n`List<String>`\n\n```java\nList<String> names;\nif (a < b) return;\n```'
+    expect(typeof globalThis.document).toBe('undefined')
+    expect(htmlToMarkdown(articleHtml, options)).toBe(expected)
+    expect(htmlToMarkdownNative(articleHtml, options)).toBe(expected)
+    vi.stubGlobal('document', document)
+    try {
+      expect(htmlToMarkdownNative(articleHtml, options)).toBe(expected)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('honors code block style and fences without interpreting code as Markdown', () => {
+    const html = '<p>Example</p><pre data-lang="js">a ~~~ b</pre>'
+    expect(htmlToMarkdown(html, { fence: '~~~' })).toBe('Example\n\n~~~~js\na ~~~ b\n~~~~')
+    expect(htmlToMarkdownNative(html, { codeBlockStyle: 'indented' })).toBe('Example\n\n    a ~~~ b')
+  })
+
+  it('keeps generic code in the Markdown actually exported by the ZIP adapter', async () => {
+    expect(typeof globalThis.document).toBe('undefined')
+    const download = vi.fn(async (_blob: Blob, _filename: string) => 1)
+    const adapter = new ZipDownloadAdapter()
+    await adapter.init({ downloads: { download } } as unknown as RuntimeInterface)
+    expect(await adapter.publish({ title: 'Types', html: articleHtml })).toMatchObject({ success: true })
+    const [blob, filename] = download.mock.calls[0]
+    expect(filename).toBe('Types.zip')
+    const zip = await JSZip.loadAsync(await blob.arrayBuffer())
+    const markdown = await zip.file('article.md')!.async('string')
+    const { document } = parseHTML(markdownToHtml(markdown))
+    expect(document.querySelector('p')?.textContent).toBe('Use collections & maps: List<String>.')
+    expect(document.querySelector('pre code')?.textContent?.trimEnd()).toBe('List<String> names;\nif (a < b) return;')
+  })
+
   describe('Table conversion', () => {
     it('should convert table with thead to markdown', () => {
       const html = `<table><thead><tr><th>Header 1</th><th>Header 2</th></tr></thead><tbody><tr><td>Cell 1</td><td>Cell 2</td></tr></tbody></table>`
@@ -301,7 +343,8 @@ describe('htmlToMarkdown', () => {
       const markdown = htmlToMarkdown(html)
       expect(markdown).toContain('# Article Title')
       expect(markdown).toContain('**bold**')
-      expect(markdown).toContain('- First item')
+      const { document } = parseHTML(markdownToHtml(markdown))
+      expect(document.querySelector('ul > li')?.textContent).toBe('First item')
       expect(markdown).toContain('*emphasis*')
       expect(markdown).toContain('| Name |')
     })

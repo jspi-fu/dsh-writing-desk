@@ -15,7 +15,7 @@
 import { extractArticle as extractWithReader, ReaderResult } from '../lib/reader'
 import { htmlToMarkdownNative, type PreprocessConfig } from '@wechatsync/core'
 import { createLogger } from '../lib/logger'
-import { preprocessContentDOM, preprocessForPlatform, backupAndSimplifyCodeBlocks, restoreCodeBlocks, type PreprocessResult } from '../lib/content-processor'
+import { preprocessContentDOM, preprocessForPlatform, cloneArticleContent, type PreprocessResult } from '../lib/content-processor'
 import { initI18n, t } from '../lib/i18n'
 
 initI18n()
@@ -177,37 +177,19 @@ function extractWeixinArticle(): ExtractedArticle | null {
     return null
   }
 
-  // 在原始 DOM 上简化代码块（innerText 只在真实 DOM 上正确工作）
-  const codeBlockBackups = backupAndSimplifyCodeBlocks(contentEl)
-
-  try {
-    // 克隆内容元素（此时代码块已经是简化后的纯文本）
-    const clonedContent = contentEl.cloneNode(true) as HTMLElement
-
-    // 恢复原始 DOM（尽早恢复，避免影响页面显示）
-    restoreCodeBlocks(codeBlockBackups)
-
-    // 预处理克隆的内容
-    preprocessContentDOM(clonedContent)
-
-    // 获取 HTML 并转换为 Markdown
-    const html = clonedContent.innerHTML
-    const markdown = htmlToMarkdownNative(html)
-
-    return {
-      title,
-      markdown,
-      html, // 保留原始 HTML，微信平台需要
-      summary: summary || undefined,
-      cover: cover || undefined,
-      source: {
-        url: window.location.href,
-        platform: 'weixin',
-      },
-    }
-  } catch (e) {
-    restoreCodeBlocks(codeBlockBackups)
-    throw e
+  const clonedContent = cloneArticleContent(contentEl)
+  preprocessContentDOM(clonedContent)
+  const html = clonedContent.innerHTML
+  return {
+    title,
+    markdown: htmlToMarkdownNative(html),
+    html,
+    summary: summary || undefined,
+    cover: cover || undefined,
+    source: {
+      url: window.location.href,
+      platform: 'weixin',
+    },
   }
 }
 
@@ -823,52 +805,31 @@ function extractWithSiteConfig(config: SiteExtractConfig): ExtractedArticle | nu
       || document.title
   }
 
-  const codeBlockBackups = backupAndSimplifyCodeBlocks(contentEl)
+  const clonedContent = cloneArticleContent(contentEl)
+  for (const sel of config.removeSelectors || []) {
+    clonedContent.querySelectorAll(sel).forEach(el => el.remove())
+  }
+  for (const sel of config.unwrapHeadingSelectors || []) {
+    clonedContent.querySelectorAll(sel).forEach(wrapper => {
+      const heading = wrapper.querySelector('h1, h2, h3, h4, h5, h6')
+      if (heading) wrapper.replaceWith(heading)
+    })
+  }
 
-  try {
-    const clonedContent = contentEl.cloneNode(true) as HTMLElement
-    restoreCodeBlocks(codeBlockBackups)
-
-    // 删除非内容元素
-    if (config.removeSelectors) {
-      for (const sel of config.removeSelectors) {
-        clonedContent.querySelectorAll(sel).forEach(el => el.remove())
-      }
-    }
-
-    // 解包标题容器
-    if (config.unwrapHeadingSelectors) {
-      for (const sel of config.unwrapHeadingSelectors) {
-        clonedContent.querySelectorAll(sel).forEach(wrapper => {
-          const heading = wrapper.querySelector('h1, h2, h3, h4, h5, h6')
-          if (heading) {
-            wrapper.replaceWith(heading)
-          }
-        })
-      }
-    }
-
-    preprocessContentDOM(clonedContent)
-    const html = clonedContent.innerHTML
-    const markdown = htmlToMarkdownNative(html)
-
-    const cover = document.querySelector('meta[property="og:image"]')?.getAttribute('content')
-    const summary = document.querySelector('meta[property="og:description"]')?.getAttribute('content')
-
-    return {
-      title,
-      markdown,
-      html,
-      summary: summary || undefined,
-      cover: cover || undefined,
-      source: {
-        url: window.location.href,
-        platform: config.platform,
-      },
-    }
-  } catch (e) {
-    restoreCodeBlocks(codeBlockBackups)
-    throw e
+  preprocessContentDOM(clonedContent)
+  const html = clonedContent.innerHTML
+  const cover = document.querySelector('meta[property="og:image"]')?.getAttribute('content')
+  const summary = document.querySelector('meta[property="og:description"]')?.getAttribute('content')
+  return {
+    title,
+    markdown: htmlToMarkdownNative(html),
+    html,
+    summary: summary || undefined,
+    cover: cover || undefined,
+    source: {
+      url: window.location.href,
+      platform: config.platform,
+    },
   }
 }
 
@@ -950,23 +911,10 @@ function extractWithSelectors(): ExtractedArticle | null {
   for (const selector of selectors.content) {
     const el = document.querySelector(selector)
     if (el?.innerHTML) {
-      // 在原始 DOM 上简化代码块
-      const codeBlockBackups = backupAndSimplifyCodeBlocks(el)
-
-      try {
-        // 克隆并预处理
-        const clonedContent = el.cloneNode(true) as HTMLElement
-
-        // 恢复原始 DOM
-        restoreCodeBlocks(codeBlockBackups)
-
-        preprocessContentDOM(clonedContent)
-        html = clonedContent.innerHTML
-        break
-      } catch (e) {
-        restoreCodeBlocks(codeBlockBackups)
-        throw e
-      }
+      const clonedContent = cloneArticleContent(el)
+      preprocessContentDOM(clonedContent)
+      html = clonedContent.innerHTML
+      break
     }
   }
 
@@ -1059,10 +1007,6 @@ function preprocessForMultiplePlatformsLocal(
  */
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === 'EXTRACT_SELECTION') {
-    // 微信页面交给 weixin.ts / weixin-editor.ts
-    if (window.location.hostname === 'mp.weixin.qq.com') {
-      return false
-    }
     try {
       sendResponse({ article: extractSelectionArticle() })
     } catch (e) {

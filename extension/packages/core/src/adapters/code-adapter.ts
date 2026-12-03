@@ -23,10 +23,22 @@
 import type { Article, AuthResult, SyncResult, PlatformMeta, HeaderRule } from '../types'
 import type { RuntimeInterface } from '../runtime/interface'
 import type { PlatformAdapter, PublishOptions } from './types'
-import { createLogger } from '../lib/logger'
 import { parseMarkdownImages } from '../lib/markdown-images'
 
-const logger = createLogger('CodeAdapter')
+interface ProcessedImages {
+  content: string
+  retained: number
+  missing: number
+}
+
+function remoteImage(src: string): URL | undefined {
+  try {
+    const url = new URL(src.startsWith('//') ? `https:${src}` : src)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /**
  * 图片上传结果
@@ -55,9 +67,6 @@ export abstract class CodeAdapter implements PlatformAdapter {
   abstract readonly meta: PlatformMeta
   protected runtime!: RuntimeInterface
 
-  /** Header 规则 ID 列表（用于请求拦截） */
-  protected headerRuleIds: string[] = []
-
   async init(runtime: RuntimeInterface): Promise<void> {
     this.runtime = runtime
   }
@@ -70,45 +79,6 @@ export abstract class CodeAdapter implements PlatformAdapter {
   // ============ Header 规则管理 ============
 
   /**
-   * 添加 Header 规则
-   * @param rule 规则配置
-   * @returns 规则 ID
-   */
-  protected async addHeaderRule(rule: Omit<HeaderRule, 'id'>): Promise<string | null> {
-    if (!this.runtime.headerRules) return null
-
-    const ruleId = await this.runtime.headerRules.add(rule)
-    this.headerRuleIds.push(ruleId)
-    return ruleId
-  }
-
-  /**
-   * 批量添加 Header 规则
-   * @param rules 规则配置列表
-   */
-  protected async addHeaderRules(rules: Array<Omit<HeaderRule, 'id'>>): Promise<void> {
-    for (const rule of rules) {
-      await this.addHeaderRule(rule)
-    }
-    if (this.headerRuleIds.length > 0) {
-      logger.debug(`[${this.meta.id}] Header rules added:`, this.headerRuleIds)
-    }
-  }
-
-  /**
-   * 清除所有已添加的 Header 规则
-   */
-  protected async clearHeaderRules(): Promise<void> {
-    if (!this.runtime.headerRules || this.headerRuleIds.length === 0) return
-
-    for (const ruleId of this.headerRuleIds) {
-      await this.runtime.headerRules.remove(ruleId)
-    }
-    logger.debug(`[${this.meta.id}] Header rules cleared:`, this.headerRuleIds)
-    this.headerRuleIds = []
-  }
-
-  /**
    * 在 Header 规则保护下执行操作
    * 自动设置规则，执行完成后自动清除
    * @param rules 规则配置列表
@@ -118,11 +88,17 @@ export abstract class CodeAdapter implements PlatformAdapter {
     rules: Array<Omit<HeaderRule, 'id'>>,
     fn: () => Promise<T>
   ): Promise<T> {
-    await this.addHeaderRules(rules)
+    const manager = this.runtime.headerRules
+    if (!manager) return fn()
+    const ids: string[] = []
     try {
+      for (const rule of rules) ids.push(await manager.add(rule))
       return await fn()
     } finally {
-      await this.clearHeaderRules()
+      const removals = await Promise.allSettled(ids.map(id => manager.remove(id)))
+      for (const removal of removals) {
+        if (removal.status === 'rejected') throw removal.reason
+      }
     }
   }
 
@@ -230,10 +206,18 @@ export abstract class CodeAdapter implements PlatformAdapter {
     uploadFn: (src: string) => Promise<ImageUploadResult>,
     options?: ImageProcessOptions
   ): Promise<string> {
+    return (await this.processImagesWithReport(content, uploadFn, options)).content
+  }
+
+  protected async processImagesWithReport(
+    content: string,
+    uploadFn: (src: string) => Promise<ImageUploadResult>,
+    options?: ImageProcessOptions
+  ): Promise<ProcessedImages> {
     const { skipPatterns = [], onProgress } = options || {}
 
     // 提取所有图片（HTML + Markdown）
-    const matches: { full: string; src: string; alt?: string; type: 'html' | 'markdown' }[] = []
+    const matches: { start: number; full: string; src: string; alt?: string; type: 'html' | 'markdown' }[] = []
 
     // 1. HTML 格式: <img ... src="url" ...> (兼容双引号、单引号、无引号)
     // 无引号分支限定 URL 形态，避免把 alt 等属性值里的 "src=" 误当作图片地址
@@ -241,81 +225,63 @@ export abstract class CodeAdapter implements PlatformAdapter {
     let match
     while ((match = htmlImgRegex.exec(content)) !== null) {
       const src = match[1] || match[2] || match[3]
-      if (src) matches.push({ full: match[0], src, type: 'html' })
+      if (src) matches.push({ start: match.index, full: match[0], src, type: 'html' })
     }
 
     // 2. Markdown 格式: ![alt](url)
-    for (const mdMatch of parseMarkdownImages(content)) {
-      matches.push({ full: mdMatch.full, src: mdMatch.src, alt: mdMatch.alt, type: 'markdown' })
+    let markdownCursor = 0
+    for (const { full, src, alt } of parseMarkdownImages(content)) {
+      const start = content.indexOf(full, markdownCursor)
+      matches.push({ start, full, src, alt, type: 'markdown' })
+      markdownCursor = start + full.length
     }
+    matches.sort((left, right) => left.start - right.start)
 
-    if (matches.length === 0) {
-      return content
-    }
-
-    logger.debug(`Found ${matches.length} images to process (HTML + Markdown)`)
-
-    let result = content
-    const uploadedMap = new Map<string, ImageUploadResult>()
-    let processed = 0
-
-    for (const { full, src, alt, type } of matches) {
-      // 跳过空 src
-      if (!src) continue
-
-      // 跳过匹配的模式（但不跳过 data URI）
-      if (!src.startsWith('data:')) {
-        const shouldSkip = skipPatterns.some(pattern => src.includes(pattern))
-        if (shouldSkip) {
-          logger.debug(`Skipping matched pattern: ${src}`)
-          continue
-        }
-      }
-
-      processed++
-      onProgress?.(processed, matches.length)
+    const uploaded = new Map<string, ImageUploadResult>()
+    const unresolved = new Set<string>()
+    for (const [index, { src }] of matches.entries()) {
+      onProgress?.(index + 1, matches.length)
+      const original = remoteImage(src)
+      if (uploaded.has(src) || skipPatterns.some(domain =>
+        original?.hostname === domain || original?.hostname.endsWith(`.${domain}`))) continue
 
       try {
-        // 检查是否已上传过
-        let uploadResult = uploadedMap.get(src)
-
-        if (!uploadResult) {
-          logger.debug(`Uploading image ${processed}/${matches.length}: ${src.startsWith('data:') ? 'data URI' : src}`)
-          // uploadFn 应该能处理 URL 和 data URI（通过 fetch）
-          uploadResult = await uploadFn(src)
-          uploadedMap.set(src, uploadResult)
-        }
-
-        // 根据格式构建替换内容
-        let replacement: string
-        if (type === 'html') {
-          // HTML 格式
-          replacement = `<img src="${uploadResult.url}"`
-          if (uploadResult.attrs) {
-            for (const [key, value] of Object.entries(uploadResult.attrs)) {
-              replacement += ` ${key}="${value}"`
-            }
-          }
-          replacement += ' />'
+        const image = await uploadFn(src)
+        const destination = remoteImage(image.url)
+        if (destination && destination.href !== original?.href) {
+          uploaded.set(src, image)
+          unresolved.delete(src)
         } else {
-          // Markdown 格式
-          replacement = `![${alt || ''}](${uploadResult.url})`
+          unresolved.add(src)
         }
-
-        // 替换原内容
-        result = result.replace(full, replacement)
-
-        logger.debug(`Image uploaded: ${uploadResult.url}`)
-      } catch (error) {
-        logger.error(`Failed to upload image: ${src}`, error)
-        // 继续处理其他图片
+      } catch {
+        unresolved.add(src)
       }
-
-      // 避免请求过快
       await this.delay(300)
     }
 
-    return result
+    let result = ''
+    let cursor = 0
+    for (const { start, full, src, alt, type } of matches) {
+      const image = uploaded.get(src)
+      if (!image || start < cursor) continue
+      const attrs = Object.entries(image.attrs ?? {}).map(([key, value]) => ` ${key}="${value}"`).join('')
+      const replacement = type === 'html' ? `<img src="${image.url}"${attrs} />` : `![${alt || ''}](${image.url})`
+      result += content.slice(cursor, start) + replacement
+      cursor = start + full.length
+    }
+    const retained = [...unresolved].filter(src => remoteImage(src)).length
+    return { content: result + content.slice(cursor), retained, missing: unresolved.size - retained }
+  }
+
+  protected savedDraft(postId: string, postUrl: string, images: ProcessedImages): SyncResult {
+    const problems = []
+    if (images.retained) problems.push(`${images.retained} 张保留原链`)
+    if (images.missing) problems.push(`${images.missing} 张缺图`)
+    return this.createResult(!problems.length, {
+      postId, postUrl, draftOnly: true,
+      ...(problems.length ? { error: `草稿已保存，但图片未全部转存：${problems.join('，')}。请打开草稿核对，无需重新投递。` } : {}),
+    })
   }
 
   /**

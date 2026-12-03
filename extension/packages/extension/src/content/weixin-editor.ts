@@ -6,7 +6,7 @@
  */
 import { createLogger } from '../lib/logger'
 import { htmlToMarkdownNative } from '@wechatsync/core'
-import { preprocessContentString, backupAndSimplifyCodeBlocks, restoreCodeBlocks } from '../lib/content-processor'
+import { preprocessContentString, cloneArticleContent } from '../lib/content-processor'
 
 const logger = createLogger('WeixinEditor')
 
@@ -64,9 +64,7 @@ async function extractArticle(): Promise<any | null> {
           const body = frame.contentDocument.body
           const testHtml = body.innerHTML
           if (testHtml && testHtml.trim() && testHtml.trim() !== '<p><br></p>' && testHtml.length > 10) {
-            const codeBlockBackups = backupAndSimplifyCodeBlocks(body)
-            content = body.innerHTML
-            restoreCodeBlocks(codeBlockBackups)
+            content = cloneArticleContent(body).innerHTML
             break
           }
         }
@@ -79,9 +77,7 @@ async function extractArticle(): Promise<any | null> {
       for (const sel of containerSelectors) {
         const el = document.querySelector(sel)
         if (el?.innerHTML && el.innerHTML.trim().length > 10) {
-          const codeBlockBackups = backupAndSimplifyCodeBlocks(el)
-          content = el.innerHTML
-          restoreCodeBlocks(codeBlockBackups)
+          content = cloneArticleContent(el).innerHTML
           break
         }
       }

@@ -34,8 +34,6 @@ export interface PreprocessResult {
  * @param config 平台的预处理配置
  * @returns 处理后的 html 和 markdown
  *
- * 注意：代码块应在入口处用 backupAndSimplifyCodeBlocks 在原始 DOM 上预处理，
- * 此函数中的 processCodeBlocks 会跳过已处理的代码块（有 data-code-simplified 标记）
  */
 export function preprocessForPlatform(rawHtml: string, config: PreprocessConfig): PreprocessResult {
   // 创建临时 DOM 容器
@@ -321,56 +319,26 @@ function processLazyImages(container: HTMLElement): void {
  * 检测元素是否是行号容器（包含连续数字 1, 2, 3...）
  */
 function isLineNumberContainer(el: Element, codeLineCount: number): boolean {
-  // 检查 ul/ol 的 li 子元素
-  if (el.tagName === 'UL' || el.tagName === 'OL') {
-    const items = el.querySelectorAll('li')
-    // 情况1: li 数量与代码行数匹配（空 li，用 CSS 生成行号）
-    if (items.length >= 2 && items.length === codeLineCount) {
-      const allEmpty = Array.from(items).every(li => !li.textContent?.trim())
-      if (allEmpty) return true
-    }
-    // 情况2: li 包含连续数字 1, 2, 3...
-    if (items.length >= 2) {
-      let isSequential = true
-      items.forEach((li, i) => {
-        const num = parseInt(li.textContent?.trim() || '', 10)
-        if (num !== i + 1) isSequential = false
-      })
-      if (isSequential) return true
-    }
+  if (codeLineCount < 2 || el.matches('pre, code') || el.querySelector('pre, code')) return false
+  if (el.matches('ul, ol')) {
+    const items = Array.from(el.children)
+    if (items.length !== codeLineCount || !items.every(item => item.tagName === 'LI')) return false
+    const labels = items.map(item => item.textContent?.trim() || '')
+    return labels.every(label => !label) || labels.every((label, i) => label === String(i + 1))
   }
-
-  // 检查元素内容是否是换行分隔的连续数字
-  const text = el.textContent?.trim() || ''
-  const lines = text.split(/[\n\r]+/).map(s => s.trim()).filter(Boolean)
-  if (lines.length >= 2) {
-    const allSequential = lines.every((line, i) => parseInt(line, 10) === i + 1)
-    if (allSequential) return true
-  }
-
-  return false
+  const lines = (el.textContent || '').trim().split(/[\r\n]+/)
+  return lines.length === codeLineCount && lines.every((line, i) => line.trim() === String(i + 1))
 }
 
 /**
  * 移除 pre 元素相关的行号容器
  * 使用结构检测而非硬编码 class 名
  */
-function removeLineNumberSiblings(pre: Element): void {
-  const parent = pre.parentElement
-  if (!parent) return
-
-  // 计算代码行数（code 元素数量或文本行数）
-  const codeElements = pre.querySelectorAll('code')
-  const codeLineCount = codeElements.length > 1
-    ? codeElements.length
-    : (pre.textContent?.split('\n').length || 0)
-
-  // 检查同级兄弟元素
-  Array.from(parent.children).forEach(sibling => {
-    if (sibling !== pre && isLineNumberContainer(sibling, codeLineCount)) {
-      sibling.remove()
-    }
-  })
+function removeLineNumberSiblings(pre: Element, text: string): void {
+  const lineCount = text.split('\n').length
+  for (const sibling of [pre.previousElementSibling, pre.nextElementSibling]) {
+    if (sibling && isLineNumberContainer(sibling, lineCount)) sibling.remove()
+  }
 }
 
 /**
@@ -410,7 +378,7 @@ function isValidLineStructure(children: Element[]): boolean {
     const parent = children[0].parentElement
     if (parent) {
       for (const node of Array.from(parent.childNodes)) {
-        if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
+        if (node.nodeType === 3 && node.textContent?.trim()) {
           return false
         }
       }
@@ -473,10 +441,12 @@ function findCodeLinesContainer(pre: Element): Element | null {
 
 /**
  * 处理代码块
- * 使用 DOM 的 innerText 自动解码 HTML 实体
  * 处理微信等平台将每行代码放在单独标签的情况
  */
-function processCodeBlocks(container: HTMLElement): void {
+function processCodeBlocks(container: HTMLElement, source?: Element): void {
+  const sourceBlocks = source?.querySelectorAll('pre')
+  const pres = container.querySelectorAll('pre')
+  const embeddedGutter = '.gutter, .line-numbers-rows, .hljs-ln-numbers, .code-snippet__line-index, [class*="line-number"], [class*="lineNumber"]'
   // 1. 先用特定选择器移除已知的行号元素
   removeElements(container, [
     'ul.code-snippet__line-index',
@@ -486,60 +456,29 @@ function processCodeBlocks(container: HTMLElement): void {
     '.gutter',             // 通用
   ])
 
-  // 简化 pre 标签
-  const pres = container.querySelectorAll('pre')
-
-  pres.forEach((pre) => {
+  pres.forEach((pre, index) => {
     try {
-      // 跳过已经被 backupAndSimplifyCodeBlocks 处理过的代码块
-      if (pre.hasAttribute('data-code-simplified')) {
-        return
-      }
-
-      // 2. 再用结构检测移除未知的行号元素（通用方案）
-      removeLineNumberSiblings(pre)
-
-      // 查找代码行容器
+      const original = sourceBlocks?.[index]
+      const lang = detectCodeLang(pre)
+      pre.querySelectorAll(embeddedGutter).forEach(gutter => gutter.remove())
       const linesContainer = findCodeLinesContainer(pre)
-
-      logger.debug('[processCodeBlocks] pre.innerHTML:', pre.innerHTML.slice(0, 200))
-      logger.debug('[processCodeBlocks] linesContainer:', linesContainer?.tagName, 'children:', linesContainer?.children.length)
-
-      let newHtml: string
-
+      const hasBreaks = !!pre.querySelector('br')
+      pre.querySelectorAll('br').forEach(br => br.replaceWith('\n'))
+      let text = pre.textContent || ''
       if (linesContainer) {
-        // 多行容器：每个子元素是一行代码
-        const lines: string[] = []
-        Array.from(linesContainer.children).forEach((child) => {
-          const text = child.textContent || ''
-          lines.push(escapeHtml(text))
-        })
-        newHtml = lines.join('\n')
-      } else {
-        // 普通格式：用 innerText 提取（保留换行）
-        // 注意：如果代码块未经 backupAndSimplifyCodeBlocks 预处理，
-        // 在 detached DOM 上 innerText 可能无法正确处理 <br> 等
-        const text = pre.innerText || pre.textContent || ''
-        newHtml = `<code>${escapeHtml(text)}</code>`
+        text = Array.from(linesContainer.children, line => line.textContent || '').join('\n')
+      } else if (!hasBreaks && !/[\r\n]/.test(text) && original?.isConnected && !original.querySelector(embeddedGutter)) {
+        text = (original.querySelector('code') || original).innerText || text
       }
-
-      // 清理：移除开头结尾空行
-      newHtml = newHtml
-        .replace(/\r\n/g, '\n')
-        .replace(/\r/g, '\n')
-        .replace(/^\n+/, '')
-        .replace(/\n+$/, '')
-
-      // 空代码块跳过
-      if (!newHtml.trim()) {
+      text = text.replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '')
+      removeLineNumberSiblings(pre, text)
+      if (!text.trim()) {
         pre.remove()
         return
       }
-
-      // 提取语言信息（从 class="language-xxx" 或 data-lang）
-      const lang = detectCodeLang(pre)
-
-      pre.innerHTML = newHtml
+      const code = pre.ownerDocument.createElement('code')
+      code.textContent = text
+      pre.replaceChildren(code)
       pre.removeAttribute('class')
       pre.removeAttribute('style')
       pre.removeAttribute('data-lang')
@@ -553,7 +492,6 @@ function processCodeBlocks(container: HTMLElement): void {
       logger.error('processCodeBlocks error:', e)
     }
   })
-
 }
 
 /**
@@ -966,17 +904,6 @@ function convertTablesToText(container: HTMLElement): void {
   })
 }
 
-/**
- * 转义 HTML 特殊字符
- */
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;')
-}
 
 // ============ 兼容旧 API ============
 
@@ -1009,123 +936,8 @@ export function preprocessContentString(html: string): string {
   return tempDiv.innerHTML
 }
 
-// ============ 代码块 Backup/Restore (用于原始 DOM 处理) ============
-
-/**
- * 元素备份信息
- */
-export interface ElementBackup {
-  element: Element
-  originalHTML: string
-}
-
-/**
- * 在原始 DOM 上简化代码块，返回备份以便恢复
- * 必须在克隆之前调用，因为 innerText 只在真实 DOM 上正确工作
- *
- * 使用与 processCodeBlocks 相同的逻辑，确保一致性
- *
- * @param root 要处理的根元素（默认为 document.body）
- */
-export function backupAndSimplifyCodeBlocks(root: Element = document.body): ElementBackup[] {
-  const backups: ElementBackup[] = []
-
-  // 行号元素选择器（用于临时隐藏）
-  const GUTTER_SELECTORS = [
-    '.gutter',
-    '.line-numbers-rows',
-    '.hljs-ln-numbers',
-    '.code-snippet__line-index',
-    'ul.code-snippet__line-index',
-    '[class*="line-number"]',
-    '[class*="lineNumber"]',
-  ].join(', ')
-
-  root.querySelectorAll('pre').forEach((pre) => {
-    try {
-      // 保存原始 HTML
-      const originalHTML = pre.innerHTML
-
-      // 临时隐藏行号元素（不删除，因为要恢复）
-      const gutterEls = pre.querySelectorAll(GUTTER_SELECTORS)
-      const gutterDisplays: string[] = []
-      gutterEls.forEach((el, i) => {
-        gutterDisplays[i] = (el as HTMLElement).style.display
-        ;(el as HTMLElement).style.display = 'none'
-      })
-
-      // 使用结构检测移除未知的行号元素（临时）
-      // 注意：这里不能调用 removeLineNumberSiblings 因为会修改 DOM
-      // 我们只是临时隐藏，所以跳过这步
-
-      // 查找代码行容器（与 processCodeBlocks 相同的逻辑）
-      const linesContainer = findCodeLinesContainer(pre)
-
-      let cleanedText: string
-
-      if (linesContainer) {
-        // 多行容器：每个子元素是一行代码
-        const lines: string[] = []
-        Array.from(linesContainer.children).forEach((child) => {
-          const text = child.textContent || ''
-          lines.push(text)
-        })
-        cleanedText = lines.join('\n')
-      } else {
-        // 普通格式：用 innerText 提取（在真实 DOM 上能正确处理 br 等）
-        const code = pre.querySelector('code')
-        const targetEl = (code || pre) as HTMLElement
-        cleanedText = targetEl.innerText || ''
-      }
-
-      // 恢复行号显示
-      gutterEls.forEach((el, i) => {
-        ;(el as HTMLElement).style.display = gutterDisplays[i]
-      })
-
-      // 清理首尾空白
-      cleanedText = cleanedText
-        .replace(/\r\n/g, '\n')
-        .replace(/\r/g, '\n')
-        .replace(/^\n+/, '')
-        .replace(/\n+$/, '')
-
-      // 跳过空代码块
-      if (!cleanedText.trim()) return
-
-      logger.debug('[backupAndSimplifyCodeBlocks] original:', originalHTML.slice(0, 100))
-      logger.debug('[backupAndSimplifyCodeBlocks] cleaned text:', cleanedText.slice(0, 100))
-
-      // 在替换 innerHTML 前检测语言（之后 data-lang/class 会丢失）
-      const lang = detectCodeLang(pre)
-
-      backups.push({
-        element: pre,
-        originalHTML: originalHTML,
-      })
-
-      // 替换为纯文本，添加标记表示已处理
-      pre.innerHTML = `<code>${escapeHtml(cleanedText)}</code>`
-      pre.setAttribute('data-code-simplified', 'true')
-
-      // 保留语言信息到标准格式
-      if (lang) {
-        pre.setAttribute('data-lang', lang)
-        pre.className = `language-${lang}`
-      }
-    } catch (e) {
-      logger.error('[backupAndSimplifyCodeBlocks] error:', e)
-    }
-  })
-
-  return backups
-}
-
-/**
- * 恢复被简化的代码块
- */
-export function restoreCodeBlocks(backups: ElementBackup[]): void {
-  backups.forEach(({ element, originalHTML }) => {
-    element.innerHTML = originalHTML
-  })
+export function cloneArticleContent(root: Element): HTMLElement {
+  const clone = root.cloneNode(true) as HTMLElement
+  processCodeBlocks(clone, root)
+  return clone
 }

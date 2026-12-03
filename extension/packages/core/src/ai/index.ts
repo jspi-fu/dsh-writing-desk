@@ -80,24 +80,16 @@ export const defaultAIProcessor = new NoopAIProcessor()
  * 后续可扩展支持不同的 AI Provider
  */
 export interface AIConfig {
-  provider?: 'openai' | 'claude' | 'local' | 'none'
-  apiKey?: string
-  baseUrl?: string
-  model?: string
+  provider?: 'none'
 }
 
 /**
  * 创建 AI 处理器
  * 当前仅返回 NoopAIProcessor，后续可扩展
  */
-export function createAIProcessor(_config?: AIConfig): AIProcessor {
-  // TODO: 后续根据 config.provider 创建对应的处理器
-  // if (config?.provider === 'openai') {
-  //   return new OpenAIProcessor(config)
-  // }
-  // if (config?.provider === 'claude') {
-  //   return new ClaudeProcessor(config)
-  // }
-
+export function createAIProcessor(config: AIConfig = {}): AIProcessor {
+  if ((config.provider !== undefined && config.provider !== 'none') || Object.keys(config).some(key => key !== 'provider')) {
+    throw new Error('AI 配置不受支持：当前仅支持 provider: none')
+  }
   return new NoopAIProcessor()
 }

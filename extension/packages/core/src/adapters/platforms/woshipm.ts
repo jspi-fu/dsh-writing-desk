@@ -114,11 +114,8 @@ export class WoshipmAdapter extends CodeAdapter {
 
       // 1. 使用预处理好的 HTML（Content Script 已处理代码块、图片、特殊标签等）
       // 人人都是产品经理使用 HTML 格式
-      let content = article.html || ''
-
-      // 2. 处理图片
-      content = await this.processImages(
-        content,
+      const images = await this.processImagesWithReport(
+        article.html || '',
         (src) => this.uploadImageByUrl(src),
         {
           skipPatterns: ['woshipm.com', 'image.woshipm.com'],
@@ -139,7 +136,7 @@ export class WoshipmAdapter extends CodeAdapter {
           body: new URLSearchParams({
             action: 'add_draft',
             post_title: article.title,
-            post_content: content,
+            post_content: images.content,
           }),
         }
       )
@@ -168,11 +165,7 @@ export class WoshipmAdapter extends CodeAdapter {
 
       logger.debug('Draft created:', draftId)
 
-      return this.createResult(true, {
-        postId: draftId,
-        postUrl: draftUrl,
-        draftOnly: options?.draftOnly ?? true,
-      })
+      return this.savedDraft(draftId, draftUrl, images)
     }).catch((error) => this.createResult(false, {
       error: (error as Error).message,
     }))
@@ -189,24 +182,11 @@ export class WoshipmAdapter extends CodeAdapter {
    * 通过 URL 上传图片
    */
   protected async uploadImageByUrl(src: string): Promise<ImageUploadResult> {
-    try {
-      // 1. 下载图片（使用 runtime.fetch 以支持跨域）
-      const imageResponse = await this.runtime.fetch(src, {
-        credentials: 'omit',
-      })
-      if (!imageResponse.ok) {
-        throw new Error(`Failed to fetch image: ${imageResponse.status}`)
-      }
-
-      const blob = await imageResponse.blob()
-
-      // 2. 上传到 woshipm
-      const url = await this.uploadImageBinaryInternal(blob, this.getFilenameFromUrl(src))
-      return { url }
-    } catch (error) {
-      logger.warn('Failed to upload image by URL:', src, error)
-      return { url: src } // 失败时返回原 URL
-    }
+    const response = await fetch(src, { credentials: 'omit', signal: AbortSignal.timeout(30_000) })
+    if (!response.ok) throw new Error(`图片读取失败：${response.status}`)
+    const name = src.startsWith('data:') ? 'image.png' : this.getFilenameFromUrl(src)
+    const url = await this.uploadImageBinaryInternal(await response.blob(), name)
+    return { url }
   }
 
   /**
@@ -233,6 +213,7 @@ export class WoshipmAdapter extends CodeAdapter {
       body: formData,
     })
 
+    if (!response.ok) throw new Error(`图片转存失败：${response.status}`)
     const data = await response.json() as {
       data?: Array<{ url?: string }>
       error?: string
