@@ -66,11 +66,11 @@ test('端到端:从取素材、加载 skill 到规则沉淀回流,全程同一�
     // 2) 加载 skill:list 给出两个候选,描述互斥指路;get 按名字拿到正文
     const candidates = []
     for (const provider of providers) candidates.push(...(await provider.list({})))
-    assert.deepEqual(candidates.map(row => row.name), ['writing-desk-rules', 'writing-desk-craft'])
+    assert.deepEqual(candidates.map(row => row.name), ['writing-desk-rules', 'writing-desk-craft', 'writing-desk-distill'])
     const [rulesCandidate, craftCandidate] = candidates
     // 改进后的顶层指针:rules 用「腔调」、craft 用「手艺」,彼此指路,不抢同一类请求
     assert.match(rulesCandidate.description, /动笔前加载.*writing-desk-craft/)
-    assert.match(craftCandidate.description, /写或改图文.*writing-desk-rules/)
+    assert.match(craftCandidate.description, /写或改小红书.*writing-desk-rules/)
     const rules0 = await loadSkill(providers, 'writing-desk-rules')
     const craft0 = await loadSkill(providers, 'writing-desk-craft')
     assert.match(rules0.content, /工作台|风格|规则/, '没有沉淀时说明去哪里沉淀')

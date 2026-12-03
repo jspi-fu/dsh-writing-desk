@@ -12,6 +12,7 @@ const DIR = new URL('../client/', import.meta.url)
 const WIRED = [
   ['./desk.js', ['openItem', 'openCapsule', 'openWork', 'toggleSelect', 'clearSelection'], name => `${name}(`],
   ['./capsule.jsx', ['CapsuleCard', 'CapsuleView'], name => `<${name}`],
+  ['./ui.jsx', ['PickCreateField'], name => `<${name}`],
 ]
 
 for (const file of readdirSync(DIR)) {
@@ -341,30 +342,38 @@ test('模板缩略图与设置页头像放大(ADR 0026 接线)', () => {
   assert.ok(settings.includes("setAvatarZoom(false)"), '点浮层关闭')
 })
 
-test('封面框选裁剪:拖框定取景范围,两个真实比例实时取景,框选随发布走(ADR 0026 接线)', () => {
+test('封面取景:两种比例各一块锁定比例的框,可拖可拉,取消/确定一次写回(ADR 0026)', () => {
   const editor = readFileSync(new URL('./work-editor.jsx', DIR), 'utf8')
-  assert.ok(editor.includes('CoverCropPreview'), '比例预览组件存在')
-  assert.match(editor, /md-work-cover-roi/, '框选矩形可见')
-  assert.match(editor, /onPointerDown=\{onDown\}/, '大图拖拽框选')
-  assert.match(editor, /coverCrop: fields\.cover\?\.crop \?\? null/, '框选随 extras 顶层透传')
+  assert.ok(editor.includes('CoverCropPreview'), '比例预览卡组件存在')
+  assert.match(editor, /md-work-cover-frame/, '取景框可见')
+  assert.match(editor, /md-work-cover-handle/, '八个把手')
+  assert.match(editor, /onPointerDown={onDown}/, '大图拖拽取景')
+  assert.match(editor, /coverCrops: fields\.cover\?\.crops \?\? null/, '取景随 extras 顶层透传')
+  assert.ok(!editor.includes('coverCrop:'), '旧的单块框选已退役')
+  assert.match(editor, /t\('取消'\)[\s\S]*t\('确定'\)/, '右下角是取消/确定')
   assert.ok(!editor.includes('3 / 4'), '3:4 不是公众号图文封面比例,已移除')
 
   const crop = readFileSync(new URL('./cover-crop.js', DIR), 'utf8')
   assert.match(crop, /export const COVER_RATIOS/, '比例表导出')
   assert.match(crop, /cdn_235_1_url0[\s\S]*cdn_1_1_url0/, '只有 2.35:1 与 1:1 两个真实位')
-  assert.match(crop, /export function cropWindow/, '取景窗口算法导出')
-  assert.match(crop, /export function normalizeCrop/, '框选规整导出')
+  assert.match(crop, /export function normalizeCrops/, '每种比例各一块框的规整导出')
+  assert.match(crop, /export function fitCrop/, '默认取景导出')
+  assert.match(crop, /export function shiftCrop/, '整体位移导出')
+  assert.match(crop, /export function resizeCrop/, '把手缩放导出')
+  assert.ok(!crop.includes('cropWindow'), '区域内取窗的旧算法已退役')
 
   const styles = readFileSync(new URL('./styles.css', DIR), 'utf8')
-  assert.match(styles, /\.md-work-cover-stage\.is-crop/, '有图态才进裁剪模式')
+  assert.match(styles, /\.md-work-cover-dim \{[^}]*9999px/, '框外压暗且被图框裁住')
+  assert.match(styles, /\.md-work-cover-frame \{[^}]*inset 0 0 0 1\.5px/, '取景框是绿描边')
+  assert.match(styles, /\.md-work-cover-handle\.is-nw/, '八向把手')
+  assert.match(styles, /\.md-work-cover-crop\.is-active/, '正在取景的比例有选中态')
   assert.match(styles, /\.md-work-cover-crops \{ flex: none/, '右侧预览列')
-  assert.match(styles, /\.md-work-cover-roi \{[^}]*9999px/, '框外压暗')
 
   const ops = readFileSync(new URL('../src/ops.js', DIR), 'utf8')
-  assert.match(ops, /const focus = value\.focus &&/, 'media 清洗保留框选(0~1 夹取)')
+  assert.match(ops, /normalizeCrops\(value\.crops\)/, 'media 清洗保留取景框(0~1 夹取)')
 
   const host = readFileSync(new URL('../src/host.js', DIR), 'utf8')
-  assert.match(host, /normalizeCrop\(body\.coverCrop\)/, '宿主用同一份规整函数校验')
+  assert.match(host, /normalizeCrops\(body\.coverCrops\)/, '宿主用同一份规整函数校验')
 })
 
 test('灵感墙与胶囊审计接线:危险确认、触屏常显、胶囊名搜索与成员返回', () => {

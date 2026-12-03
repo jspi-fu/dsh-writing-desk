@@ -58,7 +58,7 @@ function createRuntime() {
   return { runtime, fetch, headerRules, calls }
 }
 
-/** 在 jsdom 环境里预置 Image 解码:所有图都按 900x900 报尺寸(16:9/1:1/3:4 都要走居中裁剪)。 */
+/** 在 jsdom 环境里预置 Image 解码:所有图都按给定尺寸报尺寸。 */
 function stubImageSize(width: number, height: number) {
   const OriginalImage = globalThis.Image
   class FakeImage {
@@ -197,46 +197,94 @@ describe('WeixinAdapter 封面与摘要', () => {
     expect(Number(cropList.crop_list[0].x2) - Number(cropList.crop_list[0].x1)).toBeCloseTo(1, 6)
   })
 
-  it('封面框选决定取景:左上四分之一框选时两种比例的窗口都落在框内', async () => {
-    stubImageSize(1200, 1200) // 方形图,框选左上 1/4
+  it('每种比例各用自己那块取景框:head 进 size0、card 进 size1', async () => {
+    stubImageSize(1200, 1200)
     const article: Article = {
       ...baseArticle,
       cover: 'data:image/png;base64,AAA',
-      coverCrop: { x1: 0, y1: 0, x2: 0.5, y2: 0.5 },
+      coverCrops: {
+        head: { x1: 0.1, y1: 0.2, x2: 0.9, y2: 0.6 },
+        card: { x1: 0.25, y1: 0.25, x2: 0.75, y2: 0.75 },
+      },
     }
     await adapter.publish(article)
     const crop = port.calls.find(call => call.url.includes('cropimage'))
     expect(crop).toBeTruthy()
-    // 2.35 窗口宽度受限:满框宽 0.5,高 = 0.5/2.35
-    expect(Number(field(crop?.body, 'size0_x1'))).toBeCloseTo(0, 6)
-    expect(Number(field(crop?.body, 'size0_x2'))).toBeCloseTo(0.5, 6)
-    // 1:1 窗口 = 框本身
-    expect(Number(field(crop?.body, 'size1_y1'))).toBeCloseTo(0, 6)
-    expect(Number(field(crop?.body, 'size1_y2'))).toBeCloseTo(0.5, 6)
-    // 所有窗口都不越出框选区域
-    for (const index of [0, 1]) {
-      expect(Number(field(crop?.body, `size${index}_x1`))).toBeGreaterThanOrEqual(0)
-      expect(Number(field(crop?.body, `size${index}_x2`))).toBeLessThanOrEqual(0.5 + 1e-9)
-      expect(Number(field(crop?.body, `size${index}_y1`))).toBeGreaterThanOrEqual(0)
-      expect(Number(field(crop?.body, `size${index}_y2`))).toBeLessThanOrEqual(0.5 + 1e-9)
-    }
+    // 2.35:1 头图直接用 head 那块
+    expect(Number(field(crop?.body, 'size0_x1'))).toBeCloseTo(0.1, 6)
+    expect(Number(field(crop?.body, 'size0_y1'))).toBeCloseTo(0.2, 6)
+    expect(Number(field(crop?.body, 'size0_x2'))).toBeCloseTo(0.9, 6)
+    expect(Number(field(crop?.body, 'size0_y2'))).toBeCloseTo(0.6, 6)
+    // 1:1 转发卡片直接用 card 那块
+    expect(Number(field(crop?.body, 'size1_x1'))).toBeCloseTo(0.25, 6)
+    expect(Number(field(crop?.body, 'size1_y1'))).toBeCloseTo(0.25, 6)
+    expect(Number(field(crop?.body, 'size1_x2'))).toBeCloseTo(0.75, 6)
+    expect(Number(field(crop?.body, 'size1_y2'))).toBeCloseTo(0.75, 6)
+    // crop_list0 记的是同一对矩形
+    const create = port.calls.find(call => call.url.includes('operate_appmsg'))
+    const cropList = JSON.parse(field(create?.body, 'crop_list0') || '{}')
+    expect(cropList.crop_list?.[0]).toMatchObject({ ratio: '2_35_1', x1: 0.1, y1: 0.2, x2: 0.9, y2: 0.6 })
+    expect(cropList.crop_list?.[1]).toMatchObject({ ratio: '1_1', x1: 0.25, y1: 0.25, x2: 0.75, y2: 0.75 })
   })
 
-  it('封面框选缺省或非法时回落整图居中裁', async () => {
-    stubImageSize(900, 1800) // 超高图:1:1 高度受限
-    await adapter.publish({ ...baseArticle, cover: 'data:image/png;base64,AAA' })
+  it('取景框只给一块时,另一块比例走整图居中兜底', async () => {
+    stubImageSize(900, 1800) // 超高图:1:1 的宽度满图、高度受限
+    const article: Article = {
+      ...baseArticle,
+      cover: 'data:image/png;base64,AAA',
+      coverCrops: { head: { x1: 0.1, y1: 0.1, x2: 0.9, y2: 0.5 } },
+    }
+    await adapter.publish(article)
     const crop = port.calls.find(call => call.url.includes('cropimage'))
-    // 1:1 窗高 = 900/1800 = 0.5,居中 y1 = 0.25
+    expect(crop).toBeTruthy()
+    expect(Number(field(crop?.body, 'size0_x1'))).toBeCloseTo(0.1, 6)
+    expect(Number(field(crop?.body, 'size0_y2'))).toBeCloseTo(0.5, 6)
+    // card 兜底:宽 1、高 900/1800 = 0.5,纵向居中 y1 = 0.25
+    expect(Number(field(crop?.body, 'size1_x1'))).toBeCloseTo(0, 6)
+    expect(Number(field(crop?.body, 'size1_x2'))).toBeCloseTo(1, 6)
     expect(Number(field(crop?.body, 'size1_y1'))).toBeCloseTo(0.25, 6)
+    expect(Number(field(crop?.body, 'size1_y2'))).toBeCloseTo(0.75, 6)
+  })
 
-    port.calls.length = 0
+  it('取景框非法(边过小/非有限数值)时该比例走整图居中兜底', async () => {
+    stubImageSize(900, 1800)
     await adapter.publish({
       ...baseArticle,
       cover: 'data:image/png;base64,AAA',
-      coverCrop: { x1: 0.5, y1: 0.5, x2: 0.51, y2: 0.51 }, // 面积过小
+      coverCrops: {
+        head: { x1: 0.5, y1: 0.5, x2: 0.51, y2: 0.51 }, // 两边都不到 0.02
+        card: { x1: Number.NaN, y1: 0, x2: 1, y2: 1 },
+      },
     })
-    const crop2 = port.calls.find(call => call.url.includes('cropimage'))
-    expect(Number(field(crop2?.body, 'size1_y1'))).toBeCloseTo(0.25, 3)
+    const crop = port.calls.find(call => call.url.includes('cropimage'))
+    // head 兜底:宽满 1、高 = (1 * 0.5) / 2.35
+    expect(Number(field(crop?.body, 'size0_x1'))).toBeCloseTo(0, 6)
+    expect(Number(field(crop?.body, 'size0_x2'))).toBeCloseTo(1, 6)
+    expect(Number(field(crop?.body, 'size0_y2')) - Number(field(crop?.body, 'size0_y1'))).toBeCloseTo(0.5 / 2.35, 6)
+    // card 兜底:同超高图的 1:1 居中框
+    expect(Number(field(crop?.body, 'size1_y1'))).toBeCloseTo(0.25, 6)
+    expect(Number(field(crop?.body, 'size1_y2'))).toBeCloseTo(0.75, 6)
+  })
+
+  it('取景框两端顺序颠倒或越界时按排序后夹到 0~1', async () => {
+    stubImageSize(1200, 1200)
+    await adapter.publish({
+      ...baseArticle,
+      cover: 'data:image/png;base64,AAA',
+      coverCrops: {
+        head: { x1: 0.9, y1: 0.8, x2: 0.1, y2: 0.2 },
+        card: { x1: -0.5, y1: -0.5, x2: 1.5, y2: 1.5 },
+      },
+    })
+    const crop = port.calls.find(call => call.url.includes('cropimage'))
+    expect(Number(field(crop?.body, 'size0_x1'))).toBeCloseTo(0.1, 6)
+    expect(Number(field(crop?.body, 'size0_y1'))).toBeCloseTo(0.2, 6)
+    expect(Number(field(crop?.body, 'size0_x2'))).toBeCloseTo(0.9, 6)
+    expect(Number(field(crop?.body, 'size0_y2'))).toBeCloseTo(0.8, 6)
+    expect(Number(field(crop?.body, 'size1_x1'))).toBeCloseTo(0, 6)
+    expect(Number(field(crop?.body, 'size1_y1'))).toBeCloseTo(0, 6)
+    expect(Number(field(crop?.body, 'size1_x2'))).toBeCloseTo(1, 6)
+    expect(Number(field(crop?.body, 'size1_y2'))).toBeCloseTo(1, 6)
   })
 
   it('封面上传失败:不阻断投递,正文仍建草稿', async () => {

@@ -5,14 +5,13 @@
 import React from 'react'
 import { BRIDGE_ADAPTERS } from '../src/platforms.js'
 import { workTitle } from '../src/work.js'
-import { closeWork, deleteWork, dispatchPublish, EMPTY_LIST, fetchDispatchTargets, getDesk, saveWorkFields, setWorkFlush, toast, uploadFile, useDesk } from './desk.js'
+import { closeWork, deleteWork, dispatchPublish, EMPTY_LIST, fetchDispatchTargets, getDesk, saveWorkFields, setDesk, setWorkFlush, toast, uploadFile, useDesk } from './desk.js'
 import { plural, t, useLang } from './i18n.js'
 import { Dialog, Icon, IconButton, Segmented, openMenuAt, useEscapeLayer } from './ui.jsx'
-import { LearnFromWorksDialog } from './learn-from-works.jsx'
 import { absoluteUrl, fmtWhen, textLength } from './util.js'
 import { MarkdownEditorPane } from './md-cm.jsx'
 import { TEMPLATES, renderPage, renderInline, renderThumb, templateOf } from './template.js'
-import { COVER_RATIOS, FULL_CROP, cropWindow, normalizeCrop } from './cover-crop.js'
+import { COVER_RATIOS, fitCrop, normalizeCrop, normalizeCrops, resizeCrop, shiftCrop } from './cover-crop.js'
 import { AVATAR_URI } from './avatar.js'
 import { inspectPublish } from './publish-check.js'
 import { openExistingSession, openWritingSession } from './session-link.js'
@@ -55,11 +54,13 @@ function fieldsOf(work, themeId, settings) {
   }
 }
 
+const rectKey = rect => [rect.x1, rect.y1, rect.x2, rect.y2].map(n => (Number.isFinite(n) ? n : '')).join(',')
+
 // 保存回来时判断「这段时间里用户又改了没有」——脏标记只认字段本身,不认时间
 function fieldsKey(fields) {
-  const crop = fields.cover?.crop
-  const cropKey = crop ? [crop.x1, crop.y1, crop.x2, crop.y2].map(n => (Number.isFinite(n) ? n : '')).join(',') : null
-  return JSON.stringify([fields.title, fields.coverText, fields.article, fields.cover?.src ?? null, cropKey, fields.themeId, fields.accountName])
+  const cover = fields.cover
+  const coverKey = cover ? [cover.src, ...COVER_RATIOS.map(({ key }) => rectKey(cover.crops?.[key] ?? {}))].join('|') : null
+  return JSON.stringify([fields.title, fields.coverText, fields.article, coverKey, fields.themeId, fields.accountName])
 }
 
 /** 作品的模板:自己的 themeId 优先,其次设置里的默认套,最后落第一套。 */
@@ -93,13 +94,16 @@ function DispatchList({ dispatches, onRetry, busy }) {
  * 投递前先刷稿,再把同一份正文按当前模板内联成自包含 HTML 一起送出去——
  * 预览看到的就是公众号收到的。
  */
-function PublishDialog({ work, draft, flush, onClose }) {
+function PublishDialog({ work, draft, flush, onClose, onDistill }) {
   const [picks, setPicks] = React.useState([])
   const [busy, setBusy] = React.useState(false)
   const [pending, setPending] = React.useState(null)
   const [targets, setTargets] = React.useState(null)
   const [showMore, setShowMore] = React.useState(false)
   const dispatches = work.publication?.dispatches ?? []
+  // 只有「草稿 → 已发布」这一次给去提炼的路口:重复发布不打扰(ADR 0028)。
+  const firstPublish = React.useRef(work.publication?.status !== 'published')
+  const publishedNow = work.publication?.status === 'published'
 
   React.useEffect(() => {
     let live = true
@@ -131,8 +135,8 @@ function PublishDialog({ work, draft, flush, onClose }) {
     const extras = {
       cover: fields.cover?.src ?? null,
       digest: (fields.coverText ?? '').trim(),
-      // 封面框选(0~1 归一化):公众号按它在同一块区域里取各比例窗口,不传则整图居中裁
-      coverCrop: fields.cover?.crop ?? null,
+      // 每个封面比例各自的取景框(0~1 归一化);不传则由适配器整图居中裁
+      coverCrops: fields.cover?.crops ?? null,
     }
     const calls = []
     if (htmlPlatforms.length) calls.push(dispatchPublish(work.id, htmlPlatforms, html, fields, extras))
@@ -229,6 +233,9 @@ function PublishDialog({ work, draft, flush, onClose }) {
         <p className="md-muted">{t('发布成功后记一笔已发布；可在设置里关掉自动归档。')}</p>
         <div className="md-form-foot">
           <span className="md-grow" />
+          {firstPublish.current && publishedNow ? (
+            <button type="button" className="md-btn is-primary" onClick={onDistill}>{t('去提炼')}</button>
+          ) : null}
           <button type="button" className="md-btn" onClick={onClose}>{t('关闭')}</button>
         </div>
       </div>
@@ -236,8 +243,8 @@ function PublishDialog({ work, draft, flush, onClose }) {
   )
 }
 
-/** 顶栏:整条留给工具——返回、保存态、排版风格、提炼、来源、删除、继续创作、发布(≤3 个操作不收菜单)。 */
-function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, onSources, onDelete, onLearn, onTheme, onContinue, onPublish }) {
+/** 顶栏:整条留给工具——返回、保存态、排版风格、来源、删除、继续创作、发布(≤3 个操作不收菜单)。 */
+function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, onSources, onDelete, onTheme, onContinue, onPublish }) {
   return (
     <header className="md-work-editor-head">
       <IconButton icon="chevL" label={t('返回')} onClick={onBack} className="md-work-editor-back" />
@@ -250,7 +257,6 @@ function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, 
         <span>{themeName}</span>
         <Icon name="chevD" size={12} />
       </button>
-      <IconButton icon="branch" label={t('提炼')} onClick={onLearn} className="md-work-editor-learn" />
       <IconButton icon="link" label={t('来源')} onClick={onSources} className="md-work-editor-sources" />
       <IconButton icon="trash" label={t('删除作品')} tone="danger" onClick={onDelete} className="md-work-editor-remove" />
       <IconButton icon="spark" label={t('继续创作')} onClick={onContinue} className="md-work-editor-continue" />
@@ -280,39 +286,120 @@ function ArticleInfo({ draft, onTitle, onCoverOpen, onCoverPick }) {
   )
 }
 
-/** 封面裁剪预览:把取景窗口精确放大到整帧(不靠 object-fit 猜,窗口即所见)。 */
-function CoverCropPreview({ src, ratio, label, window: win }) {
-  const w = win.x2 - win.x1
-  const h = win.y2 - win.y1
+/** 取景舞台的最大高度:框的宽度按图片真实比例算出来,舞台尺寸永远等于画出来的图。 */
+const STAGE_MAX_HEIGHT = 340
+const HANDLES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
+
+const rectStyle = rect => ({
+  left: `${rect.x1 * 100}%`, top: `${rect.y1 * 100}%`,
+  width: `${(rect.x2 - rect.x1) * 100}%`, height: `${(rect.y2 - rect.y1) * 100}%`,
+})
+
+/** 比例预览卡:把这块取景框精确放大到整帧(不靠 object-fit 猜,框内即所见),点它即切到该比例取景。 */
+function CoverCropPreview({ src, ratio, label, crop, active, onPick }) {
+  const w = crop.x2 - crop.x1
+  const h = crop.y2 - crop.y1
   return (
-    <div className="md-work-cover-crop">
+    <button type="button" className={`md-work-cover-crop ${active ? 'is-active' : ''}`}
+      aria-pressed={active} onClick={onPick}>
       <span className="md-work-cover-crop-label">{label}</span>
-      <div className="md-work-cover-crop-frame" style={{ aspectRatio: String(ratio) }}>
-        {src && w > 0 && h > 0
+      <span className="md-work-cover-crop-frame" style={{ aspectRatio: String(ratio) }}>
+        {w > 0 && h > 0
           ? <img src={src} alt="" draggable={false} style={{
               width: `${100 / w}%`,
-              left: `${(-win.x1 / w) * 100}%`,
-              top: `${(-win.y1 / h) * 100}%`,
+              left: `${(-crop.x1 / w) * 100}%`,
+              top: `${(-crop.y1 / h) * 100}%`,
             }} />
           : null}
-      </div>
-    </div>
+      </span>
+    </button>
   )
 }
 
 /**
- * 封面弹窗:左大图拖拽框选取景范围(框外压暗),右按公众号两个真实比例
- * 实时预览(2.35:1 头图 / 1:1 转发卡片),下方封面文案。
- * 框选存 cover.crop(0~1 归一化),发布时适配器在同一块区域里按比例取窗。
+ * 封面弹窗:两个真实比例各有自己一块取景框(框锁在自己的比例上),右侧预览卡
+ * 点哪张就编辑哪张——框可整体拖动,八个把手拉大小。文案、取景、换图都在弹窗里
+ * 攒着,「确定」一次写回作品,「取消」整份丢掉。
  */
-function CoverDialog({ cover, coverText, coverCrop, onCoverText, onCoverCrop, onPick, onClose }) {
-  const stageRef = React.useRef(null)
+function CoverDialog({ cover, coverText, onUpload, onClose, onCommit }) {
+  const [src, setSrc] = React.useState(cover?.src ?? '')
+  const [text, setText] = React.useState(coverText ?? '')
+  const [crops, setCrops] = React.useState(() => normalizeCrops(cover?.crops) ?? {})
+  const [active, setActive] = React.useState(COVER_RATIOS[0].key)
+  const [aspect, setAspect] = React.useState(null)
+  const [busy, setBusy] = React.useState(false)
+  const canvasRef = React.useRef(null)
+  const fileRef = React.useRef(null)
   const dragRef = React.useRef(null)
-  const [drawing, setDrawing] = React.useState(false)
-  const [aspect, setAspect] = React.useState(1)
-  const crop = normalizeCrop(coverCrop) ?? FULL_CROP
 
-  if (!cover) {
+  const rowOf = key => COVER_RATIOS.find(row => row.key === key) ?? COVER_RATIOS[0]
+  const cropOf = key => normalizeCrop(crops[key]) ?? fitCrop(rowOf(key).ratio, aspect)
+  const frames = Object.fromEntries(COVER_RATIOS.map(row => [row.key, cropOf(row.key)]))
+  const activeRow = rowOf(active)
+
+  const pointOf = event => {
+    const rect = canvasRef.current?.getBoundingClientRect()
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null
+    return { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height }
+  }
+
+  const onDown = event => {
+    const handle = event.target?.dataset?.handle
+    const point = pointOf(event)
+    if (!point) return
+    const crop = frames[active]
+    const inside = point.x >= crop.x1 && point.x <= crop.x2 && point.y >= crop.y1 && point.y <= crop.y2
+    if (!handle && !inside) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    dragRef.current = { handle: handle ?? 'move', crop, point }
+  }
+
+  const onMove = event => {
+    const drag = dragRef.current
+    if (!drag) return
+    const point = pointOf(event)
+    if (!point) return
+    const next = drag.handle === 'move'
+      ? shiftCrop(drag.crop, point.x - drag.point.x, point.y - drag.point.y, activeRow.ratio, aspect)
+      : resizeCrop(drag.crop, drag.handle, point, activeRow.ratio, aspect)
+    setCrops(current => ({ ...current, [active]: next }))
+  }
+
+  const onUp = () => { dragRef.current = null }
+
+  const resetActive = () => setCrops(current => ({ ...current, [active]: fitCrop(activeRow.ratio, aspect) }))
+
+  const takeFile = async file => {
+    if (!file) return
+    setBusy(true)
+    try {
+      const next = await onUpload(file)
+      if (!next) return
+      setSrc(next)
+      setCrops({})
+      setAspect(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const filePicker = (
+    <input ref={fileRef} type="file" accept="image/*" hidden
+      onChange={event => {
+        const file = event.target.files?.[0]
+        event.target.value = ''
+        takeFile(file)
+      }} />
+  )
+
+  const commit = () => onCommit({
+    src,
+    text,
+    crops: Object.fromEntries(COVER_RATIOS.map(row => [row.key, frames[row.key]])),
+  })
+
+  if (!src) {
     return (
       <Dialog title={t('封面')} onClose={onClose} width={520}>
         <div className="md-work-cover-stage">
@@ -323,93 +410,62 @@ function CoverDialog({ cover, coverText, coverCrop, onCoverText, onCoverCrop, on
         </div>
         <label className="md-field">
           <span>{t('封面文案')}</span>
-          <input value={coverText} maxLength={40} placeholder={t('一句话顶在封面上')}
-            onChange={event => onCoverText(event.target.value)} />
+          <input value={text} maxLength={40} placeholder={t('一句话顶在封面上')}
+            onChange={event => setText(event.target.value)} />
         </label>
         <div className="md-form-foot">
-          <button type="button" className="md-btn" onClick={onPick}>{t('选一张封面')}</button>
+          <button type="button" className="md-btn" disabled={busy} onClick={() => fileRef.current?.click()}>{t('选一张封面')}</button>
           <span className="md-grow" />
-          <button type="button" className="md-btn" onClick={onClose}>{t('关闭')}</button>
+          <button type="button" className="md-btn" onClick={onClose}>{t('取消')}</button>
+          <button type="button" className="md-btn is-primary" disabled>{t('确定')}</button>
+          {filePicker}
         </div>
       </Dialog>
     )
   }
 
-  const pointOf = event => {
-    const rect = stageRef.current?.getBoundingClientRect()
-    if (!rect || rect.width <= 0 || rect.height <= 0) return null
-    return {
-      x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
-      y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
-    }
-  }
-  const onDown = event => {
-    const point = pointOf(event)
-    if (!point) return
-    event.preventDefault()
-    event.currentTarget.setPointerCapture?.(event.pointerId)
-    dragRef.current = point
-    setDrawing(true)
-  }
-  const onMove = event => {
-    if (!drawing || !dragRef.current) return
-    const point = pointOf(event)
-    if (!point) return
-    const start = dragRef.current
-    const next = normalizeCrop({
-      x1: start.x, y1: start.y, x2: point.x, y2: point.y,
-    })
-    // 拖动中面积太小就先不落库,免得框还没画完就把取景缩成一条缝
-    if (next) onCoverCrop(next)
-  }
-  const onUp = () => { dragRef.current = null; setDrawing(false) }
-  const resetCrop = () => onCoverCrop(FULL_CROP)
-
-  const windows = COVER_RATIOS.map(row => ({ ...row, window: cropWindow(crop, row.ratio, aspect) }))
-  const head = windows[0]?.window
   return (
     <Dialog title={t('封面')} onClose={onClose} width={760}>
       <div className="md-work-cover-edit">
-        <div
-          ref={stageRef}
-          className={`md-work-cover-stage is-crop ${drawing ? 'is-drawing' : ''}`}
-          onPointerDown={onDown}
-          onPointerMove={onMove}
-          onPointerUp={onUp}
-          onPointerCancel={onUp}
-          role="application" aria-label={t('在封面上拖拽框选裁剪范围')}
-        >
-          <img src={cover} alt="" draggable={false} className="md-work-cover-origin"
-            onLoad={event => {
-              const img = event.currentTarget
-              if (img.naturalWidth > 0 && img.naturalHeight > 0) setAspect(img.naturalWidth / img.naturalHeight)
-            }} />
-          <span className="md-work-cover-roi" aria-hidden="true" style={{
-            left: `${crop.x1 * 100}%`, top: `${crop.y1 * 100}%`,
-            width: `${(crop.x2 - crop.x1) * 100}%`, height: `${(crop.y2 - crop.y1) * 100}%`,
-          }} />
-          {head ? <span className="md-work-cover-guide" aria-hidden="true" style={{
-            left: `${head.x1 * 100}%`, top: `${head.y1 * 100}%`,
-            width: `${(head.x2 - head.x1) * 100}%`, height: `${(head.y2 - head.y1) * 100}%`,
-          }} /> : null}
+        <div className="md-work-cover-stage is-crop">
+          <div ref={canvasRef} className="md-work-cover-canvas" role="application"
+            style={{ width: `min(100%, ${Math.round(STAGE_MAX_HEIGHT * (aspect ?? 1))}px)`, aspectRatio: String(aspect ?? 1) }}
+            aria-label={t('拖动取景框调整封面取景')}
+            onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+            <span className="md-work-cover-art">
+              <img src={src} alt="" draggable={false} className="md-work-cover-origin"
+                onLoad={event => {
+                  const img = event.currentTarget
+                  if (img.naturalWidth > 0 && img.naturalHeight > 0) setAspect(img.naturalWidth / img.naturalHeight)
+                }} />
+              <span className="md-work-cover-dim" style={rectStyle(frames[active])} aria-hidden="true" />
+            </span>
+            <span className="md-work-cover-frame" style={rectStyle(frames[active])}>
+              {HANDLES.map(handle => (
+                <span key={handle} className={`md-work-cover-handle is-${handle}`} data-handle={handle} />
+              ))}
+            </span>
+          </div>
         </div>
         <div className="md-work-cover-crops">
-          {windows.map(row => (
-            <CoverCropPreview key={row.key} src={cover} ratio={row.ratio} label={t(row.label)} window={row.window} />
+          {COVER_RATIOS.map(row => (
+            <CoverCropPreview key={row.key} src={src} ratio={row.ratio} label={t(row.label)}
+              crop={frames[row.key]} active={row.key === active} onPick={() => setActive(row.key)} />
           ))}
-          <button type="button" className="md-btn is-mini md-work-cover-reset" onClick={resetCrop}>{t('重置取景')}</button>
-          <p className="md-field-hint">{t('在封面上拖拽框选范围,两种比例都按它取景。')}</p>
+          <button type="button" className="md-btn is-mini md-work-cover-reset" onClick={resetActive}>{t('重置取景')}</button>
         </div>
       </div>
       <label className="md-field">
         <span>{t('封面文案')}</span>
-        <input value={coverText} maxLength={40} placeholder={t('一句话顶在封面上')}
-          onChange={event => onCoverText(event.target.value)} />
+        <input value={text} maxLength={40} placeholder={t('一句话顶在封面上')}
+          onChange={event => setText(event.target.value)} />
       </label>
       <div className="md-form-foot">
-        <button type="button" className="md-btn" onClick={onPick}>{t('更换封面')}</button>
+        <button type="button" className="md-btn" disabled={busy} onClick={() => fileRef.current?.click()}>{t('更换封面')}</button>
         <span className="md-grow" />
-        <button type="button" className="md-btn" onClick={onClose}>{t('关闭')}</button>
+        <button type="button" className="md-btn" onClick={onClose}>{t('取消')}</button>
+        <button type="button" className="md-btn is-primary" onClick={commit}>{t('确定')}</button>
+        {filePicker}
       </div>
     </Dialog>
   )
@@ -776,6 +832,16 @@ function WorkPane({ work }) {
     }
   }
 
+  // 封面弹窗自己攒着改动,只在「确定」时一次写回;这里只负责把文件传上资产库。
+  const uploadCover = async (file) => {
+    try {
+      return (await uploadFile(file)).src
+    } catch (err) {
+      toast(err.message || String(err), { error: true })
+      return null
+    }
+  }
+
   // 粘贴/拖入配图(ADR 0026):走既有上传原语落宿主资产库,光标处插 images/… 相对引用;
   // 源文永不嵌 data URI,预览把相对引用解析成宿主可加载地址。
   const takePicture = async (file) => {
@@ -792,17 +858,26 @@ function WorkPane({ work }) {
   }
 
   const close = async () => {
-    if (conflictRef.current) return
+    if (conflictRef.current) return false
     closingRef.current = true
     if (dirtyRef.current) {
       const result = await save()
       // 撞上别处写回或网络失败都不关:关掉等于把这半页字静默丢了。
       if (!result?.ok) {
         closingRef.current = false
-        return
+        return false
       }
     }
     closeWork()
+    return true
+  }
+
+  // 去提炼(ADR 0028):先把这篇存好、收起编辑器,再带着它的 ID 落到风格页的提炼面板。
+  const distillThis = async () => {
+    const id = work.id
+    setModal(null)
+    if (!(await close())) return
+    setDesk({ view: 'style', workId: null, selection: null, distill: 'works', distillWorkIds: [id] })
   }
 
   // Esc 归层栈管:叠着弹窗时只有最上面那层响应(ui.jsx 的 useEscapeLayer)
@@ -887,7 +962,7 @@ function WorkPane({ work }) {
       <WorkHead saveState={saveState} canSave={dirty && !saving && !conflict} publishable={publishable}
         themeName={t(templateOf(draft.themeId).name)}
         onSave={() => save()} onBack={close}
-        onLearn={() => setModal('learn')} onSources={() => setModal('sources')} onDelete={() => setModal('delete')}
+        onSources={() => setModal('sources')} onDelete={() => setModal('delete')}
         onTheme={() => setModal('template')} onContinue={continueMenu}
         onPublish={() => setModal('publish')} />
       {conflict ? (
@@ -930,14 +1005,15 @@ function WorkPane({ work }) {
           onAccountName={value => update('accountName', value)} />
       </div>
       <WorkFoot words={words} />
-      {modal === 'publish' ? <PublishDialog work={work} draft={draft} flush={save} onClose={() => setModal(null)} /> : null}
+      {modal === 'publish' ? <PublishDialog work={work} draft={draft} flush={save} onClose={() => setModal(null)} onDistill={distillThis} /> : null}
       {modal === 'cover' ? (
-        <CoverDialog cover={draft.cover?.src} coverText={draft.coverText} coverCrop={draft.cover?.crop}
-          onCoverText={value => update('coverText', value)}
-          onCoverCrop={value => update('cover', { ...(draft.cover ?? {}), src: draft.cover?.src ?? '', crop: value })}
-          onPick={() => coverFileRef.current?.click()} onClose={() => setModal(null)} />
+        <CoverDialog cover={draft.cover} coverText={draft.coverText} onUpload={uploadCover} onClose={() => setModal(null)}
+          onCommit={({ src, text, crops }) => {
+            update('cover', { src, crops })
+            update('coverText', text)
+            setModal(null)
+          }} />
       ) : null}
-      {modal === 'learn' ? <LearnFromWorksDialog initialIds={[work.id]} onClose={() => setModal(null)} /> : null}
       {modal === 'template' ? <TemplateDialog value={draft.themeId} onPick={chooseTheme} onClose={() => setModal(null)} /> : null}
       {modal === 'sources' ? (
         <Dialog title={t('来源')} onClose={() => setModal(null)}>

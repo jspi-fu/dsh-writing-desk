@@ -55,6 +55,17 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
+/** 封面取景的两块框:每种比例一块锁定比例的矩形,两块都合法才带出,缺一块就当没有。 */
+function coverCropsOf(value) {
+  const rectOf = rect => (isPlainObject(rect) && ['x1', 'y1', 'x2', 'y2'].every(key => Number.isFinite(rect[key]))
+    ? { x1: rect.x1, y1: rect.y1, x2: rect.x2, y2: rect.y2 }
+    : null)
+  if (!isPlainObject(value)) return null
+  const head = rectOf(value.head)
+  const card = rectOf(value.card)
+  return head && card ? { head, card } : null
+}
+
 /** 原子写 JSON(临时文件 + rename;Windows 覆盖报 EPERM/EEXIST 时先删再改)。 */
 export async function writeJsonAtomic(file, value) {
   await fsp.mkdir(path.dirname(file), { recursive: true })
@@ -215,6 +226,7 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
     const articleHtml = typeof task.articleHtml === 'string' && task.articleHtml
       ? base64Shards(Buffer.from(task.articleHtml, 'utf8').toString('base64'))
       : null
+    const coverCrops = coverCropsOf(task.coverCrops)
     const images = []
     if (isPlainObject(task.images)) {
       for (const [ref, file] of Object.entries(task.images)) {
@@ -240,10 +252,8 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       // 封面引用与摘要(公众号 digest0 用,截 120 字)随元数据原样下发,扩展按需消费
       ...(typeof task.cover === 'string' && task.cover ? { cover: task.cover } : {}),
       ...(typeof task.digest === 'string' && task.digest ? { digest: task.digest } : {}),
-      // 封面框选(0~1 归一化矩形):只随封面下发,扩展侧按同一块区域取各比例窗口
-      ...(task.coverCrop && ['x1', 'y1', 'x2', 'y2'].every(key => Number.isFinite(task.coverCrop[key]))
-        ? { coverCrop: { x1: task.coverCrop.x1, y1: task.coverCrop.y1, x2: task.coverCrop.x2, y2: task.coverCrop.y2 } }
-        : {}),
+      // 封面取景(每种比例一块锁定比例的框)随元数据原样下发,扩展按各自矩形裁图
+      ...(coverCrops ? { coverCrops } : {}),
       images,
     }
   }

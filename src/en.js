@@ -113,6 +113,7 @@ export const EN = {
   新作品: 'New work',
   '删除作品《{title}》': 'Deleted work "{title}"',
   '归档作品《{title}》': 'Archived work "{title}"',
+  '记下《{title}》已经提炼过': 'Noted that "{title}" has been distilled',
   '这篇作品在别处更新过（你手上是第 {base} 版，现在是第 {rev} 版）': 'This work was updated elsewhere (you have v{base}, it is now v{rev})',
   '找不到这篇作品：{id}': 'Work not found: {id}',
   '找不到这篇作品': 'Work not found',

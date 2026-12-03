@@ -5,10 +5,13 @@
 // 其余模块(canvas/capsule/editor/style)只调这里的函数,不直接碰宿主对象。
 import { resolveProduceInput } from '../src/produce-input.js'
 import { workTitle } from '../src/work.js'
-import { fetchStyleMaterial, getDesk, linkWorkSession, toast } from './desk.js'
+import { getDesk, linkWorkSession, toast } from './desk.js'
 import { t } from './i18n.js'
 
 const PRESET_WRITING = 'writing'
+// 会话移交只发两样东西:skill 手势 + 引用签(ADR 0028)。指令住在 skill 里,材料住在签里。
+const GESTURE_CRAFT = '/writing-desk-craft'
+const GESTURE_DISTILL = '/writing-desk-distill'
 
 // dock 注册进来的输入面:setDraft 替换整段草稿,getDraft 读最近一次渲染的草稿镜像
 let composer = null
@@ -290,7 +293,7 @@ export function openWritingSession(ids) {
   if (composer && typeof composer.insertQuote === 'function') {
     pendingCreate = { payload: quotePayload(ids), at: Date.now() }
     try {
-      bindWorkSession(workId, workspace.startSession(undefined, { agentPreset: PRESET_WRITING }))
+      bindWorkSession(workId, workspace.startSession(undefined, { agentPreset: PRESET_WRITING, prompt: GESTURE_CRAFT, whenDraftExists: 'append' }))
     } catch (err) {
       pendingCreate = null
       toast(err?.message || String(err), { error: true })
@@ -308,7 +311,7 @@ export function openWritingSession(ids) {
   const block = referenceText(ids)
   if (!block) return toast(t('没有可引用的灵感'), { error: true })
   try {
-    bindWorkSession(workId, workspace.startSession(undefined, { agentPreset: PRESET_WRITING, prompt: block, whenDraftExists: 'append' }))
+    bindWorkSession(workId, workspace.startSession(undefined, { agentPreset: PRESET_WRITING, prompt: `${GESTURE_CRAFT}\n\n${block}`, whenDraftExists: 'append' }))
     toast(t('已打开创作会话,引用放在了输入框'))
   } catch (err) {
     toast(err?.message || String(err), { error: true })
@@ -335,34 +338,100 @@ export function openExistingSession(sessionId, ids) {
 }
 
 /**
- * 从作品学习写法(ADR 0014):Host 读作品登记过的创作会话 + 发布稿,
- * 拼成材料预填到新开的风格会话;只写候选规则/候选风格卡,不自动启用。
- * 返回 { missing } 给对话框提示「哪几篇只读到发布稿」。
+ * 作品引用签:签名带作品 ID 与创作会话号——会话据此现读材料,summary 只在输入框里展开给人看。
  */
-export async function openStyleSessionFromWorks(workIds, name = '') {
-  if (!workspace) return toast(t('请先在 DSH 里打开创作模式'))
-  const data = await fetchStyleMaterial(workIds, name)
-  workspace.startSession(undefined, { agentPreset: PRESET_WRITING, prompt: data.prompt, whenDraftExists: 'append' })
-  if (data.missing?.length) toast(t('已打开风格会话；{n} 篇只读到发布稿,材料里已标注', { n: data.missing.length }))
-  else toast(t('已打开风格会话,材料贴在了输入框'))
-  return data
+function styleWorkPayload(workIds) {
+  const state = getDesk().state ?? {}
+  return (state.works ?? [])
+    .filter(work => workIds.includes(work.id))
+    .slice(0, 6)
+    .map(work => {
+      const sessions = (work.sessionIds ?? []).filter(id => typeof id === 'string' && id)
+      return {
+        text: `[${t('作品')}] 《${workTitle(work)}》(${work.id})${sessions.length ? ` · ${t('创作会话')}: ${sessions.join(', ')}` : ''}`,
+        summary: {
+          label: t('作品'),
+          title: workTitle(work),
+          detail: sessions.length ? t('{n} 段创作会话', { n: sessions.length }) : t('没有登记创作会话'),
+        },
+      }
+    })
 }
 
-/** 风格提炼变体(风格页):材料文字直接放进 prompt,会话经 add_style 工具写回风格卡。 */
-export function openStyleSession(text, name, files = []) {
-  const material = String(text ?? '').trim()
-  const listed = (files ?? []).filter(row => row?.src)
-  if (!material && !listed.length) return toast(t('没有可提炼的内容'), { error: true })
-  if (!workspace) return toast(t('请先在 DSH 里打开创作模式'))
-  const title = name?.trim() ? `\n风格卡名字用「${name.trim()}」。` : ''
-  const fileBlock = listed.length
-    ? `\n<files>\n这些是用户上传的原始文件，路径相对写作台工作区；能直接读到就用，读不到就告诉用户改贴正文：\n${listed.map(row => `- ${row.name} → ${row.src}`).join('\n')}\n</files>`
-    : ''
-  const prompt = `请阅读下面这位作者的内容,提炼成风格卡并写回工作台(经 writing_desk_add_style)。只提炼声纹:语气、句式、常用词、开头与结构;不要复述内容。提炼完把结论告诉我。${title}${fileBlock}\n<material>\n${material || '(正文见上方文件)'}\n</material>`
+/**
+ * 风格卡签(ADR 0029):选了已有卡就带上 st- 开头的 ID,会话据此在这张卡上迭代;
+ * 只给了名字(新建)就只带名字。名字与 ID 都是数据不是指令,占一枚签,不给 prompt 加句子。
+ */
+function styleCardPayload(style) {
+  const id = typeof style?.id === 'string' ? style.id.trim() : ''
+  const name = String(style?.name ?? '').trim().slice(0, 40)
+  if (!id) return name ? [{ text: `[${t('风格卡名字')}] ${name}`, summary: { label: t('风格卡名字'), title: name } }] : []
+  return [{
+    text: `[${t('风格卡')}] 「${name || t('未命名')}」(${id})`,
+    summary: { label: t('风格卡'), title: name || t('未命名'), detail: t('在这张卡上迭代') },
+  }]
+}
+
+/** 材料签:贴进来的正文整段进签名,文件只给名字与路径;输入框里只看得见一枚签。 */
+function styleMaterialPayload(material, files = []) {
+  const text = String(material ?? '').trim()
+  const payload = text
+    ? [{ text, summary: { label: t('贴的内容'), title: t('{n} 字', { n: text.length }), body: text.slice(0, 160) } }]
+    : []
+  for (const row of files ?? []) {
+    if (!row?.src) continue
+    payload.push({ text: `[${t('文件')}] ${row.name} → ${row.src}`, summary: { label: t('文件'), title: row.name, detail: row.src } })
+  }
+  return payload
+}
+
+/**
+ * 开一个风格会话:prompt 只有 skill 手势,材料与指针走引用签。
+ * 与「创作」同一条路:startSession 只收纯文本,引用签等新会话的接驳条挂载后由 dock 补插;
+ * 读不到输入面的旧宿主退回纯文本指针行,材料同样由会话现读。
+ */
+function startStyleSession(payload, toastText) {
+  if (!workspace) { toast(t('请先在 DSH 里打开创作模式')); return false }
+  if (!payload.length) { toast(t('没有可提炼的内容'), { error: true }); return false }
+  if (composer && typeof composer.insertQuote === 'function') {
+    pendingCreate = { payload, at: Date.now() }
+    try {
+      workspace.startSession(undefined, { agentPreset: PRESET_WRITING, prompt: GESTURE_DISTILL, whenDraftExists: 'append' })
+      toast(toastText)
+      const before = composer
+      setTimeout(() => {
+        if (!pendingCreate || composer !== before) return
+        claimPendingReference(composer)
+      }, 1200)
+      return true
+    } catch (err) {
+      pendingCreate = null
+      toast(err?.message || String(err), { error: true })
+      return false
+    }
+  }
+  const block = [GESTURE_DISTILL, ...payload.map(row => row.text)].join('\n\n')
   try {
-    workspace.startSession(undefined, { agentPreset: PRESET_WRITING, prompt, whenDraftExists: 'append' })
-    toast(t('已打开创作会话,材料贴在了输入框'))
+    workspace.startSession(undefined, { agentPreset: PRESET_WRITING, prompt: block, whenDraftExists: 'append' })
+    toast(toastText)
+    return true
   } catch (err) {
     toast(err?.message || String(err), { error: true })
+    return false
   }
+}
+
+/**
+ * 从作品提炼(ADR 0014):签名里带作品 ID 与会话号,会话经 writing_desk_style_material 现读材料。
+ * 第二参是风格卡(已有卡带 ID 表示迭代,只给名字表示新建),不给就由会话起名。
+ */
+export function openStyleSessionFromWorks(workIds, style = null) {
+  const ids = (Array.isArray(workIds) ? workIds : []).filter(id => typeof id === 'string' && id)
+  if (!ids.length) { toast(t('先勾一篇作品')); return false }
+  return startStyleSession([...styleWorkPayload(ids), ...styleCardPayload(style)], t('已打开风格会话,作品放在了输入框'))
+}
+
+/** 贴内容 / 贴链接:材料整段进一枚引用签,不往 prompt 里塞正文。 */
+export function openStyleSession(text, style = null, files = []) {
+  return startStyleSession([...styleMaterialPayload(text, files), ...styleCardPayload(style)], t('已打开风格会话,材料放在了输入框'))
 }

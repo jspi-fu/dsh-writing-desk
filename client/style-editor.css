@@ -541,9 +541,7 @@
 }
 /* 浮窗开着的时候，后面的纸不再滚：滚轮只作用于浮窗自己。 */
 .md-root:has(.md-dialog-mask) .md-page { overflow: hidden; }
-.md-distill-tabs { display: flex; gap: 4px; margin: 2px 0 12px; padding: 3px; border-radius: 10px; background: var(--hover); }
-.md-distill-tabs button { flex: 1; height: 30px; border-radius: 8px; color: var(--ink2); font-size: 12px; }
-.md-distill-tabs button.is-on { background: var(--card); color: var(--ink); box-shadow: var(--dsw-elevation-soft); }
+.md-distill .md-seg { margin: 2px 0 12px; }
 .md-distill .md-dropzone { margin-top: 10px; }
 .md-distill-files { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
 .md-distill-file {
@@ -553,10 +551,6 @@
   background: var(--active); color: var(--ink2); font-size: 11.5px;
 }
 .md-distill-file button { display: inline-flex; color: var(--ink3); }
-.md-writeback { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: .5px solid var(--line); }
-.md-writeback-label { flex: none; color: var(--ink2); font-size: 12px; }
-.md-writeback select { max-width: 200px; }
-.md-writeback input { flex: 1; min-width: 0; }
 .md-source-pane {
   min-height: 220px;
   padding: 10px 12px;

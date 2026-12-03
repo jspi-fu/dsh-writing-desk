@@ -3,7 +3,7 @@
  * stage/clear;storage 键、是否通知已打开的侧栏、PANEL_NAVIGATE/SYNC_TASK_QUEUED
  * 消息都藏在实现内。
  */
-import type { CoverCrop } from '@wechatsync/core'
+import type { CoverCrops } from '@wechatsync/core'
 import { createLogger } from '../lib/logger'
 
 const logger = createLogger('TaskPresenter')
@@ -22,7 +22,7 @@ export interface PendingSyncTask {
     content?: string
     cover?: string
     digest?: string
-    coverCrop?: CoverCrop
+    coverCrops?: CoverCrops
   }
   syncId: string
   at: number

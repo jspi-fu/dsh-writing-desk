@@ -1,12 +1,20 @@
 /**
- * 封面框选:0~1 归一化矩形(相对图片宽高)。作者在大图上框一块取景范围,
- * 各封面比例都在这块区域内取贴合自身比例的最大窗口并居中。
+ * 封面取景框:0~1 归一化矩形(相对图片宽高),比例已由作者锁定,
+ * 扩展直接按它裁剪。
  */
 export interface CoverCrop {
   x1: number
   y1: number
   x2: number
   y2: number
+}
+
+/**
+ * 各封面比例的取景框:head 对应 2.35:1 头图,card 对应 1:1 转发卡片。
+ */
+export interface CoverCrops {
+  head?: CoverCrop
+  card?: CoverCrop
 }
 
 /**
@@ -22,8 +30,8 @@ export interface Article {
   html?: string       // 原始 HTML（可选，用于某些需要 HTML 的平台）
   summary?: string
   cover?: string
-  /** 封面框选(0~1 归一化矩形):公众号按它在同一块区域里取各比例窗口,缺省整图 */
-  coverCrop?: CoverCrop
+  /** 封面取景框(每种比例各一块 0~1 矩形):公众号按各自那块直接裁,缺省整图居中 */
+  coverCrops?: CoverCrops
   tags?: string[]
   category?: string
   source?: {

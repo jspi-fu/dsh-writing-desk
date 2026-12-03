@@ -38,6 +38,25 @@ test('applyOps 过滤非法字段和危险媒体地址', () => {
   assert.equal(item.evil, undefined)
 })
 
+test('applyOps 只留封面两块取景框:两块都合法才收,缺一块或窄成缝都丢掉', () => {
+  const state = seed()
+  const head = { x1: 0.6, y1: 0.5, x2: 0.2, y2: 0.1 }
+  const card = { x1: 0.1, y1: 0.1, x2: 0.9, y2: 0.9 }
+  const coverOf = (title, cover) => {
+    const [receipt] = applyOps(state, [{ op: 'add_item', title, cover }]).receipts
+    return state.items.find(row => row.id === receipt.target).cover
+  }
+  // 每种比例各一块框,矩形两端排序并夹在 0~1
+  assert.deepEqual(coverOf('两块框', { src: 'writing-desk/files/a.jpg', crops: { head, card } }).crops, { head: { x1: 0.2, y1: 0.1, x2: 0.6, y2: 0.5 }, card })
+  // 缺一块就当没有取景,媒体其余字段照旧
+  const half = coverOf('缺一块框', { src: 'writing-desk/files/b.jpg', crops: { head } })
+  assert.equal(half.src, 'writing-desk/files/b.jpg')
+  assert.equal(half.crops, undefined, '缺一块框时取景省略')
+  assert.equal(coverOf('窄成缝', { src: 'writing-desk/files/c.jpg', crops: { head, card: { x1: 0.5, y1: 0.5, x2: 0.51, y2: 0.9 } } }).crops, undefined, '窄成一条缝不算取景')
+  // 旧的 focus 字段已废弃,不再保留
+  assert.equal(coverOf('旧焦点', { src: 'writing-desk/files/d.jpg', focus: { x: 0.5, y: 0.5 } }).focus, undefined, '旧的 focus 不再落库')
+})
+
 test('applyOps 部分失败不影响其余操作', () => {
   const state = seed()
   const { receipts, errors } = applyOps(state, [{ op: 'set_status', id: 'nope', status: 'draft' }, { op: 'set_status', id: 'seed_2', status: 'draft' }])

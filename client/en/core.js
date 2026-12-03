@@ -104,7 +104,6 @@ export const CORE = {
   '请先在 DSH 里打开创作模式': 'Open the writing mode in DSH first',
   '已插入引用,补一句意图再回车': 'References added — say what you want, then press Enter',
   '已打开创作会话,引用放在了输入框': 'Writing session opened; the references are in the composer',
-  '已打开创作会话,材料贴在了输入框': 'Writing session opened; the material is in the composer',
   '无标题': 'Untitled',
 
   // 导入收藏弹层（对齐参考项目 StashDock）
@@ -138,6 +137,11 @@ export const CORE = {
   '这条素材用在哪里、为什么值得留（可留空）': 'Where will you use it, and why keep it? (optional)',
   '写一个，回车；或用逗号分开': 'Type a tag and press Enter, or separate with commas',
   '标签够了，{n} 个上限': 'Tag limit reached ({n})',
+  '回车自动创建': 'Enter to create it',
+  '回车 创建「{name}」': 'Enter to create "{name}"',
+  '回车 使用「{name}」': 'Enter to use "{name}"',
+  '回车 选择「{name}」': 'Enter to pick "{name}"',
+  '输入即检索，回车新建': 'Type to search; Enter to create',
   '移除标签': 'Remove tag',
   '移除': 'Remove',
   '重命名标签': 'Rename tag',
@@ -166,8 +170,6 @@ export const CORE = {
   '{n} 个文件还没传上去': '{n} file(s) still failed to upload',
 
   // 风格提炼与源文件
-  '收起写回目标': 'Hide write-back target',
-  '写回到风格卡（可选）': 'Write back to a style card (optional)',
   '覆盖风格文件？': 'Overwrite the style file?',
   '覆盖规则文件？': 'Overwrite the rules file?',
   '覆盖保存': 'Overwrite and save',
@@ -211,6 +213,7 @@ export const CORE = {
 
   // 通用
   '取消': 'Cancel',
+  '确定': 'Done',
   '保存': 'Save',
   '保存中…': 'Saving…',
   '删除': 'Delete',

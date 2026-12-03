@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildStylePrompt, formatTranscript, messagesFromEvents } from '../src/style-material.js'
+import { buildStyleMaterial, collectStyleReadings, formatTranscript, messagesFromEvents } from '../src/style-material.js'
 
 /** 一篇有正文的作品;默认已发布、没有未发布改动。 */
 function work(over = {}) {
@@ -58,7 +58,7 @@ test('formatTranscript 标出说话人,并从前面截断超长材料', () => {
   assert.ok(!clipped.includes('前前前'))
 })
 
-test('buildStylePrompt 带上发布稿、发布后改动与创作对话,并只写候选卡', () => {
+test('buildStyleMaterial 带上发布稿、发布后改动与创作对话;判断标准留在 skill 里', () => {
   const published = work({
     id: 'w1',
     current: { title: '标题', article: '发布后的新句子', rev: 3 },
@@ -101,7 +101,7 @@ test('buildStylePrompt 带上发布稿、发布后改动与创作对话,并只�
     ] },
     w2: { error: '宿主没有提供会话读取能力' },
   }
-  const { prompt, entries, missing } = buildStylePrompt(state, [published, noTranscript, empty], readings, { name: '短句' })
+  const { material, entries, missing } = buildStyleMaterial(state, [published, noTranscript, empty], readings)
 
   assert.equal(entries.length, 2, '没有正文的作品不进材料')
   assert.deepEqual(entries[0], { workId: 'w1', title: '标题', state: 'published', messages: 2, hasTranscript: true })
@@ -110,53 +110,46 @@ test('buildStylePrompt 带上发布稿、发布后改动与创作对话,并只�
   assert.equal(missing[0].workId, 'w2')
   assert.match(missing[0].reason, /宿主没有提供会话读取能力/)
 
-  assert.match(prompt, /发布稿（用户确认的最终版本）/)
-  assert.match(prompt, /发布稿正文/)
-  assert.match(prompt, /发布后的人工改动（当前稿，未发布）/)
-  assert.match(prompt, /发布后的新句子/)
-  assert.match(prompt, /第二篇正文/)
-  assert.match(prompt, /【用户】\n开头太慢了/)
-  assert.match(prompt, /【AI】\n改成先给结论/)
-  assert.match(prompt, /没有读到这篇作品的创作对话，只能依据发布稿判断/)
-  assert.match(prompt, /《第二篇》没有读到创作对话/)
-  assert.match(prompt, /writing_desk_add_rule/)
-  assert.match(prompt, /writing_desk_add_style/)
-  assert.match(prompt, /activate 设为 false/)
-  assert.match(prompt, /风格卡名字用「短句」/)
-  assert.match(prompt, /当前风格卡「现有腔」/)
-  assert.match(prompt, /已有的我的风格卡:另一张/)
-  assert.match(prompt, /待确认规则「待确认规则」:少用形容词/)
-  assert.match(prompt, /<material>/)
-  assert.doesNotMatch(prompt, /预设腔|空稿/)
+  assert.match(material, /发布稿（用户确认的最终版本）/)
+  assert.match(material, /发布稿正文/)
+  assert.match(material, /发布后的人工改动（当前稿，未发布）/)
+  assert.match(material, /发布后的新句子/)
+  assert.match(material, /第二篇正文/)
+  assert.match(material, /【用户】\n开头太慢了/)
+  assert.match(material, /【AI】\n改成先给结论/)
+  assert.match(material, /没有读到这篇作品的创作对话，只能依据发布稿判断/)
+  assert.match(material, /当前风格卡「现有腔」/)
+  assert.match(material, /已有的我的风格卡:另一张/)
+  assert.match(material, /待确认规则「待确认规则」:少用形容词/)
+  assert.match(material, /<material>/)
+  assert.doesNotMatch(material, /预设腔|空稿/)
+  // 材料只给材料:指令、字段形状、卡名都归 skill 与工具,不再往 prompt 里塞散文(ADR 0028)
+  assert.doesNotMatch(material, /门槛|writing_desk_add_rule|writing_desk_add_style|activate|风格卡名字/)
 })
 
-test('buildStylePrompt 没有可读作品时仍返回空材料与提示', () => {
-  const { prompt, entries, missing } = buildStylePrompt({ styles: [], skills: [] }, [], {}, {})
+test('buildStyleMaterial 没有可读作品时仍返回空材料', () => {
+  const { material, entries, missing } = buildStyleMaterial({ styles: [], skills: [] }, [], {})
   assert.deepEqual(entries, [])
   assert.deepEqual(missing, [])
-  assert.match(prompt, /<material>\n\n<\/material>/)
+  assert.match(material, /<material>\n\n<\/material>/)
 })
 
-test('buildStylePrompt 把三条证据门槛写进 prompt:先观察再下规则', () => {
-  const { prompt } = buildStylePrompt({ styles: [], skills: [] }, [work()], {}, {})
-  // 门槛一:两处原文出处,图片行/链接不算证据
-  assert.match(prompt, /门槛一·原文证据/)
-  assert.match(prompt, /至少给出 2 处/)
-  assert.match(prompt, /图片行/)
-  assert.match(prompt, /凑不满 2 处的,不要写成规则/)
-  // 门槛二:观察先行 + 异质样本隔离;support 是出现在几篇,不许凑数
-  assert.match(prompt, /门槛二·先观察再下规则/)
-  assert.match(prompt, /你在哪几篇里反复出现了什么现象/)
-  assert.match(prompt, /support 就是这个特征出现在几篇样本里/)
-  assert.match(prompt, /不要为了凑数/)
-  assert.match(prompt, /单列为异质样本/)
-  // 门槛三:事实底稿不进风格证据
-  assert.match(prompt, /门槛三·事实与风格分离/)
-  assert.match(prompt, /绝不能写进常用词或规则/)
-  // 规则句由用户定稿:候选只是提议,不许拿分数或硬软给用户加负担
-  assert.match(prompt, /规则句由我定稿/)
-  assert.match(prompt, /不要替我判断哪条更可靠/)
-  assert.match(prompt, /「置信度」「硬」「软」这类词/)
-  // 旧的 kind/confidence 指令必须彻底消失
-  assert.doesNotMatch(prompt, /kind=hard|kind=soft|confidence 按门槛二填|软范式/)
+test('collectStyleReadings 按作品会话现读对话,读不到的记进 missing 原因', async () => {
+  const readable = work({ id: 'w1', sessionIds: ['s1', 's1', 's2'] })
+  const noSessions = work({ id: 'w2', sessionIds: [] })
+  const asked = []
+  const sessionQuery = {
+    readSession: async (id) => {
+      asked.push(id)
+      if (id === 's2') throw new Error('读不到')
+      return { events: [{ type: 'user/message', data: { content: [{ type: 'text', text: `来自 ${id} 的要求` }] } }] }
+    },
+  }
+  const readings = await collectStyleReadings([readable, noSessions], sessionQuery)
+  assert.deepEqual(asked, ['s1', 's2'], '同一会话只读一次;单篇读不到不挡其余会话')
+  assert.equal(readings.w1.messages.length, 1)
+  assert.match(readings.w2.error, /没有登记创作会话/)
+
+  const withoutHost = await collectStyleReadings([readable], undefined)
+  assert.match(withoutHost.w1.error, /宿主没有提供会话读取能力/)
 })

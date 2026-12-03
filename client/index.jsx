@@ -20,7 +20,7 @@ import { EN } from './en/index.js'
 import { updateUrl, useVersionInfo } from './version.js'
 import { absoluteUrl, categoryOf, coverOf, extOf, fileTitle } from './util.js'
 import { tagShelf } from './tags.js'
-import { Dialog, FormDialog, Icon, IconButton, Menu, Toast } from './ui.jsx'
+import { Dialog, FormDialog, Icon, IconButton, Menu, PickCreateField, Toast } from './ui.jsx'
 
 const PANEL_ID = 'writing-desk'
 
@@ -41,8 +41,12 @@ const VIEWS = { home: HomeView, content: ContentView, schedule: ScheduleView, st
  * 编辑态没有页签,按这条灵感自己的类型铺同一组字段;没有星标、没有「去创作」。
  */
 const TAG_LIMIT = 12
+const tagName = row => row.tag
 
-/** 标签 chip 输入:回车/逗号入队,退格删最后一个,已有标签按使用次数给建议。 */
+/**
+ * 标签 chip 输入(ADR 0030):像 GitHub 贴标签——输入即检索已有标签,上下键切换,
+ * 回车选中高亮项或建一个同名新标签。精确同名复用;逗号仍可一次分多个。
+ */
 function TagField({ value, onChange, suggestions }) {
   const [draft, setDraft] = React.useState('')
   const add = (raw) => {
@@ -55,12 +59,10 @@ function TagField({ value, onChange, suggestions }) {
     if (next.length !== value.length) onChange(next)
     setDraft('')
   }
-  const tips = React.useMemo(() => {
-    const q = draft.trim().toLowerCase()
-    return suggestions
-      .filter(row => !value.includes(row.tag) && (!q || row.tag.toLowerCase().includes(q)))
-      .slice(0, 6)
-  }, [draft, suggestions, value])
+  const candidates = React.useMemo(() => suggestions.filter(row => !value.includes(row.tag)), [suggestions, value])
+  const commit = (decision) => {
+    if (decision.kind !== 'none') add(decision.item ? decision.item.tag : decision.name)
+  }
   return (
     <div className="md-field md-tags-field">
       <span>{t('标签')}</span>
@@ -70,23 +72,20 @@ function TagField({ value, onChange, suggestions }) {
             #{tag}<Icon name="close" size={10} />
           </button>
         ))}
-        <input
+        <PickCreateField
           value={draft}
-          placeholder={value.length >= TAG_LIMIT ? t('标签够了，{n} 个上限', { n: TAG_LIMIT }) : t('写一个，回车；或用逗号分开')}
+          onChange={setDraft}
+          onCommit={commit}
+          candidates={candidates}
+          nameOf={tagName}
+          keyOf={tagName}
+          renderOption={row => <>#{row.tag}<small>{row.count}</small></>}
+          commitKeys={[',', '，']}
+          onEmptyBackspace={() => onChange(value.slice(0, -1))}
           disabled={value.length >= TAG_LIMIT}
-          onChange={e => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ',' || e.key === '，') { e.preventDefault(); add(draft) }
-            if (e.key === 'Backspace' && !draft && value.length) onChange(value.slice(0, -1))
-          }}
-          onBlur={() => { if (draft.trim()) add(draft) }}
+          placeholder={value.length >= TAG_LIMIT ? t('标签够了，{n} 个上限', { n: TAG_LIMIT }) : t('写一个，回车；或用逗号分开')}
         />
       </div>
-      {tips.length ? (
-        <div className="md-tagtips">
-          {tips.map(row => <button type="button" key={row.tag} onClick={() => add(row.tag)}>#{row.tag}</button>)}
-        </div>
-      ) : null}
     </div>
   )
 }
@@ -504,7 +503,7 @@ function Desk() {
   const Active = VIEWS[view] ?? HomeView
   const go = async (id) => {
     if (getDesk().workId && !(await flushWork())) return
-    setDesk({ view: id, workId: null, selection: null })
+    setDesk({ view: id, workId: null, selection: null, distill: null, distillWorkIds: null })
   }
   return (
     <div className={`md-root ${narrow ? 'is-narrow' : ''} ${width < 780 ? 'is-compact' : ''}`} ref={rootRef}>

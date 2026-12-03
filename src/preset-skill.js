@@ -8,6 +8,7 @@
 // Provider 形态按 @deepseek-ai/dsh-skill 的 SkillProvider 接口(name/list/get)。
 
 import { CRAFT_DESCRIPTION, CRAFT_NAME, craftBody } from './craft-skill.js'
+import { DISTILL_DESCRIPTION, DISTILL_NAME, distillBody } from './distill-skill.js'
 import { formatRule, rulesGuide } from './skill-rules.js'
 import { RULE_DESCRIPTION, RULE_PROVIDER_NAME } from './skill-names.js'
 import { activeStyle, styleToVoice } from './style.js'
@@ -77,6 +78,18 @@ function craftCandidate() {
   }
 }
 
+function distillCandidate() {
+  return {
+    name: DISTILL_NAME,
+    description: DISTILL_DESCRIPTION,
+    invocation: { modelInvocable: true, userInvocable: true },
+    source: 'custom',
+    provider: 'writing-desk',
+    rank: 0,
+    locator: DISTILL_NAME,
+  }
+}
+
 /** 注册进挂载 scope(preset 层)的 skill 注册表。 */
 export function apply(ctx) {
   const desk = ctx.get('writingDesk')
@@ -85,7 +98,7 @@ export function apply(ctx) {
     name: 'writing-desk',
     // 列表结果里只有稳定的摘要;rules 正文一律 get 时现读,注册表缓存不会藏旧规则
     async list() {
-      return [rulesCandidate(), craftCandidate()]
+      return [rulesCandidate(), craftCandidate(), distillCandidate()]
     },
     async get(candidateItem) {
       if (candidateItem?.name === RULE_PROVIDER_NAME) {
@@ -94,6 +107,9 @@ export function apply(ctx) {
       }
       if (candidateItem?.name === CRAFT_NAME) {
         return { ...craftCandidate(), content: craftBody() }
+      }
+      if (candidateItem?.name === DISTILL_NAME) {
+        return { ...distillCandidate(), content: distillBody() }
       }
       return undefined
     },

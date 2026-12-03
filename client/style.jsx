@@ -1,11 +1,11 @@
 // 风格：一条书脊回答「现在按谁写」，一面卡片墙让你先听见腔调再点用。
 // 风格与规则的真源都是磁盘上的 md 文件（skills/writing-desk-voice），这里只编辑它们。
 import React from 'react'
-import { dispatchOps, EMPTY_LIST, getDesk, harvestText, refreshState, toast, uploadFile, useDesk } from './desk.js'
+import { dispatchOps, EMPTY_LIST, getDesk, harvestText, refreshState, setDesk, toast, uploadFile, useDesk } from './desk.js'
 import { openStyleSession, openStyleSessionFromWorks } from './session-link.js'
-import { WorksPicker, workCandidates } from './learn-from-works.jsx'
+import { WorksPicker, workCandidates } from './works-picker.jsx'
 import { t, useLang } from './i18n.js'
-import { ConfirmAction, Dialog, Icon, STYLE_ICON_NAMES } from './ui.jsx'
+import { ConfirmAction, Dialog, Icon, PickCreateField, Segmented, STYLE_ICON_NAMES } from './ui.jsx'
 import { MarkdownEditorPane } from './md-cm.jsx'
 import { parseFrontmatter, parseSkillMd, parseStyleMd, ruleKey, serializeFrontmatter, serializeSkillMd, serializeStyleMd, STYLE_BODY_FIELDS } from '../src/skill-package.js'
 import styleEditorCss from './style-editor.css'
@@ -29,23 +29,36 @@ export function styleTone(style) {
 }
 const toneVars = style => ({ '--style-tone': styleTone(style).paper })
 
-// 提炼入口(ADR 0006)：三种材料在同一块面板里，切 tab 不换场；模型调用仍在会话侧。
-// 文本与链接直接进 prompt；文件先上传，只把「文件名 + 存储路径」交给会话自己读。
+// 提炼入口(ADR 0006/0028)：三种材料在同一块面板里，切页签不换场；模型调用仍在会话侧。
+// 这里只收集材料与可选的卡名，指令住在 writing-desk-distill skill 里。
 const MAX_FILES = 6
+const styleName = row => row.name
 
-export function DistillDialog({ initialTab, styles, onClose }) {
+export function DistillDialog({ initialTab, initialIds = [], onClose }) {
   const [tab, setTab] = React.useState(initialTab)
   const [text, setText] = React.useState('')
   const [urls, setUrls] = React.useState('')
   const [files, setFiles] = React.useState([])
   const [fileOver, setFileOver] = React.useState(false)
-  const [ids, setIds] = React.useState([])
-  const [existing, setExisting] = React.useState('')
+  const works = workCandidates(useDesk(s => s.state?.works ?? EMPTY_LIST))
+  // 从发布处跳进来时带着这篇作品:候选里还认得的先勾上,已有的勾选一并保留。
+  const [ids, setIds] = React.useState(() => initialIds.filter(id => works.some(work => work.id === id)).slice(0, 6))
+  const styles = useDesk(s => s.state?.styles ?? EMPTY_LIST)
+  // 预设卡是随插件发下来的样板,不在上面迭代;只列用户自己的卡。
+  const mine = styles.filter(row => !row.preset)
+  // 空串是「新建一张」;选了已有卡就是在那张卡上迭代(ADR 0029),名字跟着卡走,不再手填。
+  const [styleId, setStyleId] = React.useState('')
   const [name, setName] = React.useState('')
-  const [writebackOpen, setWritebackOpen] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const input = React.useRef(null)
-  const works = workCandidates(useDesk(s => s.state?.works ?? EMPTY_LIST))
+  const style = styleId ? { id: styleId, name: styles.find(row => row.id === styleId)?.name ?? '' } : { name }
+
+  // 选已有卡就带上它的 ID 迭代(ADR 0029);新建只把名字送进引用签,不在这里 add_style。
+  const commitStyle = (decision) => {
+    if (decision.kind === 'none') { setStyleId(''); setName(''); return }
+    if (decision.item) { setStyleId(decision.item.id); setName(decision.item.name ?? '') }
+    else { setStyleId(''); setName(decision.name) }
+  }
 
   const pushFiles = (picked) => {
     if (!picked.length) return
@@ -57,6 +70,12 @@ export function DistillDialog({ initialTab, styles, onClose }) {
     if (busy) return
     setBusy(true)
     try {
+      if (tab === 'works') {
+        if (!ids.length) { toast(t('先勾一篇作品')); setBusy(false); return }
+        onClose()
+        openStyleSessionFromWorks(ids, style)
+        return
+      }
       let material = text.trim()
       if (tab === 'url') {
         const links = urls.split(/\s+/).filter(Boolean)
@@ -74,14 +93,7 @@ export function DistillDialog({ initialTab, styles, onClose }) {
           } catch (err) { toast(err.message, { error: true }) }
         }
       }
-      if (tab === 'works') {
-        if (!ids.length) { toast(t('先勾一篇作品')); setBusy(false); return }
-        onClose()
-        await openStyleSessionFromWorks(ids, existing || name)
-        return
-      }
-      const target = existing || name.trim()
-      openStyleSession(material, target, uploaded)
+      openStyleSession(material, style, uploaded)
       onClose()
     } catch (err) {
       toast(err?.message || String(err), { error: true })
@@ -90,15 +102,17 @@ export function DistillDialog({ initialTab, styles, onClose }) {
     }
   }
 
-  const writableStyles = styles.filter(row => !row.preset)
-  const dirty = Boolean(text || urls || files.length || ids.length || existing || name)
+  // 从发布处带进来的预勾选不算用户输入:关窗时不该为它弹「放弃填写」。
+  const prefilled = React.useRef(ids.length)
+  const dirty = Boolean(text || urls || files.length || name || styleId) || ids.length > prefilled.current
   return (
     <Dialog title={t('提炼自己的腔调')} onClose={onClose} width={600} className="md-distill" dirty={dirty}>
-      <div className="md-distill-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'text'} className={tab === 'text' ? 'is-on' : ''} onClick={() => setTab('text')}>{t('贴内容')}</button>
-        <button type="button" role="tab" aria-selected={tab === 'url'} className={tab === 'url' ? 'is-on' : ''} onClick={() => setTab('url')}>{t('贴链接')}</button>
-        <button type="button" role="tab" aria-selected={tab === 'works'} className={tab === 'works' ? 'is-on' : ''} onClick={() => setTab('works')}>{t('从作品提炼')}</button>
-      </div>
+      <Segmented value={tab} onChange={setTab} label={t('提炼方式')}
+        options={[
+          { value: 'text', label: t('贴内容') },
+          { value: 'url', label: t('贴链接') },
+          { value: 'works', label: t('从作品提炼') },
+        ]} />
       <form className="md-form" onSubmit={submit}>
         {tab === 'text' ? (
           <>
@@ -136,26 +150,24 @@ export function DistillDialog({ initialTab, styles, onClose }) {
           </label>
         ) : null}
         {tab === 'works' ? <WorksPicker works={works} ids={ids} onChange={setIds} /> : null}
-        <div className="md-writeback">
-          <button type="button" className="md-link-btn" aria-expanded={writebackOpen} onClick={() => setWritebackOpen(value => !value)}>
-            {writebackOpen ? t('收起写回目标') : t('写回到风格卡（可选）')}
-            <Icon name={writebackOpen ? 'chevD' : 'chevR'} size={12} />
-          </button>
-          {writebackOpen ? (
-            <>
-              <span className="md-writeback-label">{t('写回')}</span>
-              <select value={existing} onChange={e => { setExisting(e.target.value); if (e.target.value) setName('') }} aria-label={t('写回到哪张风格卡')}>
-                <option value="">{t('新建一张')}</option>
-                {writableStyles.map(row => <option key={row.id} value={row.name}>{row.name}</option>)}
-              </select>
-              {existing ? null : <input value={name} onChange={e => setName(e.target.value)} placeholder={t('名字，留空由会话起')} />}
-            </>
-          ) : null}
-        </div>
+        <label className="md-field">
+          <span>{t('写进哪张风格卡')}</span>
+          <PickCreateField
+            value={name}
+            onChange={text => { setName(text); setStyleId('') }}
+            onCommit={commitStyle}
+            candidates={mine}
+            nameOf={styleName}
+            keyOf={row => row.id}
+            placeholder={t('输入即检索，回车新建')}
+            maxLength={40}
+          />
+          <small>{styleId ? t('在这张卡上迭代：只改有新证据的字段，不另起一张。') : t('提炼产出的都是候选卡，用不用由你在风格页定。')}</small>
+        </label>
         <div className="md-form-foot">
           <span className="md-grow" />
           <button type="button" className="md-btn" onClick={onClose}>{t('取消')}</button>
-          <button type="submit" className="md-btn is-primary" disabled={busy}>{busy ? <span className="md-shimmer">{t('正在打开…')}</span> : t('交给创作会话提炼')}</button>
+          <button type="submit" className="md-btn is-primary" disabled={busy}>{busy ? <span className="md-shimmer">{t('正在打开…')}</span> : t('提炼')}</button>
         </div>
       </form>
     </Dialog>
@@ -571,9 +583,17 @@ export function StyleView() {
   const styles = useDesk(s => s.state.styles ?? EMPTY_LIST)
   const activeId = useDesk(s => s.state.activeStyleId)
   const skills = useDesk(s => s.state.skills)
-  const [distill, setDistill] = React.useState(null)
+  // 提炼面板由 store 门控:发布处的「去提炼」要能带着作品跳到这个页面并预勾选(ADR 0028)。
+  const distill = useDesk(s => s.distill)
+  const distillWorkIds = useDesk(s => s.distillWorkIds ?? EMPTY_LIST)
   const [editing, setEditing] = React.useState(null)
   const [rulesOpen, setRulesOpen] = React.useState(false)
+  const closeDistill = () => setDesk({ distill: null, distillWorkIds: null })
+  // 提炼面板里的作品列表要认「已提炼」(ADR 0029):开会话读材料是 host 侧写的,先拉一次最新状态。
+  const openDistill = async (tab) => {
+    await refreshState()
+    setDesk({ distill: tab })
+  }
   const active = styles.find(row => row.id === activeId)
   const mine = styles.filter(row => !row.preset)
   const presets = styles.filter(row => row.preset)
@@ -635,8 +655,8 @@ export function StyleView() {
             rulesCount={rules.length}
             proposedCount={proposedAll.length}
             onSwap={swap}
-            onAdd={setDistill}
-            onLearn={() => setDistill('works')}
+            onAdd={tab => openDistill(tab)}
+            onLearn={() => openDistill('works')}
             onRules={openRules}
           />
           <div className="md-style-main">
@@ -652,7 +672,7 @@ export function StyleView() {
           </div>
         </div>
       </div>
-      {distill ? <DistillDialog initialTab={distill} styles={styles} onClose={() => setDistill(null)} /> : null}
+      {distill ? <DistillDialog initialTab={distill} initialIds={distillWorkIds} onClose={closeDistill} /> : null}
       {editing ? <StyleSourceDialog style={editing} onClose={() => setEditing(null)} /> : null}
       {rulesOpen ? <RulesSourceDialog rules={rules} onClose={() => setRulesOpen(false)} /> : null}
     </div>

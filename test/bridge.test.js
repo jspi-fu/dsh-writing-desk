@@ -222,25 +222,36 @@ test('发布任务写进 outbox,未知平台被过滤', async () => {
     images: { 'images/cover.jpg': join(root, 'cover.jpg') },
     platforms: ['weixin'],
     cover: 'images/cover.jpg',
-    coverCrop: { x1: 0.2, y1: 0.1, x2: 0.6, y2: 0.5 },
+    coverCrops: { head: { x1: 0.6, y1: 0.5, x2: 0.2, y2: 0.1 }, card: { x1: 0.1, y1: 0.1, x2: 0.9, y2: 0.9 } },
     digest: '这是我认真写的摘要',
   })
   const rawCover = JSON.parse(await readFile(withCover.file, 'utf8'))
   assert.equal(rawCover.cover, 'images/cover.jpg')
   assert.equal(rawCover.digest, '这是我认真写的摘要')
-  // 框选矩形两端排序并夹在 0~1
-  assert.deepEqual(rawCover.coverCrop, { x1: 0.2, y1: 0.1, x2: 0.6, y2: 0.5 })
-  // 没有封面时焦点省略(没有裁剪对象)
+  // 每种比例各一块框,矩形两端排序并夹在 0~1
+  assert.deepEqual(rawCover.coverCrops, { head: { x1: 0.2, y1: 0.1, x2: 0.6, y2: 0.5 }, card: { x1: 0.1, y1: 0.1, x2: 0.9, y2: 0.9 } })
+  // 只给一块框等于没给:两块都合法才算取景
+  const halfCrops = await writePublishTask({
+    itemId: 'it_c1',
+    title: '缺一块框的稿',
+    articleMd: '# 正文',
+    images: { 'images/cover.jpg': join(root, 'cover.jpg') },
+    platforms: ['weixin'],
+    cover: 'images/cover.jpg',
+    coverCrops: { head: { x1: 0.2, y1: 0.2, x2: 0.8, y2: 0.8 } },
+  })
+  assert.equal(JSON.parse(await readFile(halfCrops.file, 'utf8')).coverCrops, undefined, '缺一块框就整块省略(退回默认取景)')
+  // 没有封面时取景省略(没有裁剪对象)
   const noCover = await writePublishTask({
     itemId: 'it_c2',
     title: '无封面的稿',
     articleMd: '# 正文',
     images: {},
     platforms: ['weixin'],
-    coverCrop: { x1: 0.2, y1: 0.2, x2: 0.8, y2: 0.8 },
+    coverCrops: { head: { x1: 0.2, y1: 0.2, x2: 0.8, y2: 0.8 }, card: { x1: 0.2, y1: 0.2, x2: 0.8, y2: 0.8 } },
   })
   const rawNoCover = JSON.parse(await readFile(noCover.file, 'utf8'))
-  assert.equal(rawNoCover.coverCrop, undefined, '没有封面时框选省略(没有裁剪对象)')
+  assert.equal(rawNoCover.coverCrops, undefined, '没有封面时取景省略(没有裁剪对象)')
 })
 
 test('发布回执落成作品 dispatches,投递成功即发布', async () => {

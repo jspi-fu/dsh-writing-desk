@@ -91,19 +91,19 @@ function seedState() {
 }
 
 /** 假 ctx:tools 记录注册,writingDesk 返回给定 desk(与真实宿主一样经服务解析)。 */
-function toolContext(desk) {
+function toolContext(desk, extra = {}) {
   const registered = []
   const ctx = {
-    get: name => (name === 'writingDesk' ? desk : undefined),
+    get: name => (name === 'writingDesk' ? desk : extra[name]),
     tools: { register: definition => registered.push(definition) },
   }
   return { ctx, registered }
 }
 
-test('tool provider 挂到 ctx.tools,注册读写与沉淀四个工具', () => {
+test('tool provider 挂到 ctx.tools,注册读写、沉淀与材料五个工具', () => {
   const { ctx, registered } = toolContext({ store: {} })
   tools.apply(ctx)
-  assert.deepEqual(registered.map(row => row.name), ['writing_desk_read', 'writing_desk_write', 'writing_desk_add_rule', 'writing_desk_add_style'])
+  assert.deepEqual(registered.map(row => row.name), ['writing_desk_read', 'writing_desk_write', 'writing_desk_add_rule', 'writing_desk_add_style', 'writing_desk_style_material'])
   for (const tool of registered) {
     assert.ok(typeof tool.description === 'string' && tool.description, '模型要能看到用途描述')
     assert.ok(tool.output && tool.output.schema && typeof tool.output.render === 'function', '注册契约:output { schema, render }')
@@ -190,6 +190,47 @@ test('writing_desk_write:字段写回作品,rev 前进;冲突被拦下时错误�
   }
 })
 
+test('writing_desk_style_material 现读创作对话,并说清哪篇只读到发布稿', async () => {
+  const readable = {
+    id: 'w1',
+    current: { title: '第一篇', article: '发布稿正文', rev: 2 },
+    published: { title: '第一篇', article: '发布稿正文' },
+    publication: { status: 'published' },
+    sessionIds: ['s1'],
+  }
+  const onlyDraft = {
+    id: 'w2',
+    current: { title: '第二篇', article: '第二篇正文', rev: 1 },
+    publication: { status: 'draft' },
+    sessionIds: [],
+  }
+  const blank = { id: 'w3', current: { title: '空稿', article: '   ', rev: 1 }, sessionIds: [] }
+  const state = { works: [readable, onlyDraft, blank], styles: [], skills: [] }
+  const asked = []
+  const { ctx, registered } = toolContext(
+    { store: { read: async () => state, mutate: async (label, fn) => fn(state) } },
+    { sessionQuery: { readSession: async (id) => { asked.push(id); return { events: [{ type: 'user/message', data: { content: [{ type: 'text', text: '开头太慢了' }] } }] } } } },
+  )
+  tools.apply(ctx)
+  const material = registered.find(row => row.name === 'writing_desk_style_material')
+  const out = await material.execute({ workIds: ['w1', 'w2'] })
+  assert.deepEqual(asked, ['s1'], '只按登记过的会话号现读;没有会话的作品不发请求')
+  assert.match(out.material, /第一篇/)
+  assert.match(out.material, /【用户】\n开头太慢了/)
+  assert.match(out.material, /<material>/)
+  assert.equal(out.missing.length, 1)
+  assert.equal(out.missing[0].title, '第二篇')
+  assert.match(out.missing[0].reason, /没有登记创作会话/)
+  assert.match(material.output.render({}, out)[0].text, /《第二篇》只读到发布稿/)
+  // 读过材料就登记(ADR 0029):勾选列表据此把这两篇移出新样本
+  assert.ok(readable.distilledAt && onlyDraft.distilledAt, '读过的作品落上提炼标记')
+  assert.equal(blank.distilledAt, undefined, '没参与提炼的作品不标')
+
+  await assert.rejects(material.execute({ workIds: [] }), /至少给一个/)
+  await assert.rejects(material.execute({ workIds: ['nope'] }), /不在工作台里/)
+  await assert.rejects(material.execute({ workIds: ['w3'] }), /还没有正文/)
+})
+
 test('writing_desk_add_rule 以 proposed 落库等确认;add_style 默认设为当前,activate=false 只写候选', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'writing-desk-tools-'))
   try {
@@ -233,6 +274,18 @@ test('writing_desk_add_rule 以 proposed 落库等确认;add_style 默认设为�
     state = await store.read()
     assert.ok(state.styles.some(row => row.name === '候选腔'))
     assert.equal(state.activeStyleId, style.id, 'activate=false 不切换当前风格')
+    // 迭代一张已有卡(ADR 0029):给 styleId 就就地改,不新建;没写的字段保持原样
+    const before = state.styles.length
+    const iterated = await addStyle.execute({ styleId: style.id, words: ['那天', '说白了'] })
+    state = await store.read()
+    assert.equal(iterated.styleId, style.id)
+    assert.equal(iterated.updated, true)
+    assert.equal(iterated.activated, false, '迭代默认不切换当前风格')
+    assert.equal(state.styles.length, before, '没有另起一张')
+    assert.deepEqual(state.styles.find(row => row.id === style.id).words, ['那天', '说白了'], '新证据补进常用词')
+    assert.equal(state.styles.find(row => row.id === style.id).tone, '克制', '没写到的字段留原样')
+    assert.equal(state.styles.find(row => row.id === style.id).name, '测试腔', '不传名字就沿用卡上的')
+    await assert.rejects(addStyle.execute({ styleId: 'st_nope' }), /找不到风格卡/)
     await assert.rejects(addStyle.execute({}), /风格需要名字/)
   } finally {
     await rm(dir, { recursive: true, force: true })
@@ -267,7 +320,7 @@ function styledState() {
   return state
 }
 
-test('skill provider 注册一次,给出 rules 与 craft 两个候选', async () => {
+test('skill provider 注册一次,给出 rules、craft 与 distill 三个候选', async () => {
   const { ctx, providers } = skillContext({ store: { read: async () => seedState() } })
   skills.apply(ctx)
   assert.equal(providers.length, 1)
@@ -278,7 +331,7 @@ test('skill provider 注册一次,给出 rules 与 craft 两个候选', async ()
   assert.deepEqual(skills.inject, ['skills', 'writingDesk'])
   assert.equal(skills.name, 'writing-desk-rules')
   const candidates = await provider.list({})
-  assert.deepEqual(candidates.map(row => row.name), ['writing-desk-rules', 'writing-desk-craft'])
+  assert.deepEqual(candidates.map(row => row.name), ['writing-desk-rules', 'writing-desk-craft', 'writing-desk-distill'])
   for (const candidate of candidates) {
     assert.ok(candidate.description)
     assert.deepEqual(candidate.invocation, { modelInvocable: true, userInvocable: true })

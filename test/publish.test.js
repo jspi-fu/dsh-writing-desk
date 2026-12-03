@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { exportPublishPackage } from '../src/publish.js'
 import { applyOps } from '../src/ops.js'
 import { buildSeed } from '../src/seed.js'
-import { hasUnpublishedChange, isArchived, workState as publicationState } from '../src/work.js'
+import { hasUnpublishedChange, isArchived, workDistilled, workState as publicationState } from '../src/work.js'
 import hostPlugin from '../src/host.js'
 
 const NOW = new Date('2026-10-31T15:00:00+08:00')
@@ -183,6 +183,23 @@ test('archive_work:写 archivedAt,已经归档过就不动', () => {
   assert.match(applyOps(state, [{ op: 'archive_work', id: 'nope' }]).errors[0], /找不到这篇作品/)
 })
 
+test('mark_work_distilled:只写根上的提炼标记,重复登记是无操作', () => {
+  const { state, work } = workState()
+  const rev = work.current.rev
+  assert.equal(workDistilled(work), false)
+  const { receipts, errors } = applyOps(state, [{ op: 'mark_work_distilled', id: work.id }])
+  assert.deepEqual(errors, [])
+  assert.equal(receipts[0].target, work.id)
+  assert.equal(workDistilled(work), true)
+  // 与归档同一路:不动当前稿与 rev,所以也不要乐观锁
+  assert.equal(work.current.rev, rev)
+  assert.equal(work.publication.status, 'draft')
+  const first = work.distilledAt
+  assert.deepEqual(applyOps(state, [{ op: 'mark_work_distilled', id: work.id }]).receipts, [])
+  assert.equal(work.distilledAt, first, '重复登记不刷新时间')
+  assert.match(applyOps(state, [{ op: 'mark_work_distilled', id: 'nope' }]).errors[0], /找不到这篇作品/)
+})
+
 test('workState:历史值一律按已发布读,没有发布记录仍是草稿', () => {
   assert.equal(publicationState({ publication: { status: 'submitted' } }), 'published', 'submitted 不再是一个状态(ADR 0023)')
   assert.equal(publicationState({ publication: { status: 'draft' } }), 'draft')
@@ -276,7 +293,7 @@ test('work/dispatch 路由:按选中平台写 outbox 任务(itemId 是作品 id)
       platforms: ['zhihu', 'juejin', 'xiaohongshu', 'unknown-platform'],
       cover: 'writing-desk/files/a.jpg',
       digest,
-      coverCrop: { x1: 0.1, y1: 0.2, x2: 0.9, y2: 0.6 },
+      coverCrops: { head: { x1: 0.1, y1: 0.2, x2: 0.9, y2: 0.6 }, card: { x1: 0.05, y1: 0.1, x2: 0.95, y2: 1 } },
     })
     assert.equal(result.status, 200)
     assert.ok(result.body.operationId)
@@ -298,8 +315,8 @@ test('work/dispatch 路由:按选中平台写 outbox 任务(itemId 是作品 id)
     assert.match(task.cover, /^images\/cover\./)
     assert.ok(task.images[task.cover], '封面引用必须能在 images 映射里取到文件')
     assert.equal(task.digest, '摘'.repeat(120))
-    assert.deepEqual(task.coverCrop, { x1: 0.1, y1: 0.2, x2: 0.9, y2: 0.6 }, '封面框选随封面透传,不合法才省略')
-    assert.ok(!task.snapshot || (!('cover' in task.snapshot) && !('digest' in task.snapshot) && !('coverCrop' in task.snapshot)), 'cover/digest/coverCrop 不进 snapshot')
+    assert.deepEqual(task.coverCrops, { head: { x1: 0.1, y1: 0.2, x2: 0.9, y2: 0.6 }, card: { x1: 0.05, y1: 0.1, x2: 0.95, y2: 1 } }, '封面两块取景框随封面透传,缺一块或非法才省略')
+    assert.ok(!task.snapshot || (!('cover' in task.snapshot) && !('digest' in task.snapshot) && !('coverCrops' in task.snapshot)), 'cover/digest/coverCrops 不进 snapshot')
 
     // 没有可用平台 / 作品不存在都拒绝
     assert.equal((await post('work/dispatch', { id: home.workId, platforms: ['unknown-platform'] })).status, 400)

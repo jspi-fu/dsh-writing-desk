@@ -1,67 +1,104 @@
-// 封面取景算法(ADR 0026):框选决定取景范围,比例决定窗口形状;发布侧适配器同一套。
+// 封面取景:两种真实比例各有自己一块锁定比例的框,拉拽只改位置与大小,形状不变。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { COVER_RATIOS, FULL_CROP, cropWindow, normalizeCrop } from '../client/cover-crop.js'
+import { COVER_RATIOS, fitCrop, normalizeCrop, normalizeCrops, resizeCrop, shiftCrop } from '../client/cover-crop.js'
 
-const size = win => ({ w: win.x2 - win.x1, h: win.y2 - win.y1 })
+const near = (got, want, message) => assert.ok(Math.abs(got - want) < 1e-9, `${message}: got=${got} want=${want}`)
+const size = crop => ({ w: crop.x2 - crop.x1, h: crop.y2 - crop.y1 })
+const realRatio = (crop, aspect) => (size(crop).w * aspect) / size(crop).h
 
 test('公众号图文只有两个封面比例:2.35:1 头图与 1:1 转发卡片', () => {
+  assert.deepEqual(COVER_RATIOS.map(row => row.key), ['head', 'card'])
   assert.deepEqual(COVER_RATIOS.map(row => row.ratio), [2.35, 1])
   assert.deepEqual(COVER_RATIOS.map(row => row.field), ['cdn_235_1_url0', 'cdn_1_1_url0'])
 })
 
 test('normalizeCrop:两端排序、夹在 0~1、面积过小视为没有', () => {
   assert.deepEqual(normalizeCrop({ x1: 0.8, y1: 0.9, x2: 0.2, y2: 0.1 }), { x1: 0.2, y1: 0.1, x2: 0.8, y2: 0.9 })
-  assert.deepEqual(normalizeCrop({ x1: -1, y1: -1, x2: 2, y2: 2 }), FULL_CROP)
-  assert.equal(normalizeCrop({ x1: 0.5, y1: 0.5, x2: 0.51, y2: 0.9 }), null, '窄成一条缝不算框选')
+  assert.deepEqual(normalizeCrop({ x1: -1, y1: -1, x2: 2, y2: 2 }), { x1: 0, y1: 0, x2: 1, y2: 1 })
+  assert.equal(normalizeCrop({ x1: 0.5, y1: 0.5, x2: 0.51, y2: 0.9 }), null, '窄成一条缝不算取景')
   assert.equal(normalizeCrop({ x1: 0, y1: 0, x2: 1 }), null)
   assert.equal(normalizeCrop(null), null)
 })
 
-test('整图框选等价于居中裁:方形图 2.35 满宽、1:1 满图', () => {
-  const head = cropWindow(FULL_CROP, 2.35, 1)
-  assert.equal(head.x1, 0)
-  assert.equal(head.x2, 1)
-  assert.ok(Math.abs(size(head).h - 1 / 2.35) < 1e-9)
-  assert.ok(Math.abs((head.y1 + head.y2) / 2 - 0.5) < 1e-9, '纵向居中')
-  assert.deepEqual(cropWindow(FULL_CROP, 1, 1), FULL_CROP)
+test('normalizeCrops:两个比例各一块,缺一块或有一块不合法就整体当没有', () => {
+  const head = { x1: 0, y1: 0.3, x2: 1, y2: 0.7 }
+  const card = { x1: 0.2, y1: 0.1, x2: 0.8, y2: 0.7 }
+  assert.deepEqual(normalizeCrops({ head, card }), { head, card })
+  assert.equal(normalizeCrops({ head }), null)
+  assert.equal(normalizeCrops({ head, card: { x1: 0.5, y1: 0.5, x2: 0.51, y2: 0.5 } }), null)
+  assert.equal(normalizeCrops(null), null)
 })
 
-test('框选区域决定取景:左上四分之一框选的窗口落在框内且不超框', () => {
-  const roi = { x1: 0, y1: 0, x2: 0.5, y2: 0.5 }
-  assert.deepEqual(cropWindow(roi, 1, 1), roi)
-  // 方形框里放 2.35:宽受限,窗宽 = 框宽 0.5,窗高 = 0.5/2.35
-  const head = cropWindow(roi, 2.35, 1)
-  assert.ok(Math.abs(size(head).w - 0.5) < 1e-9)
-  assert.ok(Math.abs(size(head).h - 0.5 / 2.35) < 1e-9)
-  assert.ok(head.x1 >= 0 && head.x2 <= 1, '窗口不越出图片')
+test('默认取景是整图里最大的居中框:方形图 2.35 满宽、1:1 满图', () => {
+  const head = fitCrop(2.35, 1)
+  near(head.x1, 0, '头图贴左')
+  near(head.x2, 1, '头图满宽')
+  near(size(head).h, 1 / 2.35, '头图高度按比例')
+  near((head.y1 + head.y2) / 2, 0.5, '纵向居中')
+  assert.deepEqual(fitCrop(1, 1), { x1: 0, y1: 0, x2: 1, y2: 1 })
+
+  // 3:1 宽图里的 1:1 只能占三分之一宽,但能吃到整高
+  const card = fitCrop(1, 3)
+  near(size(card).w, 1 / 3, '方框宽度按图片比例收窄')
+  near(size(card).h, 1, '方框吃满高度')
+  near((card.x1 + card.x2) / 2, 0.5, '横向居中')
 })
 
-test('窗口始终落在框选区域内(各种图片比例与框选都不越界)', () => {
-  const rois = [
-    { x1: 0, y1: 0, x2: 1, y2: 1 },
-    { x1: 0.1, y1: 0.2, x2: 0.45, y2: 0.9 },
-    { x1: 0.55, y1: 0.05, x2: 0.95, y2: 0.35 },
-  ]
-  for (const roi of rois) {
-    for (const aspect of [0.5, 1, 1.5, 2, 3, 4 / 3]) {
-      for (const { ratio } of COVER_RATIOS) {
-        const win = cropWindow(roi, ratio, aspect)
-        const eps = 1e-9
-        assert.ok(win.x1 >= roi.x1 - eps && win.x2 <= roi.x2 + eps, `x 越界 roi=${JSON.stringify(roi)} aspect=${aspect}`)
-        assert.ok(win.y1 >= roi.y1 - eps && win.y2 <= roi.y2 + eps, `y 越界 roi=${JSON.stringify(roi)} aspect=${aspect}`)
-        assert.ok(win.x1 >= 0 && win.x2 <= 1 && win.y1 >= 0 && win.y2 <= 1, '不越出图片')
-        // 归一化窗口换回真实宽高比必须等于目标比例
-        const real = (win.x2 - win.x1) * aspect / (win.y2 - win.y1)
-        assert.ok(Math.abs(real - ratio) < 1e-9, `比例不对 got=${real} want=${ratio}`)
-      }
+test('框始终锁在目标比例上,而且不越出图片', () => {
+  for (const aspect of [0.5, 1, 4 / 3, 3, 5]) {
+    for (const { ratio } of COVER_RATIOS) {
+      const crop = fitCrop(ratio, aspect)
+      near(realRatio(crop, aspect), ratio, `比例走样 aspect=${aspect} ratio=${ratio}`)
+      const eps = 1e-9
+      assert.ok(crop.x1 >= -eps && crop.x2 <= 1 + eps && crop.y1 >= -eps && crop.y2 <= 1 + eps, '不越出图片')
+      assert.ok(normalizeCrop(crop), '产物仍是合法矩形')
     }
   }
 })
 
-test('图片宽高比缺失或非法时按 1 处理,不抛错', () => {
-  for (const aspect of [undefined, 0, -2, NaN, Infinity]) {
-    const win = cropWindow(FULL_CROP, 1, aspect)
-    assert.ok(Number.isFinite(win.x2) && Number.isFinite(win.y2))
-  }
+test('整体位移:框内可自由挪,挪到边上就贴住,大小不变', () => {
+  const start = fitCrop(1, 3)
+  const moved = shiftCrop(start, 0.2, 0, 1, 3)
+  near(moved.x1, start.x1 + 0.2, '横移照搬位移量')
+  near(size(moved).w, size(start).w, '宽度不变')
+  near(size(moved).h, size(start).h, '高度不变')
+
+  const pinned = shiftCrop(start, 0.9, 0, 1, 3)
+  near(pinned.x2, 1, '推到右边就贴边')
+  near(pinned.x1, 1 - size(start).w, '宽度不缩水')
+})
+
+test('拉把手:对面那条边钉住,比例保持不变', () => {
+  const start = fitCrop(2.35, 1)
+  const draggedEast = resizeCrop(start, 'e', { x: 0.8, y: 0.5 }, 2.35, 1)
+  near(draggedEast.x1, 0, '拉右边时左边不动')
+  near(size(draggedEast).w, 0.8, '宽度跟着指针')
+  near(realRatio(draggedEast, 1), 2.35, '比例不变')
+
+  const draggedWest = resizeCrop(start, 'w', { x: 0.2, y: 0.5 }, 2.35, 1)
+  near(draggedWest.x2, 1, '拉左边时右边不动')
+  near(size(draggedWest).w, 0.8, '宽度跟着指针')
+
+  const draggedSouth = resizeCrop(start, 's', { x: 0.5, y: 0.6 }, 2.35, 1)
+  near(draggedSouth.y1, start.y1, '拉下边时上边不动')
+  near(realRatio(draggedSouth, 1), 2.35, '比例不变')
+
+  const draggedCorner = resizeCrop(start, 'se', { x: 0.7, y: 0.9 }, 2.35, 1)
+  near(draggedCorner.x1, 0, '拉右下角时左上角不动')
+  near(draggedCorner.y1, start.y1, '拉右下角时上边不动')
+  near(realRatio(draggedCorner, 1), 2.35, '比例不变')
+})
+
+test('拉到太小或太大都收在可用的范围内,未知把手原样返回', () => {
+  const start = fitCrop(2.35, 1)
+  const tiny = resizeCrop(start, 'e', { x: 0.01, y: 0.5 }, 2.35, 1)
+  assert.ok(size(tiny).w >= 0.045, '最小宽度保底')
+  assert.ok(normalizeCrop(tiny), '不至于缩成一条缝')
+
+  const huge = resizeCrop(start, 'e', { x: 3, y: 0.5 }, 2.35, 1)
+  near(size(huge).w, 1, '超出图片就停在最大值')
+  near(realRatio(huge, 1), 2.35, '比例不变')
+
+  assert.deepEqual(resizeCrop(start, 'move', { x: 0.9, y: 0.1 }, 2.35, 1), start)
 })

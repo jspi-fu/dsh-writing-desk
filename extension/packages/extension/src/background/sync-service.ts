@@ -10,7 +10,7 @@ import {
   getPlatformPreprocessConfigs,
   type SyncDetailProgress,
 } from '../adapters'
-import { DEFAULT_PREPROCESS_CONFIG, markdownToHtml, type CoverCrop } from '@wechatsync/core'
+import { DEFAULT_PREPROCESS_CONFIG, markdownToHtml, type CoverCrops } from '@wechatsync/core'
 import * as wordpressAdapter from '../adapters/cms/wordpress'
 import * as metaweblogAdapter from '../adapters/cms/metaweblog'
 import { createLogger } from '../lib/logger'
@@ -129,7 +129,7 @@ export async function performSync(
     markdown?: string
     cover?: string
     digest?: string
-    coverCrop?: CoverCrop
+    coverCrops?: CoverCrops
     source?: { platform?: string }
     platformContents?: Record<string, { html: string; markdown: string }>
   },

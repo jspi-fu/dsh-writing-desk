@@ -15,13 +15,12 @@ import { migrateMediaDesk, summarizeMediaDesk } from './migrate.js'
 import { DATA_COLLECTIONS, importData } from './transfer.js'
 import { applyPairing } from './pairing.js'
 import { Settings, publicSettings } from './settings.js'
-import { buildStylePrompt, messagesFromEvents } from './style-material.js'
 import { dshHome, Store } from './store.js'
 import { currentLang, tr, withLang } from './i18n.js'
 import { localizeSamples, samplesNeedLocale } from './seed.js'
 import { createVersionCheck } from './version.js'
-// 封面框选的规整与客户端共用同一份纯函数(与 publish.js 复用 client/publish-check.js 同例)
-import { normalizeCrop } from '../client/cover-crop.js'
+// 封面取景的规整与客户端共用同一份纯函数(与 publish.js 复用 client/publish-check.js 同例)
+import { normalizeCrops } from '../client/cover-crop.js'
 import { currentSnapshot, workDoc, workHasText, workOfId, workTitle } from './work.js'
 
 const ASSETS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets')
@@ -474,8 +473,8 @@ case 'pick-folder': {
       const coverRef = exported.imageFiles.find(ref => /^images\/cover\./.test(ref))
       const cover = typeof body.cover === 'string' && body.cover && coverRef ? coverRef : undefined
       const digestText = typeof body.digest === 'string' ? body.digest.trim().slice(0, 120) : ''
-      // 封面框选(0~1 归一化):只收合法矩形,不合法就回落适配器的整图居中裁
-      const coverCrop = normalizeCrop(body.coverCrop) ?? undefined
+      // 封面取景(每种比例一块锁定比例的框):两块都合法才收,否则回落适配器的默认取景
+      const coverCrops = normalizeCrops(body.coverCrops) ?? undefined
       const task = await writePublishTask({
         itemId: work.id,
         title: snapshot?.title || workTitle(work),
@@ -486,48 +485,12 @@ case 'pick-folder': {
         snapshot,
         ...(cover ? { cover } : {}),
         ...(digestText ? { digest: digestText } : {}),
-        ...(cover && coverCrop ? { coverCrop } : {}),
+        ...(cover && coverCrops ? { coverCrops } : {}),
       })
       return json(res, 200, { operationId: task.operationId, dir: exported.dir, state: next })
     }
     // 风格学习(ADR 0014):把选中作品的创作会话转录 + 发布稿拼成一段材料,
     // 返回给客户端预填到新开的风格会话里。这里不写 Store,也不调模型。
-    case 'style/learn': {
-      const workIds = Array.isArray(body.workIds)
-        ? [...new Set(body.workIds.filter(id => typeof id === 'string' && id))]
-        : []
-      if (!workIds.length) return json(res, 400, { error: tr('没有选作品') })
-      if (workIds.length > 6) return json(res, 400, { error: tr('一次最多学习 6 篇作品') })
-      const state = await store.read()
-      const works = workIds.map(id => workOfId(state, id)).filter(Boolean)
-      if (works.length !== workIds.length) return json(res, 404, { error: tr('作品不存在') })
-      if (works.some(work => !workHasText(work))) return json(res, 400, { error: tr('所选作品还没有正文') })
-      // sessionQuery 是宿主注入的可选能力:拿不到就只用发布稿,并在 missing 里告诉用户。
-      const sessionQuery = typeof ctx.get === 'function' ? ctx.get('sessionQuery') : undefined
-      const readings = {}
-      for (const work of works) {
-        const sessionIds = [...new Set((Array.isArray(work.sessionIds) ? work.sessionIds : []).filter(id => typeof id === 'string' && id))].slice(0, 8)
-        if (!sessionIds.length) {
-          readings[work.id] = { error: tr('没有登记创作会话') }
-          continue
-        }
-        if (typeof sessionQuery?.readSession !== 'function') {
-          readings[work.id] = { error: tr('宿主没有提供会话读取能力') }
-          continue
-        }
-        const messages = []
-        for (const sessionId of sessionIds) {
-          try {
-            const snapshot = await sessionQuery.readSession(sessionId)
-            messages.push(...messagesFromEvents(snapshot?.events))
-          } catch {
-            // 单个会话读不到不致命:其余会话继续读,最后按有无文字记 missing。
-          }
-        }
-        readings[work.id] = { messages, error: messages.length ? '' : tr('创作会话里没有可读的文字') }
-      }
-      return json(res, 200, buildStylePrompt(state, works, readings, { name: typeof body.name === 'string' ? body.name : '' }))
-    }
     default: return json(res, 404, { error: tr('接口不存在') })
   }
 }

@@ -8,6 +8,8 @@ import { isHttpUrl } from './url.js'
 import { resolveProduceInput } from './produce-input.js'
 // 作品是第一位实体(ADR 0013):正文与发布状态都落在 state.works 上
 import { CURRENT_FIELDS, isUntouchedEmptyWork, makeWork, workHasText, workOfId, workTitle } from './work.js'
+// 封面取景规整与客户端共用同一份纯函数(与 publish.js 复用 client/publish-check.js 同例)
+import { normalizeCrops } from '../client/cover-crop.js'
 
 /** 状态在当前语言下的名字。 */
 function statusLabel(status) {
@@ -67,11 +69,9 @@ function coerce(type, value) {
       const local = /^writing-desk\/(assets|files)\/[\w.-]+$/.test(value.src)
       if (!local && !isHttpUrl(value.src)) return undefined
       const poster = typeof value.poster === 'string' && (/^writing-desk\/(assets|files)\/[\w.-]+$/.test(value.poster) || isHttpUrl(value.poster)) ? value.poster : undefined
-      // focus 是封面裁剪焦点(0~1 归一化坐标,公众号三比例裁剪绕它取景)
-      const focus = value.focus && Number.isFinite(value.focus.x) && Number.isFinite(value.focus.y)
-        ? { x: Math.min(1, Math.max(0, value.focus.x)), y: Math.min(1, Math.max(0, value.focus.y)) }
-        : undefined
-      return { src: value.src, ...(poster ? { poster } : {}), ...(Number.isFinite(value.w) ? { w: value.w } : {}), ...(Number.isFinite(value.h) ? { h: value.h } : {}), ...(typeof value.name === 'string' ? { name: value.name.slice(0, 160) } : {}), ...(focus ? { focus } : {}) }
+      // crops 是封面取景:每种比例各一块锁定比例的框,两块都合法才留
+      const crops = normalizeCrops(value.crops) ?? undefined
+      return { src: value.src, ...(poster ? { poster } : {}), ...(Number.isFinite(value.w) ? { w: value.w } : {}), ...(Number.isFinite(value.h) ? { h: value.h } : {}), ...(typeof value.name === 'string' ? { name: value.name.slice(0, 160) } : {}), ...(crops ? { crops } : {}) }
     }
     default: return undefined
   }
@@ -481,6 +481,14 @@ const handlers = {
     if (!sessionId) return null
     work.sessionIds = [...new Set([...(work.sessionIds ?? []), sessionId])]
     return null
+  },
+  // 提炼登记(ADR 0029):这篇的材料已经被提炼会话读过,勾选列表不再把它当新样本。
+  // 与归档一样只写根上的标记,不动当前稿与 rev,也不加乐观锁——读材料不改变内容。
+  mark_work_distilled(state, op, now) {
+    const work = findWork(state, op.id ?? op.workId)
+    if (work.distilledAt) return null
+    work.distilledAt = now
+    return { text: tr('记下《{title}》已经提炼过', { title: short(workTitle(work)) }), target: work.id, kind: 'work' }
   },
   // 删除作品只删作品:来源素材不动,删完自然回到未用(ADR 0013)。
   delete_work(state, op) {

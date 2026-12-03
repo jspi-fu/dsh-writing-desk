@@ -12,6 +12,8 @@ let snapshot = {
   wallQuery: '', wallSort: 'new', wallTagsOpen: false, capsuleAdd: null,
   capsuleId: null, tagFilter: null, selection: null, menu: null,
   settings: null, settingsOpen: false, toast: null, capture: null, dialog: null,
+  // 风格页的提炼面板:哪个页签打开着,以及从发布处带过来的作品(ADR 0028)
+  distill: null, distillWorkIds: null,
 }
 // getSnapshot 稳定性:useDesk 选择器缺字段时回落到这同一个数组引用,
 // 每次返回新 [] 会让 useSyncExternalStore 认为快照一直在变,触发 React #185 无限渲染
@@ -332,12 +334,6 @@ export async function linkWorkSession(workId, sessionId) {
   try {
     await request('ops', { ops: [{ op: 'link_work_session', id: workId, sessionId }], label: t('记录创作会话'), undoable: false })
   } catch { /* 指针只是风格学习的线索,失败不打断创作 */ }
-}
-
-// 风格学习(ADR 0014):Host 读作品会话转录 + 发布稿,返回可直接预填的 prompt。
-// 读会话可能慢,调用方自己显示 busy;失败原样抛出,由对话框提示。
-export async function fetchStyleMaterial(workIds, name = '') {
-  return request('style/learn', { workIds, name })
 }
 
 // 设置页桥接区块:读 NM 配对状态与队列计数。

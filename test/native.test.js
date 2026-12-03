@@ -111,7 +111,7 @@ test('status:catalog 刚刷过即视为 DSH 在运行', async () => {
 
 test('tasks 列元数据,claim 原子认领,回执后清理认领文件', async () => {
   const core = newCore()
-  await dropTask('task-1', { cover: 'images/cover.png', digest: '认真写的摘要', coverCrop: { x1: 0.1, y1: 0.1, x2: 0.7, y2: 0.7 } })
+  await dropTask('task-1', { cover: 'images/cover.png', digest: '认真写的摘要', coverCrops: { head: { x1: 0.1, y1: 0.1, x2: 0.7, y2: 0.7 }, card: { x1: 0.05, y1: 0.05, x2: 0.95, y2: 0.95 } } })
   const listed = await core.handlers.tasks()
   assert.equal(listed.tasks.length, 1)
   const meta = listed.tasks[0]
@@ -123,7 +123,7 @@ test('tasks 列元数据,claim 原子认领,回执后清理认领文件', async 
   // 封面引用与摘要(ADR 0026):元数据白名单原样带给扩展
   assert.equal(meta.cover, 'images/cover.png')
   assert.equal(meta.digest, '认真写的摘要')
-  assert.deepEqual(meta.coverCrop, { x1: 0.1, y1: 0.1, x2: 0.7, y2: 0.7 }, '封面框选随封面进元数据')
+  assert.deepEqual(meta.coverCrops, { head: { x1: 0.1, y1: 0.1, x2: 0.7, y2: 0.7 }, card: { x1: 0.05, y1: 0.05, x2: 0.95, y2: 0.95 } }, '封面两块取景框随封面进元数据')
 
   const claimed = await core.handlers.claim({ operationId: 'task-1' })
   assert.equal(claimed.ok, true)

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { closeMenu, openMenu, setDesk, undo, useDesk } from './desk.js'
 import { t } from './i18n.js'
+import { matchPick, movePick, pickCommit, pickHint, PICK_LIMIT } from './pick-create.js'
 
 // 图标名 → lucide 组件。键名就是原有的 API，全站调用点不用改。
 // 上半段是界面在用的名字；下半段给风格预设与分类用，键名本身就是 lucide 名。
@@ -206,6 +207,149 @@ export function Segmented({ value, options, onChange, label }) {  return (
           {option.label ? <span>{option.label}</span> : null}
         </button>
       ))}
+    </div>
+  )
+}
+
+let pickSeq = 0
+
+/** 底部那行弱提示:让「回车会发生什么」在按之前就知道。 */
+function pickHintText(hint) {
+  if (!hint) return ''
+  if (hint.kind === 'choose') return t('回车 选择「{name}」', { name: hint.name })
+  if (hint.kind === 'reuse') return t('回车 使用「{name}」', { name: hint.name })
+  if (hint.kind === 'create') return t('回车 创建「{name}」', { name: hint.name })
+  return t('回车自动创建')
+}
+
+/**
+ * 输入即检索、上下键切换、回车选已有的或新建(ADR 0030)。标签与风格卡共用。
+ * 决定全在 pick-create.js 里,这里只负责键盘/焦点与候选框的呈现。
+ */
+export function PickCreateField({
+  value, onChange, onCommit, candidates = [], nameOf = row => row, keyOf,
+  renderOption, exclude = [], placeholder, disabled = false, className = '',
+  maxLength, limit = PICK_LIMIT, commitKeys = [], onEmptyBackspace,
+}) {
+  const [open, setOpen] = React.useState(false)
+  const [active, setActive] = React.useState(-1)
+  const [box, setBox] = React.useState(null)
+  const inputRef = React.useRef(null)
+  const original = React.useRef(value)
+  const idRef = React.useRef(null)
+  if (!idRef.current) idRef.current = `md-pick-${++pickSeq}`
+  const listId = idRef.current
+
+  // 候选框贴着输入框,但用 fixed 定位:对话框自己是滚动容器,absolute 会被裁掉。
+  // 下方空间不够时翻到上方,和原生下拉一样。
+  const place = React.useCallback(() => {
+    const el = inputRef.current
+    if (!el || typeof el.getBoundingClientRect !== 'function') return
+    const r = el.getBoundingClientRect()
+    const room = window.innerHeight - r.bottom
+    const up = room < 190 && r.top > room
+    setBox({
+      left: r.left,
+      width: Math.max(r.width, 180),
+      top: up ? undefined : r.bottom + 5,
+      bottom: up ? window.innerHeight - r.top + 5 : undefined,
+      maxHeight: Math.max(110, Math.min(224, (up ? r.top : room) - 16)),
+    })
+  }, [])
+  React.useEffect(() => {
+    if (!open) return undefined
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [open, place])
+
+  const matched = React.useMemo(
+    () => matchPick(value, candidates, { nameOf, exclude, limit }),
+    [value, candidates, nameOf, exclude, limit],
+  )
+  const decision = pickCommit(value, matched, active, nameOf)
+  const hint = open ? pickHint(decision, matched.length > 0) : null
+
+  // Esc 只关候选框并撤销这次输入,不该连整个对话框一起关掉。
+  useEscapeLayer(() => {
+    onChange(original.current)
+    setOpen(false)
+    setActive(-1)
+  }, open)
+
+  const commit = (next) => {
+    setOpen(false)
+    setActive(-1)
+    onCommit(next)
+  }
+  const onKeyDown = (event) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setOpen(true)
+      setActive(movePick(active, matched.length, 1))
+      return
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setOpen(true)
+      setActive(movePick(active, matched.length, -1))
+      return
+    }
+    if (event.key === 'Enter' || commitKeys.includes(event.key)) {
+      event.preventDefault()
+      commit(pickCommit(value, matched, active, nameOf))
+      return
+    }
+    if (event.key === 'Backspace' && !value && onEmptyBackspace) onEmptyBackspace()
+  }
+  const onBlur = () => {
+    // 失焦时还有没确认的字:按回车语义落地,保持标签框原来的「失焦即提交」手感。
+    if (value.trim()) commit(pickCommit(value, matched, active, nameOf))
+    else { setOpen(false); setActive(-1) }
+  }
+
+  return (
+    <div className={`md-pick ${className}`.trim()}>
+      <input
+        ref={inputRef}
+        value={value}
+        disabled={disabled}
+        maxLength={maxLength}
+        placeholder={placeholder}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+        onFocus={() => { original.current = value; setOpen(true); place() }}
+        onChange={event => { onChange(event.target.value); setActive(-1); setOpen(true) }}
+        onKeyDown={onKeyDown}
+        onBlur={onBlur}
+      />
+      {open && box && (matched.length || hint) ? (
+        <div className="md-pick-list" id={listId} role="listbox"
+          style={{ position: 'fixed', left: box.left, width: box.width, top: box.top, bottom: box.bottom, maxHeight: box.maxHeight }}>
+          {matched.map((row, index) => (
+            <button
+              type="button"
+              key={keyOf ? keyOf(row) : nameOf(row)}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={index === active}
+              className={`md-pick-option ${index === active ? 'is-on' : ''}`}
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => commit({ kind: 'pick', item: row, name: String(nameOf(row) ?? '') })}
+            >
+              {renderOption ? renderOption(row) : nameOf(row)}
+            </button>
+          ))}
+          {hint ? <div className="md-pick-hint">{pickHintText(hint)}</div> : null}
+        </div>
+      ) : null}
     </div>
   )
 }

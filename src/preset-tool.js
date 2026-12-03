@@ -8,7 +8,8 @@
 
 import { applyOps } from './ops.js'
 import { resolveProduceInput } from './produce-input.js'
-import { workOfId, workState, workTitle, worksOfItem } from './work.js'
+import { buildStyleMaterial, collectStyleReadings } from './style-material.js'
+import { workHasText, workOfId, workState, workTitle, worksOfItem } from './work.js'
 
 export const name = 'writing-desk-tools'
 
@@ -240,15 +241,19 @@ function addRuleTool(desk) {
   }
 }
 
-/** 风格卡写回:贴内容提炼后的落点,写完设为当前风格。 */
+/**
+ * 风格卡写回:提炼后的落点。给 styleId 就是在这张卡上迭代(ADR 0029),
+ * 不给就是新建一张;两种都只写本次材料能支撑的字段。
+ */
 function addStyleTool(desk) {
   return {
     name: 'writing_desk_add_style',
-    description: '把提炼出的个人风格卡写进图文创作台。默认设为当前风格；从作品学习候选时把 activate 设为 false,只写入候选卡。字段都从原文观察得来,不泛泛而谈。',
+    description: '把提炼出的个人风格卡写进图文创作台。默认设为当前风格；从作品学习候选时把 activate 设为 false,只写入候选卡。'
+      + '消息里有 [风格卡] 签(带 st- 开头的 ID)时传 styleId,在这张卡上就地迭代:只写有证据的字段,不另建一张。字段都从原文观察得来,不泛泛而谈。',
     parameters: {
       type: 'object',
       properties: {
-        name: { type: 'string', description: '风格名,不超过 20 字。' },
+        name: { type: 'string', description: '风格名,不超过 20 字。迭代时不传就沿用卡上原来的名字。' },
         summary: { type: 'string', description: '一句话概括。' },
         tone: { type: 'string', description: '语气和态度。' },
         sentences: { type: 'string', description: '句式和断句。' },
@@ -260,44 +265,108 @@ function addStyleTool(desk) {
         words: { type: 'array', items: { type: 'string' }, description: '常用词、口头禅,最多 8 个。' },
         avoid: { type: 'array', items: { type: 'string' }, description: '这位作者绝不会写的东西,最多 5 个。' },
         samples: { type: 'array', items: { type: 'string' }, description: '原样摘录的代表句,最多 6 句。' },
-        activate: { type: 'boolean', description: '默认 true,写完设为当前风格；从作品学习候选时传 false,只放候选卡,不替用户切换。' },
+        styleId: { type: 'string', description: '已有风格卡 ID([风格卡] 签括号里那个 st- 开头的字符串)。给了就更新这张卡,不新建。' },
+        activate: { type: 'boolean', description: '新建时默认 true,写完设为当前风格；从作品学习候选时传 false,只放候选卡,不替用户切换。迭代时默认 false。' },
       },
-      required: ['name'],
+      required: [],
     },
     output: {
       schema: {
         type: 'object',
-        properties: { styleId: { type: 'string' } },
-        required: ['styleId'],
+        properties: {
+          styleId: { type: 'string' },
+          updated: { type: 'boolean', description: 'true 表示这是在一张已有卡上迭代,没有新建。' },
+          activated: { type: 'boolean', description: 'true 表示这次把它设成了当前风格。' },
+        },
+        required: ['styleId', 'updated', 'activated'],
         additionalProperties: false,
       },
-      render(args, value) {
-        return [{ type: 'text', text: args.activate === false ? '候选风格卡已写入,没有切换当前风格;等用户确认后再自己启用。' : '风格卡已存好并设为当前风格,之后每次成稿都会带上。' }]
+      render(_args, value) {
+        return [{ type: 'text', text: value.updated
+          ? (value.activated ? '风格卡已就地迭代,并设为当前风格。' : '风格卡已就地迭代:只改了本次有证据的字段,当前风格没动。')
+          : (value.activated ? '风格卡已存好并设为当前风格,之后每次成稿都会带上。' : '候选风格卡已写入,没有切换当前风格;等用户确认后再自己启用。') }]
       },
     },
     async execute(args) {
       if (args === null || typeof args !== 'object') throw invalid('参数必须是对象')
-      if (typeof args.name !== 'string' || !args.name.trim()) throw invalid('风格需要名字')
-      const activate = args.activate !== false
-      const fields = { op: 'add_style', name: args.name.slice(0, 20), source: '创作会话' }
+      const styleId = typeof args.styleId === 'string' ? args.styleId.trim() : ''
+      const state = await desk.store.read()
+      const existing = styleId ? (state.styles ?? []).find(row => row.id === styleId) : null
+      if (styleId && !existing) throw invalid(`找不到风格卡 ${styleId}`)
+      const name = typeof args.name === 'string' ? args.name.trim().slice(0, 20) : ''
+      if (!existing && !name) throw invalid('风格需要名字')
+      // 迭代时默认不动当前风格:用户只是让这张卡更准,不是要切过去。
+      const activate = args.activate === undefined ? !existing : args.activate === true
+      const fields = existing ? { op: 'update_style', id: existing.id } : { op: 'add_style', name, source: '创作会话' }
+      if (existing && name) fields.name = name
       for (const key of ['summary', 'tone', 'sentences', 'opening', 'structure', 'logic', 'story', 'flow']) {
         if (typeof args[key] === 'string') fields[key] = args[key].slice(0, 200)
       }
       for (const key of ['words', 'avoid', 'samples']) {
         if (Array.isArray(args[key])) fields[key] = args[key].filter(row => typeof row === 'string').slice(0, 8)
       }
-      let styleId = null
-      await desk.store.mutate('会话提炼风格', (draft) => {
+      let written = null
+      await desk.store.mutate(existing ? '会话迭代风格卡' : '会话提炼风格', (draft) => {
         const { receipts, errors } = applyOps(draft, [fields])
         if (errors.length) throw new Error(errors[0])
-        styleId = receipts[0]?.target ?? null
-        if (styleId && activate) {
-          const { errors: more } = applyOps(draft, [{ op: 'set_style', id: styleId }])
+        written = receipts[0]?.target ?? (existing ? existing.id : null)
+        if (written && activate) {
+          const { errors: more } = applyOps(draft, [{ op: 'set_style', id: written }])
           if (more.length) throw new Error(more[0])
         }
         return draft
       })
-      return { styleId: styleId ?? '' }
+      return { styleId: written ?? '', updated: Boolean(existing), activated: Boolean(written && activate) }
+    },
+  }
+}
+
+/** 读风格提炼材料:按作品现读创作对话与发布稿;材料预算与缺失标注都留在宿主这一侧。 */
+function styleMaterialTool(desk, sessionQueryOf) {
+  return {
+    name: 'writing_desk_style_material',
+    description: '取提炼腔调用的材料:按作品 ID 现读每篇的发布稿、发布后的人工改动与创作对话,并说明哪几篇没有读到对话。'
+      + '提炼风格前先用它取材料;workIds 取自消息里 [作品] 引用签括号中的 ID。',
+    parameters: {
+      type: 'object',
+      properties: {
+        workIds: { type: 'array', items: { type: 'string' }, description: '要取材料的作品 ID,一或多个,最多 6 篇。' },
+      },
+      required: ['workIds'],
+    },
+    output: {
+      schema: {
+        type: 'object',
+        properties: {
+          material: { type: 'string', description: '材料正文:现有风格与规则、每篇作品的发布稿/人工改动/创作对话,包在 <material> 里。' },
+          missing: { type: 'array', description: '只读到发布稿的作品:标题与原因。' },
+        },
+        required: ['material', 'missing'],
+        additionalProperties: false,
+      },
+      render(_args, value) {
+        const names = value.missing.map(row => `《${row.title}》`).join('、')
+        return [{ type: 'text', text: names ? `材料已备好;${names}只读到发布稿,别当作读过对话。` : '材料已备好:每篇都有创作对话。' }]
+      },
+    },
+    async execute(args) {
+      if (args === null || typeof args !== 'object' || Array.isArray(args)) throw invalid('参数必须是对象')
+      const workIds = [...new Set(stringList(args.workIds ?? [], 'workIds'))].slice(0, 6)
+      if (!workIds.length) throw invalid('workIds 至少给一个')
+      const state = await desk.store.read()
+      const works = workIds.map(id => workOfId(state, id)).filter(Boolean)
+      if (works.length !== workIds.length) throw invalid('这些作品不在工作台里')
+      if (works.some(work => !workHasText(work))) throw invalid('所选作品还没有正文')
+      const readings = await collectStyleReadings(works, sessionQueryOf())
+      const { material, missing } = buildStyleMaterial(state, works, readings)
+      // 材料读进会话就是「提炼过」的那一刻(ADR 0029):标记与材料同一笔成功,读失败不标,
+      // 勾选列表据此把这几篇移出新样本;要重读得在「已提炼」里手动展开。
+      // 这不是用户的编辑:不占撤销位,免得 Ctrl+Z 把「读过」这条事实撤销掉。
+      await desk.store.mutate('登记提炼过的作品', (draft) => {
+        applyOps(draft, works.map(work => ({ op: 'mark_work_distilled', id: work.id })))
+        return draft
+      }, { undoable: false })
+      return { material, missing: missing.map(row => ({ title: row.title, reason: row.reason })) }
     },
   }
 }
@@ -310,4 +379,5 @@ export function apply(ctx) {
   ctx.tools.register(writeTool(desk))
   ctx.tools.register(addRuleTool(desk))
   ctx.tools.register(addStyleTool(desk))
+  ctx.tools.register(styleMaterialTool(desk, () => (typeof ctx.get === 'function' ? ctx.get('sessionQuery') : undefined)))
 }

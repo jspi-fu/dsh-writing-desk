@@ -2,7 +2,7 @@
  * 微信公众号适配器
  */
 import { CodeAdapter, type ImageUploadResult } from '../code-adapter'
-import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
+import type { Article, AuthResult, SyncResult, PlatformMeta, CoverCrop, CoverCrops } from '../../types'
 import type { PublishOptions } from '../types'
 import { createLogger } from '../../lib/logger'
 import juice from 'juice'
@@ -43,6 +43,19 @@ hr { border: none; border-top: 1px solid #ddd; margin: 1.5em 0; }
 i, cite, em, var, address { font-style: italic; }
 b, strong { font-weight: bolder; }
 `
+
+/** 取景框校验:四项有限数值、两端排序、夹到 0~1;任一边 < 0.02 视为不合法。 */
+function lockCrop(rect?: CoverCrop): CoverCrop | null {
+  if (!rect) return null
+  const { x1, y1, x2, y2 } = rect
+  if (![x1, y1, x2, y2].every(value => Number.isFinite(value))) return null
+  const left = Math.min(1, Math.max(0, Math.min(x1, x2)))
+  const top = Math.min(1, Math.max(0, Math.min(y1, y2)))
+  const right = Math.min(1, Math.max(0, Math.max(x1, x2)))
+  const bottom = Math.min(1, Math.max(0, Math.max(y1, y2)))
+  if (right - left < 0.02 || bottom - top < 0.02) return null
+  return { x1: left, y1: top, x2: right, y2: bottom }
+}
 
 export class WeixinAdapter extends CodeAdapter {
   readonly meta: PlatformMeta = {
@@ -169,7 +182,7 @@ export class WeixinAdapter extends CodeAdapter {
       let coverFields: Record<string, string> = {}
       if (article.source?.platform !== 'weixin' && article.cover) {
         try {
-          const cover = await this.uploadCoverWithCrops(article.cover, article.coverCrop)
+          const cover = await this.uploadCoverWithCrops(article.cover, article.coverCrops)
           if (cover) {
             coverFields = {
               cdn_url0: cover.cdnUrl,
@@ -401,12 +414,12 @@ export class WeixinAdapter extends CodeAdapter {
 
   /**
    * 裁剪封面成公众号图文的两个真实比例(2.35:1 头图 / 1:1 转发卡片)。
-   * 取景算法与 client/cover-crop.js 逐字对应(扩展是独立包,只能镜像一份):
-   * 作者框选的区域决定取景范围,每个比例在区域里取贴合自身比例的最大窗口并居中。
+   * 每种比例各有一块已锁定比例的取景框,直接按它裁;某块缺失或不合法时,
+   * 退化成整图里该比例的最大居中框。
    */
   private async uploadCoverWithCrops(
     coverUri: string,
-    coverCrop?: { x1: number; y1: number; x2: number; y2: number },
+    coverCrops?: CoverCrops,
   ): Promise<{
     cdnUrl: string
     cdn235: string
@@ -424,40 +437,21 @@ export class WeixinAdapter extends CodeAdapter {
     const { width, height } = size
     const aspect = width / height
 
-    // 2) 框选区域(缺省整图);两端排序并夹在 0~1
-    const box = coverCrop
-      && ['x1', 'y1', 'x2', 'y2'].every(key => Number.isFinite((coverCrop as Record<string, number>)[key]))
-      ? {
-          x1: Math.min(1, Math.max(0, Math.min(coverCrop.x1, coverCrop.x2))),
-          y1: Math.min(1, Math.max(0, Math.min(coverCrop.y1, coverCrop.y2))),
-          x2: Math.min(1, Math.max(0, Math.max(coverCrop.x1, coverCrop.x2))),
-          y2: Math.min(1, Math.max(0, Math.max(coverCrop.y1, coverCrop.y2))),
-        }
-      : { x1: 0, y1: 0, x2: 1, y2: 1 }
-    // 面积过小不算框选(与 client/cover-crop.js 的 normalizeCrop 同一条规矩)
-    const partial = box.x2 - box.x1 >= 0.02 && box.y2 - box.y1 >= 0.02
-    const area = partial ? box : { x1: 0, y1: 0, x2: 1, y2: 1 }
-
-    const ratios: Array<{ key: 'cdn235' | 'cdn11'; ratio: number; name: string }> = [
-      { key: 'cdn235', ratio: 2.35, name: '2_35_1' },
-      { key: 'cdn11', ratio: 1, name: '1_1' },
+    const ratios: Array<{ crop: keyof CoverCrops; cdn: 'cdn235' | 'cdn11'; ratio: number; name: string }> = [
+      { crop: 'head', cdn: 'cdn235', ratio: 2.35, name: '2_35_1' },
+      { crop: 'card', cdn: 'cdn11', ratio: 1, name: '1_1' },
     ]
-    // 与 client/cover-crop.js 的 cropWindow 同一套:区域宽高换算成真实形状,取贴合比例的最大窗口
-    const crops = ratios.map(({ ratio }) => {
-      const boxW = Math.max(0, area.x2 - area.x1)
-      const boxH = Math.max(0, area.y2 - area.y1)
-      const innerW = boxW * aspect
-      const winW = boxH > 0 && innerW / boxH > ratio ? boxH * ratio : innerW
-      const winH = winW / ratio
-      const wFrac = winW / aspect
-      const cx = (area.x1 + area.x2) / 2
-      const cy = (area.y1 + area.y2) / 2
-      const x1 = Math.min(1 - wFrac, Math.max(0, cx - wFrac / 2))
-      const y1 = Math.min(1 - winH, Math.max(0, cy - winH / 2))
-      return { x1, y1, x2: x1 + wFrac, y2: y1 + winH }
+    const crops = ratios.map(({ crop, ratio }) => {
+      const locked = lockCrop(coverCrops?.[crop])
+      if (locked) return locked
+      const w = Math.min(1, ratio / aspect)
+      const h = (w * aspect) / ratio
+      const x1 = (1 - w) / 2
+      const y1 = (1 - h) / 2
+      return { x1, y1, x2: x1 + w, y2: y1 + h }
     })
 
-    // 3) crop_multi 一次裁出两个比例
+    // 2) crop_multi 一次裁出两个比例
     const formData = new FormData()
     formData.append('imgurl', upload.url)
     formData.append('size_count', String(crops.length))
@@ -485,7 +479,7 @@ export class WeixinAdapter extends CodeAdapter {
 
     const byIndex: Record<'cdn235' | 'cdn11', string> = { cdn235: '', cdn11: '' }
     res.result.forEach((item, index) => {
-      const key = ratios[index]?.key
+      const key = ratios[index]?.cdn
       if (key && item?.cdnurl) byIndex[key] = item.cdnurl
     })
     // 头图缺失时退 1:1 再退原图

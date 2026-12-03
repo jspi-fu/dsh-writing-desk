@@ -19,8 +19,9 @@ import { tr } from './i18n.js'
 import { isDispatchTarget, isStaticDispatchTarget, readDispatchTargets, targetLabel, targetsPath } from './targets.js'
 import { isHttpUrl } from './url.js'
 import { currentSnapshot } from './work.js'
-// 封面框选规整与客户端共用同一份纯函数(同 publish.js 复用 client/publish-check.js 的先例)
-import { normalizeCrop } from '../client/cover-crop.js'
+// 封面取景规整与客户端共用同一份纯函数(同 publish.js 复用 client/publish-check.js 的先例):
+// 每种比例各一块锁定比例的框,head 对 2.35:1、card 对 1:1。
+import { normalizeCrops } from '../client/cover-crop.js'
 
 export function bridgePaths() {
   const root = join(dshHome(), 'writing-desk', 'bridge')
@@ -337,7 +338,7 @@ export async function digestReceipts(store, { autoArchive = true } = {}) {
 
 /**
  * 写一份发布任务到 outbox,给桥监听下发。itemId 沿用桥协议旧名,值是作品 id(扩展侧不用改)。
- * @param {object} task - {itemId(作品 id), title, articleMd, articleHtml?, cover?, digest?, coverCrop?, images, platforms}。
+ * @param {object} task - {itemId(作品 id), title, articleMd, articleHtml?, cover?, digest?, coverCrops?, images, platforms}。
  * @returns {Promise<{operationId: string, file: string}>}
  */
 export async function writePublishTask(task) {
@@ -350,8 +351,8 @@ export async function writePublishTask(task) {
   // 封面引用与摘要(截 120 字,公众号 digest0 上限)是可选字段,空就省略
   const cover = text(task.cover, 200)
   const digest = text(task.digest, 120)
-  // 封面框选(0~1 归一化矩形),只收合法矩形;不合法就省略,适配器回落整图居中裁
-  const coverCrop = normalizeCrop(task.coverCrop) ?? undefined
+  // 封面取景(每种比例一块锁定比例的框),两块都合法才收;否则省略,适配器回落默认取景
+  const coverCrops = normalizeCrops(task.coverCrops) ?? undefined
   const payload = {
     kind: 'publish',
     operationId,
@@ -362,7 +363,7 @@ export async function writePublishTask(task) {
     ...(articleHtml ? { articleHtml } : {}),
     ...(cover ? { cover } : {}),
     ...(digest ? { digest } : {}),
-    ...(cover && coverCrop ? { coverCrop } : {}),
+    ...(cover && coverCrops ? { coverCrops } : {}),
     ...(snapshot ? { snapshot } : {}),
     images: task.images ?? {},
     platforms: (Array.isArray(task.platforms) ? task.platforms : []).filter(p => isDispatchTarget(p, targets)),

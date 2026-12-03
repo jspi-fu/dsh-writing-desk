@@ -24,6 +24,14 @@ export function workHasText(work) {
   return hasText(work?.current?.article)
 }
 
+/**
+ * 这篇作品是否已经当过提炼样本(ADR 0029):标记写在根上,由材料被读进会话那一刻落下。
+ * 勾选列表据此把它移出「新样本」——同一份写法第二次读,读的是迭代,不是又一次从零开始。
+ */
+export function workDistilled(work) {
+  return typeof work?.distilledAt === 'string' && work.distilledAt.length > 0
+}
+
 /** 同源空作品是否完全没开始:可安全复用,不覆盖用户已经写下的任何内容。 */
 export function isUntouchedEmptyWork(work, sourceItemIds, sourceCapsuleIds) {
   if (!work || work.archivedAt || work.published || workState(work) !== 'draft') return false
