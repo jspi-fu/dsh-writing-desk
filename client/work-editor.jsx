@@ -894,7 +894,7 @@ function WorkPane({ work }) {
           <MarkdownEditorPane ref={editorRef} className="md-work-editor-article-pane" onScrollDOM={scroll.setEditor}
             mode={wide ? 'source' : 'rich'} minHeight={0}
             value={draft.article} ariaLabel={t('正文')} placeholder={t('正文从这儿开始……也可以先让 AI 起草')}
-            onChange={value => update('article', value)} />
+            onChange={(value, meta) => update('article', value, meta)} />
         </section>
         <PreviewPane markdown={draft.article} theme={draft.themeId} shape={shape}
           hidden={!wide && stage === 'edit'} stage={stage} onStage={setStage} onShape={setShape}

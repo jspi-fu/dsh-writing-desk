@@ -172,6 +172,29 @@ describe('图片转存回执', () => {
     expect(result.error).toMatch(/1 张缺图/)
     expect(result.error).not.toContain(embedded)
   })
+
+  it.each(['读取失败', '上传失败'])('搜狐图片%s时仍保留可打开的草稿，并明确图片未完整转存', async mode => {
+    const fixture = sohuFixture(async () => 'fixture')
+    const upload = vi.fn(async () => new Response(null, { status: 503 }))
+    const adapter = new SohuAdapter()
+    await adapter.init(runtime({ ...fixture.runtime, fetch: async (url, options) => {
+      if (url.includes('/outerUpload/')) return upload()
+      return fixture.fetch(url, options)
+    } }))
+    if (mode === '读取失败') readImage.mockRejectedValueOnce(new Error('offline'))
+    const html = `<img src="${mode === '读取失败' ? embedded : source}" alt="封面" />`
+    const result = await adapter.publish({ ...article, html })
+    expect(fixture.saves).toHaveLength(1)
+    expect(JSON.parse(String(fixture.saves[0].body)).content).toBe(html)
+    expect(result).toMatchObject({
+      success: false,
+      draftOnly: true,
+      postId: '42',
+      postUrl: 'https://mp.sohu.com/mpfe/v4/contentManagement/news/addarticle?spm=smmp.articlelist.0.0&contentStatus=2&id=42',
+    })
+    expect(result.error).toMatch(/草稿已保存，但图片未全部转存/)
+    expect(result.error).toMatch(mode === '读取失败' ? /1 张缺图/ : /1 张保留原链/)
+  })
 })
 
 function sohuFixture(getCookie?: RuntimeInterface['getCookie']) {

@@ -81,7 +81,7 @@ export class SohuAdapter extends CodeAdapter {
       const state = await this.readReadiness()
       if (!state.ready) return this.createResult(false, { error: state.error })
       const accountId = String(state.account.id)
-      const content = await this.processImages(
+      const images = await this.processImagesWithReport(
         article.html || '',
         (src) => this.uploadForAccount(src, accountId),
         {
@@ -94,7 +94,7 @@ export class SohuAdapter extends CodeAdapter {
       const postData = {
         title: article.title,
         brief: '',
-        content: content,
+        content: images.content,
         channelId: 24,
         categoryId: -1,
         id: 0,
@@ -134,7 +134,7 @@ export class SohuAdapter extends CodeAdapter {
       if (res.success !== true || !res.data) throw new Error('保存失败')
       const postId = String(res.data)
       const draftUrl = `https://mp.sohu.com/mpfe/v4/contentManagement/news/addarticle?spm=smmp.articlelist.0.0&contentStatus=2&id=${encodeURIComponent(postId)}`
-      return this.createResult(true, { postId, postUrl: draftUrl, draftOnly: true })
+      return this.savedDraft(postId, draftUrl, images)
     }).catch(() => this.createResult(false, {
       error: '未确认搜狐号草稿保存成功，请刷新搜狐号后台或重新登录后核对草稿。',
     }))

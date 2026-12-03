@@ -246,6 +246,8 @@ export const MarkdownEditorPane = React.forwardRef(function MarkdownEditorPane({
   const lastReportedRef = useRef(value ?? '')
   // 组合期间父组件回写的值先记下来，组合结束再补一次，不能就地丢弃
   const pendingValueRef = useRef(null)
+  // 组合开始时会话接受的正文；结束上报时让保存队列发现组合期间换过的远端基线
+  const compositionBaseRef = useRef(null)
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
 
@@ -388,13 +390,16 @@ export const MarkdownEditorPane = React.forwardRef(function MarkdownEditorPane({
       const text = view.state.doc.toString()
       if (text !== lastReportedRef.current) {
         // 组合结束事务若已上报过，这里不再重复
+        const compositionBase = compositionBaseRef.current
+        compositionBaseRef.current = null
         lastReportedRef.current = text
-        onChangeRef.current?.(text)
+        onChangeRef.current?.(text, { compositionBase })
       }
     }
 
     const onCompositionStart = () => {
       composingRef.current = true
+      compositionBaseRef.current = lastReportedRef.current
       // 组合中的字符还不在文档里，先让出占位符，避免文字叠在提示上
       setDocEmpty(false)
     }

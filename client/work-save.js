@@ -64,8 +64,14 @@ export function openWorkDraft(id, draft, rev, write) {
     get pending() { return pending },
     getSnapshot: () => state,
     subscribe(notify) { listeners.add(notify); return () => listeners.delete(notify) },
-    edit(key, value) {
-      if (state.draft[key] !== value) change({ draft: { ...state.draft, [key]: value }, dirty: true, error: null })
+    edit(key, value, meta) {
+      if (state.draft[key] === value) return
+      const patch = { draft: { ...state.draft, [key]: value }, dirty: true, error: null }
+      // 输入法组合期间不上报改动；若这期间会话已接受远端正文，不能拿新 rev 静默覆盖它
+      if (meta?.compositionBase != null && state.draft[key] !== meta.compositionBase && !state.conflict) {
+        patch.conflict = { rev: state.rev }
+      }
+      change(patch)
     },
     observe(draft, rev) {
       if (state.saving || rev <= state.rev || rev <= (state.conflict?.rev ?? -1)) return
