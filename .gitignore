@@ -22,3 +22,6 @@ native/app.dswritesync.plugin.json
 
 # 排查用临时产物(metafile、反压缩副本等)
 tmp/
+
+# 一次性排查脚本与打包副本(不入库)
+.work/
