@@ -1,15 +1,17 @@
 // 本地助手与 NM 注册器的函数级测试(ADR 0012,缝 2):输入 {method, body} +
-// 注入投递箱目录/命令执行器,断言响应与文件副作用——不起真进程,不依赖浏览器与
-// .bat/node 子进程。收进写 inbox 原子落盘、任务分片边界、origin 白名单、
+// 注入投递箱目录/命令执行器，断言响应与文件副作用；并发回执另由一个短进程真实交付。
+// 测试不依赖浏览器或 .bat。收进写 inbox 原子落盘、任务分片边界、origin 白名单、
 // 回执幂等、stale 认领恢复、注册器幂等与单 vendor 失败隔离都在这里。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import fsp, { mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 import {
-  CHUNK_B64, EXTENSION_ID, HOST_NAME, createCore, mailboxPaths, originFromArgv, safeOperationId, writeMessage,
+  CHUNK_B64, EXTENSION_ID, HOST_NAME, createCore, mailboxPaths, originFromArgv, safeOperationId, writeJsonAtomic, writeMessage,
 } from '../native/helper.mjs'
 import { PAIRING_VENDORS, applyPairing, hostManifest, pairingPaths, registerVendor } from '../src/pairing.js'
 
@@ -79,6 +81,25 @@ test('capture 原子写 inbox,DSH 未运行时 dshActive=false,照样成功', as
   assert.deepEqual((await readdir(paths.inbox)), ['import-cap-1.json'])
 })
 
+test('JSON 原子替换失败仍保留旧版本，解除故障后可重试', async t => {
+  const dir = await mkdtemp(join(root, 'replace-'))
+  const file = join(dir, 'targets.json')
+  const old = { version: 1, targets: ['旧站'] }
+  const next = { version: 2, targets: ['新站', '第二站'] }
+  await writeJsonAtomic(file, old)
+  const codes = ['EPERM', 'EIO']
+  const fault = t.mock.method(fsp, 'rename', async () => {
+    const code = codes.shift()
+    throw Object.assign(new Error(code), { code })
+  })
+  await assert.rejects(writeJsonAtomic(file, next), { code: 'EIO' })
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), old)
+  assert.deepEqual(await readdir(dir), ['targets.json'])
+  fault.mock.restore()
+  await writeJsonAtomic(file, next)
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), next)
+})
+
 test('capture 拒绝无 operationId / 非对象载荷与超限正文', async () => {
   const core = newCore()
   assert.equal((await core.handlers.capture(null)).ok, false)
@@ -132,7 +153,8 @@ test('tasks 列元数据,claim 原子认领,回执后清理认领文件', async 
   assert.deepEqual((await core.handlers.tasks()).tasks, [])
   const resumed = await core.handlers.claim({ operationId: 'task-1' })
   assert.equal(resumed.ok, true)
-  assert.deepEqual((await readdir(paths.outbox)).filter(name => name.startsWith('publish-')), ['publish-task-1.json.claiming'])
+  assert.equal((await readdir(paths.outbox)).filter(name => name.startsWith('publish-task-1.')).length, 1)
+  assert.equal((await newCore().handlers.content({ operationId: 'task-1', name: 'article', shard: 0 })).ok, true)
 
   // 未知任务拒绝
   assert.equal((await core.handlers.claim({ operationId: 'nope' })).ok, false)
@@ -198,8 +220,9 @@ test('stale 认领恢复:超时无回执写失败回执,有回执只清理', asy
   const { utimes } = await import('node:fs/promises')
   // 超时认领:写 ok:false 回执
   await dropTask('task-stale')
-  await core.handlers.claim({ operationId: 'task-stale' })
+  // 升级前残留的单文件认领，按它原有的 mtime 判超时。
   const claimedFile = join(paths.outbox, 'publish-task-stale.json.claiming')
+  await fsp.rename(join(paths.outbox, 'publish-task-stale.json'), claimedFile)
   const old = new Date(Date.now() - 31 * 60 * 1000)
   await utimes(claimedFile, old, old)
   await core.recoverStaleClaims()
@@ -211,9 +234,181 @@ test('stale 认领恢复:超时无回执写失败回执,有回执只清理', asy
   await dropTask('task-fresh')
   await core.handlers.claim({ operationId: 'task-fresh' })
   await core.recoverStaleClaims()
-  assert.ok((await readdir(paths.outbox)).some(name => name === 'publish-task-fresh.json.claiming'))
+  assert.equal((await core.handlers.content({ operationId: 'task-fresh', name: 'article', shard: 0 })).ok, true)
   assert.ok(!(await readdir(paths.receipts)).some(name => name === 'dispatch-task-fresh.json'))
 })
+
+test('认领与成功拉片续租，真正闲置满 30 分钟只产生一次失败回执', async () => {
+  const start = Date.UTC(2000, 0, 1)
+  const minute = 60_000
+  let clock = start
+  const paths = mailboxPaths({ DSH_HOME: join(root, 'lease') })
+  const worker = () => createCore({ paths, now: () => clock })
+  const core = worker()
+  await core.ensureDirs()
+  const operationId = 'lease'
+  const file = join(paths.outbox, 'publish-lease.json')
+  const receipt = join(paths.receipts, 'dispatch-lease.json')
+  await writeFile(file, JSON.stringify({ operationId, itemId: 'work', articleMd: '字'.repeat(200_001), platforms: ['weixin'] }))
+  const old = new Date(start - 31 * minute)
+  await utimes(file, old, old)
+  assert.equal((await core.handlers.claim({ operationId })).ok, true)
+  // 排队时间不算认领后的闲置；另一个助手进程也必须看得到租约。
+  await worker().recoverStaleClaims()
+  assert.equal((await core.handlers.content({ operationId, name: 'article', shard: 0 })).ok, true)
+  clock = start + 29 * minute
+  assert.equal((await core.handlers.content({ operationId, name: 'article', shard: 1 })).ok, true)
+  clock = start + 31 * minute
+  await worker().recoverStaleClaims()
+  assert.deepEqual(await readdir(paths.receipts), [])
+  assert.deepEqual((await worker().handlers.tasks()).tasks, [])
+  assert.equal((await readdir(paths.outbox)).length, 1, '只有一个活认领')
+  clock = start + 58 * minute
+  assert.equal((await worker().handlers.claim({ operationId })).ok, true, '重连续传也要续租')
+  clock = start + 87 * minute
+  await worker().recoverStaleClaims()
+  assert.deepEqual(await readdir(paths.receipts), [])
+  assert.equal((await core.handlers.content({ operationId, name: 'article', shard: 2 })).ok, false)
+  clock = start + 88 * minute
+  await worker().recoverStaleClaims()
+  assert.deepEqual((JSON.parse(await readFile(receipt, 'utf8'))).results.map(row => row.ok), [false])
+  assert.deepEqual(await readdir(paths.outbox), [])
+  assert.equal((await core.handlers.content({ operationId, name: 'article', shard: 0 })).ok, false, '失效缓存不能继续下发正文')
+  await rm(receipt) // 模拟宿主已消费回执；重复清理不能再生一张
+  await worker().recoverStaleClaims()
+  assert.deepEqual(await readdir(paths.receipts), [])
+})
+
+// 在两个真实磁盘操作之间暂停一个助手；另一个实例不共享缓存，也不需要 sleep。
+async function interleave(t, method, matches, first, second) {
+  let arrive, resume, armed = true
+  const arrived = new Promise(resolve => { arrive = resolve })
+  const resumed = new Promise(resolve => { resume = resolve })
+  const real = fsp[method].bind(fsp)
+  const hook = t.mock.method(fsp, method, async (...args) => {
+    const value = await real(...args)
+    if (armed && matches(...args)) { armed = false; arrive(); await resumed }
+    return value
+  })
+  const running = first()
+  try {
+    await Promise.race([arrived, running.then(() => assert.fail('未命中预定的磁盘交错'))])
+    await second()
+  } finally {
+    resume()
+    hook.mock.restore()
+    await running
+  }
+}
+
+async function leaseRace(id) {
+  const home = join(root, id)
+  const paths = mailboxPaths({ DSH_HOME: home })
+  let clock = Date.UTC(2000, 0, 1)
+  const worker = () => createCore({ paths, now: () => clock })
+  const first = worker(), other = worker()
+  await first.ensureDirs()
+  const request = { operationId: id }
+  const snapshot = { rev: 9, title: '投递稿', article: '正文' }
+  const payload = { ...request, itemId: 'wk_race', results: [{ platform: 'weixin', ok: true }] }
+  await writeJsonAtomic(join(paths.outbox, `publish-${id}.json`), { ...request, itemId: payload.itemId, articleMd: '正文', platforms: ['weixin'], snapshot })
+  assert.equal((await first.handlers.claim(request)).ok, true)
+  clock += 31 * 60_000
+  const readsTask = file => String(file).endsWith('.json.claiming') || /[\\/]task$/.test(file)
+  return { paths, home, request, first, other, worker, payload, snapshot, readsTask, receipt: join(paths.receipts, `dispatch-${id}.json`) }
+}
+
+test('清理读到旧认领后，成功回执已被宿主消费也不能再生成超时回执', async t => {
+  const { first, other, home, readsTask, payload, snapshot, receipt, paths } = await leaseRace('race-consumed')
+  await interleave(t, 'readFile', readsTask, () => first.recoverStaleClaims(), async () => {
+    // 用真正的 NM 短进程证明互斥不依赖同一 Node 实例或内存锁。
+    const body = Buffer.from(JSON.stringify({ method: 'receipt', params: { payload } }))
+    const size = Buffer.alloc(4)
+    size.writeUInt32LE(body.length)
+    const helper = fileURLToPath(new URL('../native/helper.mjs', import.meta.url))
+    const frame = execFileSync(process.execPath, [helper, `chrome-extension://${EXTENSION_ID}/`], {
+      env: { ...process.env, DSH_HOME: home }, input: Buffer.concat([size, body]), timeout: 10_000,
+    })
+    assert.deepEqual(JSON.parse(frame.subarray(4, 4 + frame.readUInt32LE()).toString()), { ok: true })
+    const saved = JSON.parse(await readFile(receipt, 'utf8'))
+    assert.deepEqual(saved.results, payload.results)
+    assert.deepEqual(saved.snapshot, snapshot)
+    await rm(receipt)
+  })
+  assert.deepEqual(await readdir(paths.receipts), [], '过期的清理器不能再造回执')
+  await other.handlers.receipt({ payload }) // 丢了响应而重发，也不能重新投递已消费的回执。
+  assert.deepEqual(await readdir(paths.receipts), [])
+  assert.deepEqual(await readdir(paths.outbox), [])
+})
+
+for (const method of ['claim', 'content']) {
+  test(`清理读到旧认领后，成功的 ${method} 续租仍有效`, async t => {
+    const { first, other, readsTask, request, paths } = await leaseRace(`race-${method}`)
+    await interleave(t, 'readFile', readsTask, () => first.recoverStaleClaims(), async () => {
+      assert.equal((await other.handlers[method]({ ...request, name: 'article', shard: 0 })).ok, true)
+    })
+    assert.deepEqual(await readdir(paths.receipts), [])
+    assert.equal((await first.handlers.content({ ...request, name: 'article', shard: 0 })).ok, true)
+  })
+}
+
+test('两个清理器看见同一旧认领，宿主只收到一张有作品编号的超时回执', async t => {
+  const { first, other, readsTask, payload, snapshot, receipt, paths } = await leaseRace('race-cleaners')
+  await interleave(t, 'readFile', readsTask, () => first.recoverStaleClaims(), async () => {
+    await other.recoverStaleClaims()
+    const saved = JSON.parse(await readFile(receipt, 'utf8'))
+    assert.equal(saved.itemId, payload.itemId)
+    assert.deepEqual(saved.snapshot, snapshot)
+    assert.equal(saved.results[0].ok, false)
+    await rm(receipt)
+  })
+  assert.deepEqual(await readdir(paths.receipts), [])
+  assert.deepEqual(await readdir(paths.outbox), [])
+})
+
+test('清理先取得认领时，已经开始的成功回执不能反写超时结果', async t => {
+  const { first, other, readsTask, payload, receipt, paths } = await leaseRace('race-expiry-first')
+  let response
+  await interleave(t, 'readFile', readsTask, async () => { response = await first.handlers.receipt({ payload }) }, async () => {
+    await other.recoverStaleClaims()
+    const saved = JSON.parse(await readFile(receipt, 'utf8'))
+    assert.equal(saved.itemId, payload.itemId)
+    assert.equal(saved.results[0].ok, false)
+    await rm(receipt)
+  })
+  assert.equal(response.ok, false)
+  assert.deepEqual(await readdir(paths.receipts), [])
+})
+
+for (const interruption of ['提交前', '已提交未交付', '已交付未清理']) {
+  test(`回执在${interruption}中断，另一个助手能恢复且不会第二次交付`, async t => {
+    const { first, worker, payload, snapshot, receipt, paths } = await leaseRace(`crash-${['提交前', '已提交未交付', '已交付未清理'].indexOf(interruption)}`)
+    const method = interruption === '已交付未清理' ? 'rm' : 'rename'
+    const original = fsp[method].bind(fsp)
+    const fault = t.mock.method(fsp, method, async (...args) => {
+      if (interruption === '已提交未交付' ? args[1] === receipt : /\.done\.[\w-]+$/.test(args[method === 'rm' ? 0 : 1])) {
+        throw Object.assign(new Error('模拟助手退出'), { code: 'EIO' })
+      }
+      return original(...args)
+    })
+    await assert.rejects(first.handlers.receipt({ payload }), { code: 'EIO' })
+    fault.mock.restore()
+    const check = async ok => {
+      const saved = JSON.parse(await readFile(receipt, 'utf8'))
+      assert.equal(saved.itemId, payload.itemId)
+      assert.deepEqual(saved.snapshot, snapshot)
+      assert.equal(saved.results[0].ok, ok)
+      await rm(receipt) // 宿主已消费，不给恢复器一个仍然存在的目标文件作提示。
+    }
+    if (interruption === '已交付未清理') await check(true)
+    else assert.deepEqual(await readdir(paths.receipts), [])
+    await worker().recoverStaleClaims()
+    if (interruption !== '已交付未清理') await check(interruption === '已提交未交付')
+    await worker().recoverStaleClaims()
+    assert.deepEqual(await readdir(paths.receipts), [])
+    assert.deepEqual(await readdir(paths.outbox), [])
+  })
+}
 
 test('未知 method 与坏 JSON 的协议面:core.handlers 层直接拒绝', async () => {
   const core = newCore()

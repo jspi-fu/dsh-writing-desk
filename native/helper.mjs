@@ -5,6 +5,7 @@
 // 消息面与扩展侧 GPL 代码按协议事实对齐,不拷贝;许可 MIT(主仓库)。
 // 生命周期:短进程按请求(sendNativeMessage,处理完即退)+ 面板/对话框打开期间的
 // 长端口(connectNative,fs.watch outbox/receipts 近实时推 + 1s 轮询兜底)。
+import { randomBytes, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
@@ -25,6 +26,10 @@ export const CHUNK_B64 = 800_000
 const CAPTURE_BODY_LIMIT = 4_000_000
 // 已认领任务超过这个时长且没有回执,视为扩展中途死掉,写失败回执并放行清理。
 const STALE_CLAIM_MS = 30 * 60 * 1000
+const LEASE_NAME = /^publish-([\w-]+)\.json\.claiming\.([0-9a-z]+)\.[\w-]{16}$/
+const DONE_NAME = /^publish-([\w-]+)\.done\.([\w-]{16})$/
+const TRANSITION_ATTEMPTS = 4
+const nonce = () => randomBytes(12).toString('base64url')
 // DSH 活跃判定:宿主在 bridge/heartbeat 上低频 touch(10s 一拍),45s 窗口容忍 3 拍抖动;
 // 旧宿主不写心跳,退回 catalog.json 新鲜度兜底(它结构不变就跳写,只能当弱信号)。
 const DSH_FRESH_MS = 15_000
@@ -66,17 +71,21 @@ function coverCropsOf(value) {
   return head && card ? { head, card } : null
 }
 
-/** 原子写 JSON(临时文件 + rename;Windows 覆盖报 EPERM/EEXIST 时先删再改)。 */
+/** 临时文件和目标同目录；仅 rename 成功才替换旧版本。 */
 export async function writeJsonAtomic(file, value) {
   await fsp.mkdir(path.dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.tmp`
-  await fsp.writeFile(tmp, JSON.stringify(value))
+  const tmp = `${file}.${randomUUID()}.tmp`
   try {
-    await fsp.rename(tmp, file)
+    await fsp.writeFile(tmp, JSON.stringify(value))
+    try {
+      await fsp.rename(tmp, file)
+    } catch (error) {
+      if (error.code !== 'EPERM' && error.code !== 'EEXIST') throw error
+      await fsp.rename(tmp, file)
+    }
   } catch (error) {
-    if (error.code !== 'EPERM' && error.code !== 'EEXIST') throw error
-    await fsp.rm(file, { force: true })
-    await fsp.rename(tmp, file)
+    await fsp.rm(tmp, { force: true }).catch(() => {})
+    throw error
   }
 }
 
@@ -123,11 +132,9 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
   }
 
   async function fileExists(file) {
-    try {
-      await fsp.stat(file)
-      return true
-    } catch {
-      return false
+    try { await fsp.stat(file); return true } catch (error) {
+      if (error.code === 'ENOENT') return false
+      throw error
     }
   }
 
@@ -167,10 +174,91 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
     return { shards }
   }
 
-  async function loadTask(operationId) {
-    const claimed = path.join(paths.outbox, `publish-${operationId}.json.claiming`)
-    const task = await readJson(claimed)
-    return task ? { claimed, task } : {}
+  const queuedTask = id => path.join(paths.outbox, `publish-${id}.json`)
+  const receiptPath = id => path.join(paths.receipts, `dispatch-${id}.json`)
+  const generation = (id, stamp) => `${queuedTask(id)}.claiming.${Math.trunc(stamp).toString(36)}.${nonce()}`
+
+  // 每次续租换一个永不复用的目录名。只有移走所读代次的进程能提交，旧观察不能覆盖新结果。
+  async function move(from, to) {
+    try { await fsp.rename(from, to); return true } catch (error) {
+      if (error.code === 'ENOENT') return false
+      throw error
+    }
+  }
+
+  async function removeEmpty(dir) {
+    try { await fsp.rmdir(dir) } catch (error) {
+      if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error
+    }
+  }
+
+  async function adopt(id, file, stamp) {
+    const dir = generation(id, stamp)
+    await fsp.mkdir(dir)
+    if (await move(file, path.join(dir, 'task'))) return dir
+    await removeEmpty(dir)
+    return null
+  }
+
+  // 旧助手留下的是一个普通 .claiming 文件；升级不重置它已有的闲置时间。
+  async function migrateClaim(id) {
+    const file = `${queuedTask(id)}.claiming`
+    let info
+    try { info = await fsp.stat(file) } catch (error) {
+      if (error.code === 'ENOENT') return null
+      throw error
+    }
+    const receipt = receiptPath(id)
+    if (await fileExists(receipt) || await fileExists(`${receipt}.claiming`) || await fileExists(`${receipt}.failed`)) {
+      await fsp.rm(file, { force: true })
+      return null
+    }
+    return adopt(id, file, info.mtimeMs)
+  }
+
+  async function currentLease(id) {
+    const names = await fsp.readdir(paths.outbox)
+    for (const name of names) {
+      if (LEASE_NAME.exec(name)?.[1] !== id) continue
+      const dir = path.join(paths.outbox, name)
+      if (await fileExists(path.join(dir, 'task'))) return dir
+    }
+    return migrateClaim(id)
+  }
+
+  async function loadTask(id) {
+    const dir = await currentLease(id)
+    const task = dir && await readJson(path.join(dir, 'task'))
+    return task ? { dir, task } : {}
+  }
+
+  async function renewLease(id) {
+    for (let attempt = 0; attempt < TRANSITION_ATTEMPTS; attempt++) {
+      const dir = await currentLease(id)
+      if (dir && await move(dir, generation(id, now()))) return true
+    }
+    return false
+  }
+
+  // 提交时只原子改名目录；目录名选定其中一份已完整写入的候选回执。
+  // 恢复只移动同一个源文件。即使宿主已消费目标，它也不会被再造。
+  async function deliver(id, dir, candidate) {
+    await fsp.mkdir(paths.receipts, { recursive: true })
+    await move(path.join(dir, candidate), receiptPath(id))
+    await fsp.rm(dir, { recursive: true, force: true })
+    blobCache.delete(id)
+  }
+
+  async function commitReceipt(id, dir, value) {
+    const candidate = nonce()
+    try { await fsp.writeFile(path.join(dir, candidate), JSON.stringify(value), { flag: 'wx' }) } catch (error) {
+      if (error.code === 'ENOENT') return false
+      throw error
+    }
+    const done = path.join(paths.outbox, `publish-${id}.done.${candidate}`)
+    if (!(await move(dir, done))) return false
+    await deliver(id, done, candidate)
+    return true
   }
 
   /** 任务内容缓存:articleMd / articleHtml 串 + 各图片文件的 base64,回执后清掉。 */
@@ -195,7 +283,7 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
         }
       }
     }
-    const blobs = { task, article, articleHtml, images, cachedAt: now() }
+    const blobs = { task, article, articleHtml, images }
     blobCache.set(operationId, blobs)
     // 长端口常驻下缓存只进不出会慢慢变大;回执一到就清,这里再给个条数上限兜底
     for (const key of [...blobCache.keys()].slice(0, Math.max(0, blobCache.size - 8))) blobCache.delete(key)
@@ -306,17 +394,11 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
     async claim(body) {
       const operationId = safeOperationId(body?.operationId)
       if (!operationId) return { ok: false, error: 'operationId required' }
-      const file = path.join(paths.outbox, `publish-${operationId}.json`)
-      const claimed = path.join(paths.outbox, `publish-${operationId}.json.claiming`)
       await ensureDirs()
-      try {
-        await fsp.rename(file, claimed)
-        log({ dir: 'note', message: `claimed ${operationId}` })
-      } catch (error) {
-        if (error.code !== 'ENOENT') log({ dir: 'note', message: `claim ${operationId}: ${error.message}` })
-      }
+      const file = queuedTask(operationId)
+      if (await fileExists(file)) await adopt(operationId, file, now())
       const { task } = await loadTask(operationId)
-      if (!task) return { ok: false, error: 'task not found' }
+      if (!task || !(await renewLease(operationId))) return { ok: false, error: 'task not found' }
       return { ok: true, task: await taskMeta(operationId, task) }
     },
 
@@ -348,6 +430,10 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       }
       const { shards } = base64Shards(b64)
       if (shard >= shards) return { ok: false, error: 'shard out of range' }
+      if (!(await renewLease(operationId))) {
+        blobCache.delete(operationId)
+        return { ok: false, error: 'task not found' }
+      }
       return { ok: true, name: body.name, shard, shards, mime, data: b64.slice(shard * CHUNK_B64, (shard + 1) * CHUNK_B64) }
     },
 
@@ -357,30 +443,25 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       const operationId = safeOperationId(payload?.operationId)
       if (!operationId) return { ok: false, error: 'operationId required' }
       await ensureDirs()
-      const file = path.join(paths.receipts, `dispatch-${operationId}.json`)
-      const claimed = path.join(paths.outbox, `publish-${operationId}.json.claiming`)
-      const claimedTask = await readJson(claimed)
-      const existing = await readJson(file)
-      const snapshot = isPlainObject(claimedTask?.snapshot) ? claimedTask.snapshot : existing?.snapshot
-      const next = { ...payload, operationId, ...(snapshot ? { snapshot } : {}), at: new Date().toISOString() }
-      if (existing) {
-        // 语义比较(键排序后再序列化):扩展重试路径若以不同键序重组同一内容,不该误判冲突
-        const canonical = value => {
-          if (Array.isArray(value)) return value.map(canonical)
-          if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]))
-          return value
-        }
-        const same = JSON.stringify(canonical({ ...existing, at: null })) === JSON.stringify(canonical({ ...next, at: null }))
-        await fsp.rm(claimed, { force: true }).catch(() => {})
-        if (!same) return { ok: false, error: 'receipt conflict for same operationId' }
-        blobCache.delete(operationId)
-        return { ok: true }
+      const next = snapshot => ({ ...payload, operationId, ...(isPlainObject(snapshot) ? { snapshot } : {}), at: new Date(now()).toISOString() })
+      for (let attempt = 0; attempt < TRANSITION_ATTEMPTS; attempt++) {
+        const { dir, task } = await loadTask(operationId)
+        if (task && await commitReceipt(operationId, dir, next(task.snapshot))) return { ok: true }
       }
-      await writeJsonAtomic(file, next)
-      log({ dir: 'note', message: `receipt ${operationId}` })
-      blobCache.delete(operationId)
-      await fsp.rm(claimed, { force: true }).catch(() => {})
-      return { ok: true }
+      // 退出发生在提交和交付之间时，重试也能补完原来的回执。无活租约不能再生回执。
+      for (const name of await fsp.readdir(paths.outbox)) {
+        const done = DONE_NAME.exec(name)
+        if (done?.[1] === operationId) await deliver(operationId, path.join(paths.outbox, name), done[2])
+      }
+      const existing = await readJson(receiptPath(operationId))
+      if (!existing) return { ok: false, error: 'task not found' }
+      const canonical = value => {
+        if (Array.isArray(value)) return value.map(canonical)
+        if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]))
+        return value
+      }
+      const same = JSON.stringify(canonical({ ...existing, at: null })) === JSON.stringify(canonical({ ...next(existing.snapshot), at: null }))
+      return same ? { ok: true } : { ok: false, error: 'receipt conflict for same operationId' }
     },
   }
 
@@ -393,36 +474,23 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       return
     }
     for (const name of names) {
-      if (!/^publish-[\w-]+\.json\.claiming$/.test(name)) continue
-      const operationId = name.slice('publish-'.length, -'.json.claiming'.length)
-      const file = path.join(paths.outbox, name)
-      const receiptFile = path.join(paths.receipts, `dispatch-${operationId}.json`)
-      if (await fileExists(receiptFile)) {
-        await fsp.rm(file, { force: true }).catch(() => {})
-        continue
-      }
-      let info
-      try {
-        info = await fsp.stat(file)
-      } catch {
-        continue
-      }
-      if (now() - info.mtimeMs < STALE_CLAIM_MS) continue
-      // 分片还在被扩展拉取(慢网大文章):先别判死,等它收尾;缓存条目自己也有时效
-      const cached = blobCache.get(operationId)
-      if (cached && now() - cached.cachedAt < STALE_CLAIM_MS) continue
-      const task = await readJson(file)
-      const platforms = Array.isArray(task?.platforms) ? task.platforms.filter(row => typeof row === 'string') : []
-      await writeJsonAtomic(receiptFile, {
-        operationId,
-        itemId: String(task?.itemId ?? ''),
-        ok: false,
-        ...(isPlainObject(task?.snapshot) ? { snapshot: task.snapshot } : {}),
+      const done = DONE_NAME.exec(name)
+      if (done) { await deliver(done[1], path.join(paths.outbox, name), done[2]); continue }
+      let dir = path.join(paths.outbox, name)
+      const legacy = /^publish-([\w-]+)\.json\.claiming$/.exec(name)
+      if (legacy) dir = await migrateClaim(legacy[1])
+      const lease = dir && LEASE_NAME.exec(path.basename(dir))
+      if (!lease || now() - parseInt(lease[2], 36) < STALE_CLAIM_MS) continue
+      const task = await readJson(path.join(dir, 'task'))
+      if (!task) { await removeEmpty(dir); continue }
+      const operationId = lease[1]
+      const platforms = Array.isArray(task.platforms) ? task.platforms.filter(row => typeof row === 'string') : []
+      if (await commitReceipt(operationId, dir, {
+        operationId, itemId: String(task.itemId ?? ''), ok: false,
+        ...(isPlainObject(task.snapshot) ? { snapshot: task.snapshot } : {}),
         results: platforms.map(platform => ({ platform, ok: false, error: '投递中断:扩展处理超时,请重新投递' })),
-        at: new Date().toISOString(),
-      })
-      await fsp.rm(file, { force: true }).catch(() => {})
-      log({ dir: 'note', message: `stale claim recovered: ${operationId}` })
+        at: new Date(now()).toISOString(),
+      })) log({ dir: 'note', message: `stale claim recovered: ${operationId}` })
     }
   }
 
