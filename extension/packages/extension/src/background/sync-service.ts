@@ -9,8 +9,11 @@ import * as wordpressAdapter from '../adapters/cms/wordpress'
 import * as metaweblogAdapter from '../adapters/cms/metaweblog'
 import { createLogger } from '../lib/logger'
 import { t } from '../lib/i18n'
+import { withTimeout } from '../lib/timeout'
 
 const logger = createLogger('SyncService')
+const PREPROCESS_MESSAGE_TIMEOUT = 3000
+const MAX_PREPROCESS_CANDIDATE_TABS = 4
 
 export interface SyncResult {
   platform: string
@@ -378,9 +381,13 @@ async function sendPreprocessMessage(
       }
     }
 
-    for (const tabId of candidateTabIds) {
+    for (const tabId of candidateTabIds.slice(0, MAX_PREPROCESS_CANDIDATE_TABS)) {
       try {
-        const response = await chrome.tabs.sendMessage(tabId, message)
+        const response = await withTimeout(
+          chrome.tabs.sendMessage(tabId, message),
+          PREPROCESS_MESSAGE_TIMEOUT,
+          `Preprocess message timeout after ${PREPROCESS_MESSAGE_TIMEOUT}ms`
+        )
         if (response?.platformContents) return response.platformContents
       } catch {
         continue
@@ -429,7 +436,11 @@ async function preprocessViaTemporaryTab(
       chrome.tabs.onUpdated.addListener(listener)
     })
 
-    const response = await chrome.tabs.sendMessage(tabId, message)
+    const response = await withTimeout(
+      chrome.tabs.sendMessage(tabId, message),
+      PREPROCESS_MESSAGE_TIMEOUT,
+      `Preprocess message timeout after ${PREPROCESS_MESSAGE_TIMEOUT}ms`
+    )
     if (response?.platformContents) {
       logger.debug('Preprocessed via temporary window')
       return response.platformContents

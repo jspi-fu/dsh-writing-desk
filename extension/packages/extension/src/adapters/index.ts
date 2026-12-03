@@ -7,6 +7,7 @@ import {
 } from '@wechatsync/core'
 import { createExtensionRuntime } from '../runtime/extension'
 import { createLogger } from '../lib/logger'
+import { withTimeout } from '../lib/timeout'
 
 import {
   DoubanAdapter,
@@ -140,20 +141,6 @@ const AUTH_CACHE_TTL_UNAUTHENTICATED = 30 * 1000
 const AUTH_CHECK_CONCURRENCY = 5
 const AUTH_CHECK_TIMEOUT = 10 * 1000
 const PUBLISH_TIMEOUT = 10 * 60 * 1000
-
-async function withTimeout<T>(promise: Promise<T>, ms: number, errorMessage: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(errorMessage)), ms)
-      }),
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
-}
 
 export async function checkPlatformAuth(platformId: string) {
   const adapter = await getAdapter(platformId)
