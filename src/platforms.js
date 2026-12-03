@@ -6,6 +6,9 @@
 /** 排期可选的平台(灵感/胶囊的 platform 字段取值)。 */
 export const PLATFORMS = ['公众号', '小红书', '知乎']
 
+// 一批回执必须放得进同一作品的最近投递记录（ADR 0031）。
+export const MAX_DISPATCH_TARGETS = 20
+
 // 平台与适配器 id 的映射:与 extension/packages/core/src/adapters/platforms 的
 // 内容适配器一致(20 个内容平台,排除 zip-download;xiaohongshu 为页面自动化草稿)。
 export const BRIDGE_ADAPTERS = {

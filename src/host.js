@@ -2,7 +2,7 @@
 // 成稿在 DSH 创作会话里发生(ADR 0006),这里只剩数据、看板与人工介入的服务面,没有任何模型调用。
 import { createReadStream, existsSync } from 'node:fs'
 import { execFile } from 'node:child_process'
-import { copyFile, mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDispatchTarget, readDispatchTargets } from './targets.js'
@@ -121,10 +121,12 @@ async function sendFile(req, res, file, { anyType = false } = {}) {
   if (!type) return json(res, 404, { error: tr('不支持的文件类型') })
   let info
   try {
-    info = await stat(file)
-  } catch {
+    info = await lstat(file)
+  } catch (err) {
+    if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') throw err
     return json(res, 404, { error: tr('文件不存在') })
   }
+  if (!info.isFile()) return json(res, 404, { error: tr('文件不存在') })
   res.setHeader('content-type', type)
   res.setHeader('accept-ranges', 'bytes')
   res.setHeader('cache-control', 'private, max-age=3600')
@@ -487,7 +489,7 @@ case 'pick-folder': {
         ...(digestText ? { digest: digestText } : {}),
         ...(cover && coverCrops ? { coverCrops } : {}),
       })
-      return json(res, 200, { operationId: task.operationId, dir: exported.dir, state: next })
+      return json(res, 200, { operationId: task.operationId, platforms: task.platforms, dir: exported.dir, state: next })
     }
     // 风格学习(ADR 0014):把选中作品的创作会话转录 + 发布稿拼成一段材料,
     // 返回给客户端预填到新开的风格会话里。这里不写 Store,也不调模型。

@@ -3,7 +3,7 @@
 import { currentLang, platformName, tr } from './i18n.js'
 // 状态枚举与词条以 state.js 为唯一来源;平台清单以 platforms.js 为唯一来源
 import { KINDS, reduce, STATUS_LABEL, STATUSES } from './state.js'
-import { PLATFORMS } from './platforms.js'
+import { MAX_DISPATCH_TARGETS, PLATFORMS } from './platforms.js'
 import { isHttpUrl } from './url.js'
 import { resolveProduceInput } from './produce-input.js'
 // 作品是第一位实体(ADR 0013):正文与发布状态都落在 state.works 上
@@ -188,6 +188,7 @@ function workCurrentFields(op) {
   const fields = {}
   if (typeof op.title === 'string') fields.title = op.title.slice(0, 200)
   if (typeof op.coverText === 'string') fields.coverText = op.coverText.slice(0, 40)
+  if (typeof op.themeId === 'string') fields.themeId = op.themeId.slice(0, 40)
   if (typeof op.article === 'string') fields.article = op.article.slice(0, 200000)
   if (op.cover !== undefined) {
     const cover = coerce('media', op.cover)
@@ -440,14 +441,16 @@ const handlers = {
     if (!platform) throw new Error(tr('投递缺少平台'))
     const entry = {
       platform,
+      ...(typeof op.operationId === 'string' && op.operationId.trim() ? { operationId: op.operationId } : {}),
       ...(typeof dispatch.label === 'string' && dispatch.label.trim() ? { label: dispatch.label.trim().slice(0, 60) } : {}),
       ok: dispatch.ok === true,
       at: now,
       ...(typeof dispatch.url === 'string' && dispatch.url ? { url: dispatch.url } : {}),
+      ...(dispatch.ok === true && typeof dispatch.warning === 'string' && dispatch.warning.trim() ? { warning: dispatch.warning.trim().slice(0, 200) } : {}),
       ...(dispatch.ok !== true && typeof dispatch.error === 'string' ? { error: dispatch.error.slice(0, 200) } : {}),
     }
     work.publication = { ...(work.publication ?? { status: 'draft' }) }
-    work.publication.dispatches = [...(work.publication.dispatches ?? []).slice(-19), entry]
+    work.publication.dispatches = [...(work.publication.dispatches ?? []).slice(1 - MAX_DISPATCH_TARGETS), entry]
     if (entry.ok) {
       const snapshotRev = typeof op.snapshot?.rev === 'number' ? op.snapshot.rev : (work.current?.rev ?? 0)
       // 回执可能乱序:旧投递的成功不能把刚发布的新稿覆盖回旧内容。
@@ -494,7 +497,7 @@ const handlers = {
   delete_work(state, op) {
     const work = findWork(state, op.id ?? op.workId)
     state.works = (state.works ?? []).filter(row => row.id !== work.id)
-    return { text: tr('删除作品《{title}》', { title: short(workTitle(work)) }) }
+    return { text: tr('删除作品《{title}》', { title: short(workTitle(work)) }), target: work.id, kind: 'work' }
   },
   // 点成稿优先复用同源、完全未开始的空作品;写过正文就始终新建(ADR 0013 修订)。
   create_work(state, op, now) {

@@ -2,11 +2,12 @@
 // 不可信输入的白名单校验。投递箱目录在临时 DSH_HOME 下,不碰真实用户数据。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { digestInbox, digestReceipts, bridgeStatus, touchHeartbeat, writePublishTask, writeCatalog, bridgePaths, normalizeCaptureUrl } from '../src/bridge.js'
+import { CHUNK_B64, createCore } from '../native/helper.mjs'
 import { BRIDGE_ADAPTERS } from '../src/platforms.js'
 import { applyOps } from '../src/ops.js'
 import { Store } from '../src/store.js'
@@ -254,6 +255,32 @@ test('发布任务写进 outbox,未知平台被过滤', async () => {
   assert.equal(rawNoCover.coverCrops, undefined, '没有封面时取景省略(没有裁剪对象)')
 })
 
+test('发布任务正文在旧截断点和单片边界都能完整送达', async () => {
+  const { handlers } = createCore()
+  const single = CHUNK_B64 / 4 * 3 // 一片能容纳的 UTF-8 字节数
+  const htmlStart = '<p style="color:#333">'
+  const htmlEnd = 'END</p>'
+  for (const [mdSize, htmlSize] of [[200_000, 1_000_000], [200_001, 1_044_010], [single, single], [single + 1, single + 1]]) {
+    const articleMd = '# Title\n'.padEnd(mdSize - 3, 'a') + 'END'
+    const articleHtml = htmlStart.padEnd(htmlSize - htmlEnd.length, 'b') + htmlEnd
+    const { operationId } = await writePublishTask({ itemId: 'work-large', articleMd, articleHtml, platforms: ['weixin'] })
+    const { task } = await handlers.claim({ operationId })
+    for (const [name, meta, source] of [['article', task.article, articleMd], ['article-html', task.articleHtml, articleHtml]]) {
+      const parts = []
+      for (let shard = 0; shard < meta.shards; shard++) {
+        const reply = await handlers.content({ operationId, name, shard })
+        assert.equal(reply.ok, true)
+        assert.ok(Buffer.byteLength(JSON.stringify(reply)) < 1024 * 1024, '单条 NM 消息应小于 1 MiB')
+        parts.push(reply.data)
+      }
+      const received = Buffer.from(parts.join(''), 'base64').toString('utf8')
+      assert.equal(received.length, source.length, `${name}: ${source.length} 码元应完整送达`)
+      assert.ok(received === source, `${name}: 内容必须逐字一致`)
+      assert.equal(meta.shards, Math.ceil(Buffer.byteLength(source) / single))
+    }
+  }
+})
+
 test('发布回执落成作品 dispatches,投递成功即发布', async () => {
   // 作品才是投递目标(ADR 0013):素材开一篇作品,回执按作品 id 落 publication.dispatches
   await store.mutate('建作品', (draft) => {
@@ -272,19 +299,22 @@ test('发布回执落成作品 dispatches,投递成功即发布', async () => {
     itemId: work0.id,
     snapshot: { rev: work0.current.rev, title: '回执快照', article: '回执正文', themeId: 'paper' },
     results: [
-      { platform: 'zhihu', ok: true, url: 'https://zhuanlan.zhihu.com/p/1/edit' },
-      { platform: 'juejin', ok: false, error: '未登录' },
+      { platform: 'zhihu', ok: true, url: 'https://zhuanlan.zhihu.com/p/1/edit', warning: ` ${'图'.repeat(201)} ` },
+      { platform: 'juejin', ok: false, error: '未登录', warning: '不是成功提示' },
     ],
   }))
   await digestReceipts(store)
   const state = await store.read()
   const work = state.works.find(row => row.id === work0.id)
   assert.equal(work.publication.dispatches.length, 2)
+  assert.deepEqual(work.publication.dispatches.map(entry => entry.operationId), ['r1', 'r1'])
   assert.equal(work.publication.dispatches[0].platform, 'zhihu')
   assert.equal(work.publication.dispatches[0].ok, true)
   assert.equal(work.publication.dispatches[0].label, undefined, 'DSL 显示名由静态表提供,不写进历史')
   assert.equal(work.publication.dispatches[1].ok, false)
   assert.equal(work.publication.dispatches[1].error, '未登录')
+  assert.equal(work.publication.dispatches[0].warning, '图'.repeat(200))
+  assert.equal(work.publication.dispatches[1].warning, undefined)
   // 投递即发布(ADR 0023):成功回执同时把状态推到已发布并冻结当时的当前稿
   assert.equal(work.publication.status, 'published')
   assert.ok(work.publication.publishedAt)
@@ -294,6 +324,25 @@ test('发布回执落成作品 dispatches,投递成功即发布', async () => {
   assert.equal(item.dispatches, undefined, '回执不再挂到素材上')
   // 回执文件消化后消失
   assert.ok(!(await readdir(paths.receipts)).includes('dispatch-r1.json'))
+})
+
+test('升级前的发布回执重放仍幂等，没有编号的历史不会冒充本次结果', async () => {
+  const id = 'pre-upgrade-receipt', results = [{ platform: 'zhihu', ok: false, error: '旧回执' }]
+  const { receipts } = bridgePaths()
+  await mkdir(receipts, { recursive: true })
+  const workId = (await store.mutate('旧存档', draft => {
+    const created = applyOps(draft, [{ op: 'create_work', title: '旧存档' }]).receipts[0].target
+    const original = { ...results[0], at: '2026-01-01T00:00:00Z' }
+    draft.works.find(row => row.id === created).publication.dispatches = [original]
+    draft.bridgeSeen = { ...draft.bridgeSeen, [id]: { digest: JSON.stringify([created, results]), result: { ok: true }, at: original.at } }
+    return { state: draft, workId: created }
+  })).workId
+  await writeFile(join(receipts, `dispatch-${id}.json`), JSON.stringify({ operationId: id, itemId: workId, results }))
+  await digestReceipts(store)
+  const history = (await store.read()).works.find(row => row.id === workId).publication.dispatches
+  assert.equal(history.length, 1)
+  assert.equal(history[0].operationId, undefined)
+  assert.ok(!(await readdir(receipts)).some(name => name.includes(id)), '旧摘要可直接认领消化，不留下 .failed')
 })
 
 test('投递目标快照让自建站可投递,回执记下站点显示名', async () => {
@@ -328,6 +377,7 @@ test('投递目标快照让自建站可投递,回执记下站点显示名', asyn
     results: [{
       platform: 'cms_wordpress_12345678',
       platformName: '改名后的博客',
+      warning: '   ',
       ok: true,
       url: 'https://blog.example.com/wp-admin/post.php?post=1',
     }],
@@ -339,6 +389,49 @@ test('投递目标快照让自建站可投递,回执记下站点显示名', asyn
   assert.equal(row.ok, true)
   // 回执自带的显示名优先于快照,账户改名/删除后历史仍读得懂
   assert.equal(row.label, '改名后的博客')
+  assert.equal(row.warning, undefined, '空白提示不写入投递历史')
+})
+
+test('20 个不同目标均可落账，超额不入队，新摘要会检查第十一项', async () => {
+  const paths = bridgePaths(), platforms = Object.keys(BRIDGE_ADAPTERS)
+  const site = 'cms_qa_over_limit'
+  await mkdir(paths.root, { recursive: true })
+  await writeFile(paths.targets, JSON.stringify({ cms: [{ id: site, name: '合成站', type: 'wordpress', connected: true }] }))
+  const itemId = (await store.mutate('合成作品', draft => ({ state: draft, workId: applyOps(draft, [{ op: 'create_work', title: '平台上限' }]).receipts[0].target }))).workId
+  const task = await writePublishTask({ itemId, platforms: [...platforms, platforms[0], 'untrusted'] })
+  assert.deepEqual(task.platforms, platforms)
+  const queued = await readdir(paths.outbox)
+  await assert.rejects(writePublishTask({ itemId, platforms: [...platforms, site] }), /20/)
+  assert.deepEqual(await readdir(paths.outbox), queued)
+  const id = task.operationId, file = join(paths.receipts, `dispatch-${id}.json`)
+  const results = platforms.map((platform, i) => ({ platform, ok: i % 2 === 0 }))
+  const write = rows => writeFile(file, JSON.stringify({ operationId: id, itemId, results: rows }))
+  await write([{ platform: 'untrusted', ok: true }, { platform: platforms[0], ok: 'true' }, ...results])
+  await digestReceipts(store)
+  const history = async () => (await store.read()).works.find(w => w.id === itemId).publication.dispatches
+  assert.deepEqual((await history()).map(({ platform, ok, operationId }) => ({ platform, ok, operationId })), results.map(row => ({ ...row, operationId: id })))
+  assert.equal((await history())[10].platform, platforms[10])
+  await write(results.map((row, i) => i === 10 ? { ...row, ok: !row.ok } : row))
+  await digestReceipts(store)
+  assert.ok((await readdir(paths.receipts)).includes(`dispatch-${id}.json.failed`), '改动第十一项也应当拒绝')
+  assert.equal((await history()).length, 20)
+})
+
+test('旧版有十行摘要的长回执可重放，但不能据此补录尾部', async () => {
+  const results = Object.keys(BRIDGE_ADAPTERS).slice(0, 12).map((platform, i) => ({ platform, ok: i === 0 }))
+  const id = 'old-ten', itemId = (await store.mutate('旧存档', draft => {
+    const workId = applyOps(draft, [{ op: 'create_work', title: '旧的长回执' }]).receipts[0].target
+    draft.works.find(w => w.id === workId).publication.dispatches = results.slice(0, 10)
+    draft.bridgeSeen = { ...draft.bridgeSeen, [id]: { digest: JSON.stringify([workId, results.slice(0, 10)]), result: { ok: true } } }
+    return { state: draft, workId }
+  })).workId
+  const { receipts } = bridgePaths()
+  await mkdir(receipts, { recursive: true })
+  const replay = results.map((row, i) => i === 0 ? { ...row, warning: '旧宿主不把此字段记入摘要' } : row)
+  await writeFile(join(receipts, `dispatch-${id}.json`), JSON.stringify({ operationId: id, itemId, results: replay }))
+  await digestReceipts(store)
+  assert.deepEqual((await store.read()).works.find(w => w.id === itemId).publication.dispatches, results.slice(0, 10))
+  assert.ok(!(await readdir(receipts)).some(file => file.includes(id)))
 })
 
 test('回执里的非 http(s) 草稿链接被剥掉', async () => {
@@ -446,11 +539,12 @@ test('适配器清单覆盖 20 个内容平台(排除 zip-download)', () => {
 
 test('心跳文件:touchHeartbeat 建立并刷新 mtime,供 helper 判活', async () => {
   const paths = await touchHeartbeat()
-  const first = await stat(paths.heartbeat)
-  // mtime 精度到秒级时立刻重 touch 可能同值,等 5ms 再刷
-  await new Promise(resolve => setTimeout(resolve, 5))
+  const stale = new Date('2000-01-01T00:00:00Z')
+  await utimes(paths.heartbeat, stale, stale)
+  const before = await stat(paths.heartbeat)
+  assert.equal(before.size, 0, '首次建立的心跳也是空文件')
   await touchHeartbeat()
-  const second = await stat(paths.heartbeat)
-  assert.ok(second.mtimeMs >= first.mtimeMs, '重 touch 不回退')
-  assert.equal(first.size, 0, '心跳是空文件,只承担活性')
+  const after = await stat(paths.heartbeat)
+  assert.ok(after.mtimeMs > before.mtimeMs, '宿主必须刷新已有心跳')
+  assert.equal(after.size, 0, '心跳是空文件,只承担活性')
 })

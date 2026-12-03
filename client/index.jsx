@@ -4,7 +4,7 @@ import React from 'react'
 import { Wall as HomeView } from './wall.jsx'
 import { CapsuleAdd, CapsuleView } from './capsule.jsx'
 import { ContentView } from './content.jsx'
-import { captureUrl, dispatchOps, EMPTY_LIST, flushWork, getDesk, loadDesk, previewUrl, refreshState, report, setDesk, toast, undo, uploadFile, useDesk } from './desk.js'
+import { captureUrl, EMPTY_LIST, flushWork, getDesk, loadDesk, previewUrl, refreshState, report, setDesk, toast, undo, uploadFile, useDesk, writeCaptureItem } from './desk.js'
 import { DockRail } from './dock.jsx'
 import { WorkEditor } from './work-editor.jsx'
 import { StyleView } from './style.jsx'
@@ -14,6 +14,7 @@ import { mountScheduleReminder } from './reminder.jsx'
 import { SettingsDialog } from './settings.jsx'
 import { setSessionWorkspace } from './session-link.js'
 import { attachTakeIn } from './take-in.js'
+import { createTransferBatch, saveFileIdea, showTransferFailures, useTransferRetry } from './transfer-batch.js'
 import css from './styles.css'
 import { lang, t, useLang, notifyLangChange, setHostLocaleBridge } from './i18n.js'
 import { EN } from './en/index.js'
@@ -130,6 +131,9 @@ function CaptureDialog() {
   const autoTitle = React.useRef('')
   const coverInput = React.useRef(null)
   const fileInput = React.useRef(null)
+  const fileSequence = React.useRef(0)
+  const savingFiles = React.useRef(false)
+  const batch = React.useMemo(createTransferBatch, [capture])
   const shelf = React.useMemo(() => tagShelf(items), [items])
 
   // 打开时把现有内容铺进字段:编辑页签不再切换,新增总是落在笔记。
@@ -150,7 +154,7 @@ function CaptureDialog() {
     setTitle(row?.title ?? '')
     setText(row?.body ?? '')
     setUrl(row?.url ?? '')
-    setCover(row?.cover?.src ?? null)
+    setCover(capture.pendingCover ?? row?.cover?.src ?? null)
     setTags([...(row?.tags ?? [])])
     setRows([])
     setPeek(null)
@@ -186,10 +190,43 @@ function CaptureDialog() {
     return () => { alive = false; clearTimeout(timer) }
   }, [capture, tab, url])
 
+  const saveFiles = async keys => {
+    if (savingFiles.current || !rows.length || getDesk().capture !== capture) return false
+    savingFiles.current = true
+    setBusy(true)
+    try {
+      const { completed, failures, pending } = await batch.run(rows, (row, progress) => saveFileIdea(row, progress, tags), keys)
+      if (!batch.resume || getDesk().capture !== capture) return false
+      const saved = new Set(completed.map(row => row.key))
+      setRows(list => list.filter(row => !saved.has(row.key)))
+      if (failures.length) {
+        showTransferFailures(batch, failures)
+        return false
+      }
+      if (saved.size) toast(t('已收下'), { undo: true })
+      if (!pending.length && saved.size) setDesk({ capture: null })
+      return true
+    } finally {
+      savingFiles.current = false
+      setBusy(false)
+    }
+  }
+  useTransferRetry(batch, capture && tab === 'file' && !editing ? saveFiles : null)
+
   if (!capture) return null
   if (capture.mode === 'edit' && !editing) return null
   const category = editing ? categoryOf(editing) : null
-  const close = () => setDesk({ capture: null })
+  const close = () => { if (getDesk().capture === capture) setDesk({ capture: null }) }
+  const commit = async (op, label) => {
+    try {
+      const receipt = await writeCaptureItem(op, label)
+      if (getDesk().capture === capture) toast(receipt.text, { undo: true })
+      return true
+    } catch (err) {
+      if (getDesk().capture === capture) report(err)
+      return false
+    }
+  }
   const editingCategory = category ?? tab
   const autoCover = editing ? coverOf(editing) : peek?.image ?? null
 
@@ -207,8 +244,9 @@ function CaptureDialog() {
   }
   // 文件页签不限个数与合计体积(单个上限由宿主给)；选择器和拖进来走同一条路
   const pushFiles = (picked) => {
-    if (!picked.length) return
-    setRows(list => [...list, ...picked.map((file, index) => ({ key: `${file.name}:${file.size}:${list.length + index}`, file, title: fileTitle(file.name), body: '' }))])
+    if (!picked.length || savingFiles.current) return
+    const added = picked.map(file => ({ key: ++fileSequence.current, file, title: fileTitle(file.name), body: '' }))
+    setRows(list => [...list, ...added])
   }
   const takeFiles = (event) => {
     const picked = [...(event.target.files ?? [])]
@@ -221,16 +259,6 @@ function CaptureDialog() {
     pushFiles([...(event.dataTransfer?.files ?? [])])
   }
   const patchRow = (key, patch) => setRows(list => list.map(row => row.key === key ? { ...row, ...patch } : row))
-  const addFileRow = async (row) => {
-    const info = await uploadFile(row.file)
-    await dispatchOps([{
-      op: 'add_item', kind: info.kind,
-      title: row.title.trim() || fileTitle(row.file.name),
-      body: row.body.trim() || undefined,
-      tags,
-      media: { src: info.src, name: row.file.name },
-    }], { label: t('收下 {title}', { title: row.title.trim() || row.file.name }), silent: true })
-  }
 
   const save = async (event) => {
     event?.preventDefault?.()
@@ -239,9 +267,8 @@ function CaptureDialog() {
       setBusy(true)
       const fields = { title: title.trim(), body: text.trim(), tags, cover: cover ? { src: cover } : (editing.cover ? null : undefined) }
       if (category === 'link') fields.url = url.trim() || undefined
-      await dispatchOps([{ op: 'update_item', id: editing.id, ...fields }], { label: t('改好灵感') })
+      if (await commit({ op: 'update_item', id: editing.id, ...fields }, t('改好灵感'))) close()
       setBusy(false)
-      close()
       return
     }
     if (tab === 'link') {
@@ -257,64 +284,35 @@ function CaptureDialog() {
         tags,
         contentOrigin: 'user',
       })
-      if (id && cover) await dispatchOps([{ op: 'update_item', id, cover: { src: cover } }], { label: t('换封面') })
-      setBusy(false)
-      if (id) close()
-      return
-    }
-    if (tab === 'file') {
-      if (!rows.length) return
-      setBusy(true)
-      const failedRows = []
-      for (const row of rows) {
-        try {
-          await addFileRow(row)
-        } catch (err) {
-          failedRows.push({ row, message: err.message || String(err) })
-        }
+      if (id && getDesk().capture === capture) {
+        if (!cover || await commit({ op: 'update_item', id, cover: { src: cover } }, t('换封面'))) close()
+        else if (getDesk().capture === capture) setDesk({ capture: { mode: 'edit', id, pendingCover: cover } })
       }
       setBusy(false)
-      if (failedRows.length) {
-        toast(t('{n} 个文件没传上去', { n: failedRows.length }), {
-          error: true,
-          details: failedRows.map(entry => `${entry.row.file.name}：${entry.message}`),
-          retry: async () => {
-            const stillFailed = []
-            for (const entry of failedRows) {
-              try { await addFileRow(entry.row) } catch (err) { stillFailed.push(entry) }
-            }
-            if (stillFailed.length) {
-              toast(t('{n} 个文件还没传上去', { n: stillFailed.length }), { error: true, details: stillFailed.map(entry => entry.row.file.name) })
-              return false
-            }
-            toast(t('失败文件已重试成功'))
-            return true
-          },
-        })
-      } else { toast(t('已收下'), { undo: true }); close() }
       return
     }
+    if (tab === 'file') return saveFiles()
     const value = text.trim()
     if (!value) return
     setBusy(true)
     // 标题留空就沿用老规则:取第一句当名字
     const auto = value.split(/[。！？\n]|[.!?](?=\s|$)/)[0].slice(0, 40)
-    await dispatchOps([{ op: 'add_item', kind: 'note', title: title.trim() || auto, body: value, tags, cover: cover ? { src: cover } : undefined, contentOrigin: 'user' }], { label: t('记下灵感') })
+    if (await commit({ op: 'add_item', kind: 'note', title: title.trim() || auto, body: value, tags, cover: cover ? { src: cover } : undefined, contentOrigin: 'user' }, t('记下灵感'))) close()
     setBusy(false)
-    close()
   }
 
   const remove = async () => {
-    if (!editing) return
-    await dispatchOps([{ op: 'delete_item', id: editing.id }], { label: t('删除灵感') })
-    close()
+    if (!editing || busy) return
+    setBusy(true)
+    if (await commit({ op: 'delete_item', id: editing.id }, t('删除灵感'))) close()
+    setBusy(false)
   }
 
   // 替换已收过的链接:改原来那条,不新增卡片
   const replace = async (dup) => {
     if (busy) return
     setBusy(true)
-    await dispatchOps([{
+    const saved = await commit({
       op: 'update_item',
       id: dup.id,
       title: title.trim() || dup.title,
@@ -322,9 +320,9 @@ function CaptureDialog() {
       url: url.trim(),
       tags,
       cover: cover ? { src: cover } : undefined,
-    }], { label: t('替换链接') })
+    }, t('替换链接'))
     setBusy(false)
-    close()
+    if (saved) close()
   }
 
   const tabs = [['note', t('笔记')], ['link', t('链接')], ['file', t('文件')]]
@@ -336,7 +334,7 @@ function CaptureDialog() {
     <Dialog title={editing ? t('编辑灵感') : t('记下一个灵感')} onClose={close} width={wide} className="is-capture" dirty={dirty}>
       {editing ? null : (
         <div className="md-capture-tabs" role="tablist">
-          {tabs.map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={tab === id} className={tab === id ? 'is-on' : ''} onClick={() => setTab(id)}>{label}</button>)}
+          {tabs.map(([id, label]) => <button type="button" role="tab" key={id} aria-selected={tab === id} disabled={busy} className={tab === id ? 'is-on' : ''} onClick={() => setTab(id)}>{label}</button>)}
         </div>
       )}
       <form className="md-form md-capture-form" onSubmit={save}>
@@ -361,10 +359,10 @@ function CaptureDialog() {
                   <div className="md-file-row" key={row.key}>
                     <span className="md-file-badge">{extOf(row.file.name) || <Icon name="folder" size={16} />}</span>
                     <div className="md-file-fields">
-                      <input value={row.title} aria-label={t('标题')} onChange={e => patchRow(row.key, { title: e.target.value })} placeholder={t('标题')} />
-                      <textarea rows={2} value={row.body} aria-label={t('说明')} onChange={e => patchRow(row.key, { body: e.target.value })} placeholder={t('这条素材用在哪里、为什么值得留（可留空）')} />
+                      <input disabled={busy} value={row.title} aria-label={t('标题')} onChange={e => patchRow(row.key, { title: e.target.value })} placeholder={t('标题')} />
+                      <textarea disabled={busy} rows={2} value={row.body} aria-label={t('说明')} onChange={e => patchRow(row.key, { body: e.target.value })} placeholder={t('这条素材用在哪里、为什么值得留（可留空）')} />
                     </div>
-                    <IconButton icon="close" label={t('移除')} size={13} onClick={() => setRows(list => list.filter(entry => entry.key !== row.key))} />
+                    <IconButton icon="close" disabled={busy} label={t('移除')} size={13} onClick={() => setRows(list => list.filter(entry => entry.key !== row.key))} />
                   </div>
                 ))}
               </div>
@@ -418,7 +416,7 @@ function CaptureDialog() {
           </>
         )}
         <div className="md-form-foot">
-          {editing ? <button type="button" className="md-btn is-danger" onClick={remove}><Icon name="trash" size={13} />{t('删除这条灵感')}</button> : null}
+          {editing ? <button type="button" className="md-btn is-danger" disabled={busy} onClick={remove}><Icon name="trash" size={13} />{t('删除这条灵感')}</button> : null}
           <span className="md-grow" />
           <button type="button" className="md-btn" onClick={close}>{t('取消')}</button>
           <button type="submit" className="md-btn is-primary" disabled={busy || !!conflict || (tab === 'file' && !editing && !rows.length)}>
@@ -623,8 +621,14 @@ function mountInputDock(ctx) {
  */
 function mountWorkspace(ctx) {
   const register = (inner) => {
-    const workspace = inner.uiWorkspace ?? inner.get?.('uiWorkspace')
-    setSessionWorkspace(workspace)
+    inner.effect(() => {
+      const workspace = inner.uiWorkspace ?? inner.get?.('uiWorkspace')
+      const getWorkspaceId = sessionId => {
+        const rows = inner.get?.('workspaces')?.list?.getSnapshot?.()?.items
+        return rows?.find(row => row.sessionIds?.includes(sessionId))?.workspaceId
+      }
+      return setSessionWorkspace(workspace, getWorkspaceId)
+    }, 'dsh-writing-desk: session workspace')
   }
   try {
     if (typeof ctx.inject === 'function') ctx.inject(['uiWorkspace'], register)

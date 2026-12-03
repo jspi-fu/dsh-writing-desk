@@ -1,7 +1,8 @@
 // 风格：一条书脊回答「现在按谁写」，一面卡片墙让你先听见腔调再点用。
 // 风格与规则的真源都是磁盘上的 md 文件（skills/writing-desk-voice），这里只编辑它们。
 import React from 'react'
-import { dispatchOps, EMPTY_LIST, getDesk, harvestText, refreshState, setDesk, toast, uploadFile, useDesk } from './desk.js'
+import { dispatchOps, EMPTY_LIST, getDesk, refreshState, setDesk, toast, uploadFile, useDesk } from './desk.js'
+import { createTransferBatch, readStyleLink, showTransferFailures, useTransferRetry } from './transfer-batch.js'
 import { openStyleSession, openStyleSessionFromWorks } from './session-link.js'
 import { WorksPicker, workCandidates } from './works-picker.jsx'
 import { t, useLang } from './i18n.js'
@@ -51,6 +52,10 @@ export function DistillDialog({ initialTab, initialIds = [], onClose }) {
   const [name, setName] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const input = React.useRef(null)
+  const submitting = React.useRef(false)
+  const fileSequence = React.useRef(0)
+  const batches = React.useMemo(() => ({ url: createTransferBatch(), text: createTransferBatch() }), [])
+  const batch = tab === 'url' ? batches.url : batches.text
   const style = styleId ? { id: styleId, name: styles.find(row => row.id === styleId)?.name ?? '' } : { name }
 
   // 选已有卡就带上它的 ID 迭代(ADR 0029);新建只把名字送进引用签,不在这里 add_style。
@@ -61,64 +66,60 @@ export function DistillDialog({ initialTab, initialIds = [], onClose }) {
   }
 
   const pushFiles = (picked) => {
-    if (!picked.length) return
-    setFiles(list => [...list, ...picked.map((file, index) => ({ key: `${file.name}:${file.size}:${list.length + index}`, file }))].slice(0, MAX_FILES))
+    if (!picked.length || submitting.current) return
+    const added = picked.map(file => ({ key: ++fileSequence.current, file }))
+    setFiles(list => [...list, ...added].slice(0, MAX_FILES))
   }
 
-  const submit = async (event) => {
-    event.preventDefault()
-    if (busy) return
+  const submit = async (keys) => {
+    if (submitting.current) return false
+    submitting.current = true
     setBusy(true)
     try {
       if (tab === 'works') {
-        if (!ids.length) { toast(t('先勾一篇作品')); setBusy(false); return }
-        onClose()
-        openStyleSessionFromWorks(ids, style)
+        if (!ids.length) { toast(t('先勾一篇作品')); return }
+        if (await openStyleSessionFromWorks(ids, style)) onClose()
         return
       }
-      let material = text.trim()
-      if (tab === 'url') {
-        const links = urls.split(/\s+/).filter(Boolean)
-        const data = await harvestText(links)
-        for (const failure of data.failures ?? []) toast(failure, { error: true })
-        material = data.text
+      const links = [...new Set(urls.trim().split(/\s+/).filter(Boolean))].slice(0, 5).map(name => ({ key: name, name }))
+      const { completed, failures, pending } = tab === 'url'
+        ? await batch.run(links, readStyleLink, keys)
+        : await batch.run(files, async row => ({ name: row.file.name, src: (await uploadFile(row.file)).src }), keys)
+      if (!batch.resume) return false
+      if (failures.length) {
+        showTransferFailures(batch, failures)
+        return false
       }
-      let uploaded = []
-      if (tab === 'text' && files.length) {
-        uploaded = []
-        for (const row of files) {
-          try {
-            const info = await uploadFile(row.file)
-            uploaded.push({ name: row.file.name, src: info.src })
-          } catch (err) { toast(err.message, { error: true }) }
-        }
-      }
-      openStyleSession(material, style, uploaded)
-      onClose()
+      if (pending.length) return true
+      const material = tab === 'url' ? completed.map(row => row.value).join('\n\n---\n\n') : text.trim()
+      const uploaded = tab === 'text' ? completed.map(row => row.value) : []
+      if (await openStyleSession(material, style, uploaded)) onClose()
     } catch (err) {
       toast(err?.message || String(err), { error: true })
     } finally {
+      submitting.current = false
       setBusy(false)
     }
   }
+  useTransferRetry(batch, tab !== 'works' ? submit : null)
 
   // 从发布处带进来的预勾选不算用户输入:关窗时不该为它弹「放弃填写」。
   const prefilled = React.useRef(ids.length)
   const dirty = Boolean(text || urls || files.length || name || styleId) || ids.length > prefilled.current
   return (
     <Dialog title={t('提炼自己的腔调')} onClose={onClose} width={600} className="md-distill" dirty={dirty}>
-      <Segmented value={tab} onChange={setTab} label={t('提炼方式')}
+      <Segmented value={tab} onChange={value => { if (!submitting.current) setTab(value) }} label={t('提炼方式')}
         options={[
           { value: 'text', label: t('贴内容') },
           { value: 'url', label: t('贴链接') },
           { value: 'works', label: t('从作品提炼') },
         ]} />
-      <form className="md-form" onSubmit={submit}>
+      <form className="md-form" onSubmit={event => { event.preventDefault(); void submit() }}>
         {tab === 'text' ? (
           <>
             <label className="md-field">
               <span>{t('内容')}</span>
-              <textarea rows={6} value={text} onChange={e => setText(e.target.value)} placeholder={t('贴几篇你写过的稿子，越多越准。')} />
+              <textarea disabled={busy} rows={6} value={text} onChange={e => setText(e.target.value)} placeholder={t('贴几篇你写过的稿子，越多越准。')} />
             </label>
             <button type="button" className={`md-dropzone ${fileOver ? 'is-over' : ''}`}
               onClick={() => input.current?.click()}
@@ -135,7 +136,7 @@ export function DistillDialog({ initialTab, initialIds = [], onClose }) {
                 {files.map((row, index) => (
                   <span key={row.key} className="md-distill-file">
                     <Icon name="folder" size={12} />{row.file.name}
-                    <button type="button" aria-label={t('移除 {name}', { name: row.file.name })} onClick={() => setFiles(list => list.filter((_, i) => i !== index))}><Icon name="close" size={10} /></button>
+                    <button type="button" disabled={busy} aria-label={t('移除 {name}', { name: row.file.name })} onClick={() => setFiles(list => list.filter((_, i) => i !== index))}><Icon name="close" size={10} /></button>
                   </span>
                 ))}
               </div>
@@ -145,7 +146,7 @@ export function DistillDialog({ initialTab, initialIds = [], onClose }) {
         {tab === 'url' ? (
           <label className="md-field">
             <span>{t('链接')}</span>
-            <textarea rows={4} value={urls} onChange={e => setUrls(e.target.value)} placeholder={t('你自己发过的内容链接\n一行一个，最多 5 个')} />
+            <textarea disabled={busy} rows={4} value={urls} onChange={e => setUrls(e.target.value)} placeholder={t('你自己发过的内容链接\n一行一个，最多 5 个')} />
             <small>{t('只读公开页面。需要登录才能看的内容，把文字直接贴进来。')}</small>
           </label>
         ) : null}

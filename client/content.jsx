@@ -328,24 +328,23 @@ function EmptyArchive() {
   )
 }
 
-function DeleteWorkDialog({ work, onClose }) {
+export function DeleteWorkDialog({ work, title = workTitle(work), onClose }) {
   useLang()
-  if (!work) return null
-  const title = workTitle(work) || t('（无标题）')
+  const [busy, setBusy] = React.useState(false)
+  const close = () => { if (!busy) onClose() }
+  const remove = async () => {
+    setBusy(true)
+    if (await deleteWork(work.id)) onClose()
+    else setBusy(false)
+  }
   return (
-    <Dialog title={t('删除作品')} onClose={onClose} width={420}>
+    <Dialog title={t('删除作品')} onClose={close} width={420}>
       <div className="md-form">
-        <p className="md-muted">{t('删除《{title}》？来源素材会留着，还能再成稿。', { title })}</p>
+        <p className="md-muted">{t('删除《{title}》？来源素材会留着，还能再成稿。', { title: title || t('（无标题）') })}</p>
         <div className="md-form-foot">
           <span className="md-grow" />
-          <button type="button" className="md-btn" onClick={onClose}>{t('取消')}</button>
-          <button
-            type="button"
-            className="md-btn is-danger"
-            onClick={() => { onClose(); deleteWork(work.id) }}
-          >
-            {t('删除')}
-          </button>
+          <button type="button" className="md-btn" onClick={close} disabled={busy}>{t('取消')}</button>
+          <button type="button" className="md-btn is-danger" onClick={remove} disabled={busy}>{t('删除作品')}</button>
         </div>
       </div>
     </Dialog>
@@ -382,7 +381,7 @@ export function ContentView() {
           {rows.map(work => <WorkRow key={work.id} work={work} onDelete={setPendingDelete} />)}
         </div>
       )}
-      <DeleteWorkDialog work={pendingDelete} onClose={() => setPendingDelete(null)} />
+      {pendingDelete && <DeleteWorkDialog key={pendingDelete.id} work={pendingDelete} onClose={() => setPendingDelete(current => current === pendingDelete ? null : current)} />}
     </div>
   )
 }

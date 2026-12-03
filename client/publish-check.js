@@ -1,21 +1,32 @@
-// 发布体检(ADR 0026):发布对话框的前置关卡。输入是一份当前稿快照,
-// 输出条目列表;条目分「阻断/提示」两级——阻断项有值就禁用发布按钮,
-// 提示项只是提醒,不拦人。纯函数:不碰 DOM、不碰网络,只看字段与集合。
 import { t } from './i18n.js'
 import { textLength } from './util.js'
 
-import { imageRefs } from '../src/image-refs.js'
+import { publishImages } from '../src/image-refs.js'
 
-// 粘贴链路保证的引用形态:相对路径 images/<带扩展名的文件名>。形态不合法
-// (绝对路径、..、没有扩展名、外链当本地引用)发布时无法解析成宿主文件,算裂图。
-const SAFE_REF_RE = /^images\/[\w.-]+\.[a-zA-Z0-9]+$/
+export function publishImageKey(fields) {
+  return JSON.stringify(publishImages(fields).map(({ ref, file }) => ({ ref, file })))
+}
 
-/**
- * 发布体检。阻断 = 正文为空、裂图;提示 = 标题、字数、封面、摘要、H1 重复。
- * @param {{title?: string, article?: string, cover?: {src?: string}|null, coverText?: string}} fields - fieldsOf 的形状。
- * @param {{imageNames?: Set<string>}} options - 发布包里实际会有的 images/ 引用清单;不给则只查引用形态。
- * @returns {{level: 'blocker'|'hint', key: string, text: string}[]}
- */
+export async function checkPublishImages(plan, signal, request = fetch) {
+  const files = [...new Set(plan.map(row => row.file).filter(Boolean))]
+  const status = new Map()
+  for (let i = 0; i < files.length && !signal?.aborted; i += 4) {
+    await Promise.all(files.slice(i, i + 4).map(async file => {
+      try {
+        const response = await request(`writing-desk/files/${file}`, { method: 'HEAD', cache: 'no-store', redirect: 'error', signal })
+        status.set(file, response.status)
+      } catch {}
+    }))
+  }
+  const imageNames = new Set()
+  const unverified = new Set()
+  for (const { ref, file } of plan) {
+    if (status.get(file) === 200) imageNames.add(ref)
+    else if (file && status.get(file) !== 404) unverified.add(ref)
+  }
+  return { imageNames, unverified }
+}
+
 export function inspectPublish(fields, options = {}) {
   const title = String(fields?.title ?? '')
   const article = String(fields?.article ?? '')
@@ -26,13 +37,14 @@ export function inspectPublish(fields, options = {}) {
   // 阻断:正文为空(顶栏发布钮已有同样判定,这里保证对话框内也拦得住)
   if (!article.trim()) push('blocker', 'article-empty', t('正文还没有内容'))
 
-  // 阻断:裂图。优先用发布包清单做集合差;没有清单就退化为形态检查。
-  const refs = imageRefs(article)
-  const bad = options.imageNames instanceof Set
-    ? refs.filter(ref => !options.imageNames.has(ref))
-    : refs.filter(ref => !SAFE_REF_RE.test(ref))
+  const images = publishImages(fields)
+  const checked = options.imageNames instanceof Set
+  const unknown = images.filter(({ ref }) => options.unverified?.has(ref)).map(row => row.ref)
+  const bad = images.filter(({ ref, file }) => !file || (checked && !options.imageNames.has(ref) && !options.unverified?.has(ref))).map(row => row.ref)
   if (bad.length) push('blocker', 'broken-image',
     t('{n} 张配图发布时会是裂图:{refs}', { n: bad.length, refs: bad.join('、') }))
+  if (unknown.length) push('blocker', 'images-unverified', t('未能核实本地配图：{refs}', { refs: unknown.join('、') }))
+  if (!checked && images.some(row => row.file)) push('blocker', 'images-pending', t('正在检查本地配图…'))
 
   // 提示:标题——空标题能发但不体面;超 64 字公众号会截断
   if (!title.trim()) push('hint', 'title-empty', t('还没有标题'))

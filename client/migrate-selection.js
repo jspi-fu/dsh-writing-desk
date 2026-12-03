@@ -42,15 +42,12 @@ export function groupCount(state, group) {
 export function isGroupOn(state, group) {
   if (!state.enabled[group]) return false
   const names = MIGRATE_GROUPS[group] ?? [group]
-  for (const name of names) {
-    if (state.known[name] && state.totals[name] > 0 && state.picked[name].size === 0) return false
-  }
-  return true
+  return names.some(name => !state.known[name] || state.picked[name].size > 0) || names.every(name => state.totals[name] === 0)
 }
 
 /** 点整组标题：关掉就清空组内勾选，打开就恢复成全部可见条目。 */
 export function toggleGroup(state, group, rows = {}, includeSamples = false) {
-  const on = !state.enabled[group]
+  const on = !isGroupOn(state, group)
   const enabled = { ...state.enabled, [group]: on }
   if (group === 'taxonomy') { enabled.angles = on; enabled.people = on }
   // 灵感和排期是一体的：不搬灵感，排期就没有落点
@@ -66,7 +63,7 @@ export function toggleGroup(state, group, rows = {}, includeSamples = false) {
 
 /** 灵感与排期在 UI 上是一节：整节开关同时控制两者。 */
 export function toggleIdeasSection(state, rows = {}, includeSamples = false) {
-  const on = !state.enabled.items
+  const on = !isGroupOn(state, 'items')
   const next = toggleGroup(state, 'items', rows, includeSamples)
   if (on) {
     next.enabled = { ...next.enabled, schedule: true }

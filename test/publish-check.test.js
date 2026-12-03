@@ -33,8 +33,8 @@ test('裂图判定走 imageNames 集合差,齐了就不再报', () => {
   assert.equal(bad.find(item => item.key === 'broken-image').level, 'blocker')
 })
 
-test('裂图判定不给 imageNames 时退回形态检查', () => {
-  assert.ok(!inspectPublish(fields({ article: '![a](images/ok-name.png)' })).some(item => item.key === 'broken-image'))
+test('还没有文件清单时合法本地引用待核实，非法引用仍直接报裂图', () => {
+  assert.equal(inspectPublish(fields({ article: '![a](images/ok-name.png)' })).find(item => item.key === 'images-pending').level, 'blocker')
   const bad = inspectPublish(fields({ article: '![a](images/no-ext) ![b](images//x.png)' }))
   assert.match(bad.find(item => item.key === 'broken-image').text, /images\/no-ext/)
   assert.match(bad.find(item => item.key === 'broken-image').text, /images\/\/x\.png/)
@@ -62,6 +62,6 @@ test('健康稿件没有任何条目', () => {
     article: '## 小节\n\n一段足够认真的正文,引用一张真实存在的图。\n\n![图](images/real.png)',
     coverText: '一句话摘要',
     cover: { src: 'writing-desk/files/real.png' },
-  }), { imageNames: new Set(['images/real.png']) })
+  }), { imageNames: new Set(['images/cover.png', 'images/real.png']) })
   assert.deepEqual(items, [])
 })

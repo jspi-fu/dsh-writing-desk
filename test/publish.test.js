@@ -240,7 +240,7 @@ function hostCtx() {
     if (body !== undefined) req[Symbol.asyncIterator] = function* () { yield Buffer.from(JSON.stringify(body)) }
     handler(req, res)
   })
-  return { post: (path, body) => call(path, 'POST', body) }
+  return { post: (path, body) => call(path, 'POST', body), head: path => call(path, 'HEAD') }
 }
 
 /** 把一份带作品的状态写进临时 DSH_HOME,返回根目录。 */
@@ -311,6 +311,7 @@ test('work/dispatch 路由:按选中平台写 outbox 任务(itemId 是作品 id)
     assert.equal(task.operationId, result.body.operationId)
     assert.equal(task.itemId, home.workId)
     assert.deepEqual(task.platforms, ['zhihu', 'juejin', 'xiaohongshu'])
+    assert.deepEqual(result.body.platforms, task.platforms)
     assert.match(task.articleMd, /正文/)
     assert.ok(Object.keys(task.images).length >= 1, '发布包的图片映射要带进任务')
     // 封面引用翻成发布包引用(images/cover.<ext>)才对得上任务 images 的键;摘要截 120 字
@@ -347,6 +348,38 @@ test('work/dispatch 路由:正文引用的图在素材库里没有就 400 硬拦
     const files = (await readdir(outbox)).filter(name => /^publish-[\w-]+\.json$/.test(name))
     const task = JSON.parse(await readFile(join(outbox, files[0]), 'utf8'))
     assert.ok(task.images['images/gone.png'], '缺过的图补上后要真落进发布包')
+  } finally {
+    home.restore()
+    await rm(home.dir, { recursive: true, force: true })
+  }
+})
+
+test('本地 HEAD 只认可普通文件；绕过体检的裂图请求不出任务，补图后别名映射到真实文件', async () => {
+  const home = await seedHome()
+  try {
+    const { head, post } = hostCtx()
+    await post('settings', { exportDir: join(home.dir, 'out') })
+    await mkdir(join(home.root, 'files', 'folder.png'))
+    assert.equal((await head('files/a.jpg')).status, 200)
+    assert.equal((await head('files/folder.png')).status, 404)
+    assert.equal((await head('files/missing.png')).status, 404)
+    const send = snapshot => post('work/dispatch', { id: home.workId, platforms: ['zhihu'], snapshot })
+    for (const [article, missing] of [['![](images/folder.png)', 'folder.png'], ['![](images/nested/file.png)', 'nested/file.png']]) {
+      const result = await send({ article })
+      assert.equal(result.status, 400)
+      assert.ok(result.body.error.includes(missing))
+    }
+    const snapshot = { article: '![](images/cover.jpg) ![](images/figure-2.png)', images: [{}, { src: 'writing-desk/files/b.png' }] }
+    const missing = await send(snapshot)
+    assert.equal(missing.status, 400)
+    assert.match(missing.body.error, /images\/figure-2\.png/)
+    const outbox = join(home.root, 'bridge', 'outbox')
+    assert.deepEqual(await readdir(outbox).catch(err => err.code === 'ENOENT' ? [] : Promise.reject(err)), [])
+    await writeFile(join(home.root, 'files', 'b.png'), 'restored')
+    await writeFile(join(home.root, 'files', 'figure-2.png'), 'not the figure')
+    const result = await send(snapshot)
+    assert.equal(result.status, 200)
+    assert.equal(await readFile(join(result.body.dir, 'images', 'figure-2.png'), 'utf8'), 'restored')
   } finally {
     home.restore()
     await rm(home.dir, { recursive: true, force: true })

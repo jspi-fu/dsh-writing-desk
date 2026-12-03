@@ -1,6 +1,6 @@
 // 设置：界面语言、导出位置、桥接(浏览器扩展)与数据导入导出。写作与生图都发生在创作会话侧(ADR 0006)。
 import React from 'react'
-import { dispatchOps, fetchBridgeStatus, importData, migrateMediaDesk, pickFolder, previewMediaDesk, report, saveSettings, setDesk, toast, uploadFile, useDesk } from './desk.js'
+import { dispatchOps, fetchBridgeStatus, importData, migrateMediaDesk, pickFolder, pickImageFile, previewMediaDesk, report, saveSettings, setDesk, toast, uploadFile, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
 import { updateUrl, useVersionInfo } from './version.js'
 import { Dialog, Icon, useEscapeLayer } from './ui.jsx'
@@ -101,7 +101,7 @@ function MigrateSection({ id, title, hint, checked, known, onToggleAll, children
   )
 }
 
-export function MigrationStep({ migration, includeSamples, onBack, onDone }) {
+export function MigrationStep({ migration, includeSamples, partial, onChoosePartial, onBack, onDone }) {
   const entries = migration?.entries
   // 旧 Host 没有逐条清单：null 表示「未知」，这时只能整组开关，点击照样生效。
   const rows = React.useMemo(() => {
@@ -128,14 +128,14 @@ export function MigrationStep({ migration, includeSamples, onBack, onDone }) {
     taxonomy: isGroupOn(state, 'taxonomy'),
     styles: isGroupOn(state, 'styles'),
   }
-  const activeGroups = Object.values(active).filter(Boolean).length
-  const itemCount = state.known.items ? state.picked.items.size : (migration.total ?? 0)
+  const itemCount = state.known.items ? state.picked.items.size : Math.max(0, (migration.total ?? 0) - (includeSamples ? 0 : migration.samples ?? 0))
   const mediaCount = state.known.items
     ? lists.items.filter(row => state.picked.items.has(row.key) && row.media).length
     : (migration.media ?? 0)
   const angleCount = state.known.angles ? state.picked.angles.size : (migration.angles ?? 0)
   const peopleCount = state.known.people ? state.picked.people.size : (migration.people ?? 0)
   const styleCount = state.known.styles ? state.picked.styles.size : (migration.styles ?? 0)
+  const activeGroups = [active.ideas && itemCount, active.taxonomy && (angleCount + peopleCount), active.styles && styleCount].filter(Boolean).length
   const taxonomyRows = [
     ...lists.angles.map(row => ({ ...row, key: `a-${row.key}`, group: 'angles' })),
     ...lists.people.map(row => ({ ...row, key: `p-${row.key}`, group: 'people' })),
@@ -145,7 +145,7 @@ export function MigrationStep({ migration, includeSamples, onBack, onDone }) {
     ...[...state.picked.people].map(key => `p-${key}`),
   ])
   const submit = async () => {
-    if (!activeGroups) return
+    if (!activeGroups || migrating) return
     setMigrating(true)
     try {
       const { selection, selectionIds } = migrateSelectionPayload(state)
@@ -165,6 +165,16 @@ export function MigrationStep({ migration, includeSamples, onBack, onDone }) {
       setMigrating(false)
     }
   }
+  if (!partial) return (
+    <div className="md-migrate-step">
+      <p className="md-field-hint">{[t('{n} 条灵感 · {m} 个媒体', { n: itemCount, m: mediaCount }), t('{a} 个角度 · {p} 位读者', { a: angleCount, p: peopleCount }), t('{n} 张风格卡', { n: styleCount })].join(' · ')}</p>
+      <div className="md-form-foot">
+        <button type="button" className="md-btn" disabled={migrating} onClick={onBack}>{t('返回')}</button>
+        <button type="button" className="md-btn" disabled={!activeGroups || migrating} onClick={onChoosePartial}>{t('只迁移部分…')}</button>
+        <button type="button" className="md-btn is-primary" disabled={!activeGroups || migrating} onClick={submit}>{migrating ? t('正在迁移…') : t('全部迁移')}</button>
+      </div>
+    </div>
+  )
   return (
     <div className="md-migrate-step">
       <p className="md-field-hint">{t('勾选要复制的内容，默认全选；点标题展开明细，可以只挑其中一条。')}</p>
@@ -237,12 +247,13 @@ export function MigrationStep({ migration, includeSamples, onBack, onDone }) {
   )
 }
 
-function ImportDialog({ migration, onBack }) {
+export function ImportDialog({ migration, onBack }) {
   const [source, setSource] = React.useState(null)
   const [includeSamples, setIncludeSamples] = React.useState(false)
   const [file, setFile] = React.useState(null)
   const [busy, setBusy] = React.useState(false)
   const fileRef = React.useRef(null)
+  const hasMigration = migration?.found && ['total', 'angles', 'people', 'styles'].some(key => migration[key] > 0)
   const submitLocal = async () => {
     if (!file || busy) return
     setBusy(true)
@@ -265,7 +276,7 @@ function ImportDialog({ migration, onBack }) {
       {source === null ? (
         <div className="md-transfer-choices">
           <button type="button" className="md-btn" onClick={() => setSource('local')}><Icon name="folder" size={14} />{t('导入本地数据')}</button>
-          <button type="button" className="md-btn" onClick={() => setSource('media')}><Icon name="upload" size={14} />{t('从自媒体工作台迁移')}</button>
+          {hasMigration ? <button type="button" className="md-btn" onClick={() => setSource('media')}><Icon name="upload" size={14} />{t('从自媒体工作台迁移')}</button> : null}
         </div>
       ) : source === 'local' ? (
         <>
@@ -284,23 +295,10 @@ function ImportDialog({ migration, onBack }) {
             <button type="button" className="md-btn is-primary" disabled={!file || busy} onClick={submitLocal}>{busy ? t('正在导入…') : t('导入')}</button>
           </div>
         </>
-      ) : migration === null ? (
-        <>
-          <p className="md-field-hint">{t('正在识别…')}</p>
-          <div className="md-form-foot">
-            <button type="button" className="md-btn" onClick={() => setSource(null)}>{t('返回')}</button>
-          </div>
-        </>
-      ) : migration.found ? (
-        <MigrationStep key={includeSamples ? 'with-samples' : 'no-samples'} migration={migration} includeSamples={includeSamples} onBack={() => setSource(null)} onDone={onBack} />
-      ) : (
-        <>
-          <p className="md-field-hint is-warn">{t('没有找到自媒体工作台的数据。')}</p>
-          <div className="md-form-foot">
-            <button type="button" className="md-btn" onClick={() => setSource(null)}>{t('返回')}</button>
-          </div>
-        </>
-      )}
+      ) : hasMigration ? (
+        <MigrationStep key={`${source}:${includeSamples}`} migration={migration} includeSamples={includeSamples} partial={source === 'partial'}
+          onChoosePartial={() => setSource('partial')} onBack={() => setSource(source === 'partial' ? 'media' : null)} onDone={onBack} />
+      ) : null}
     </div>
   )
 }
