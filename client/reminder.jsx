@@ -6,12 +6,11 @@ import { t, useLang } from './i18n.js'
 import { Icon } from './ui.jsx'
 import { fmtWhen } from './util.js'
 import { reminderDue } from '../src/state.js'
+import { readAcked, saveAcked } from './reminder-storage.js'
 import css from './reminder.css'
 
 const TICK_MS = 30_000
-const ACK_STORE = 'md.reminder.acked'
 const SNOOZE_STORE = 'md.reminder.snoozed'
-const ACK_LIMIT = 120
 const SNOOZE_MS = 60 * 60 * 1000
 
 function readMap(key) {
@@ -22,17 +21,6 @@ function readMap(key) {
   } catch {
     return {}
   }
-}
-
-function readAcked() {
-  const rows = readMap(ACK_STORE)
-  return new Set(Array.isArray(rows) ? rows.filter(row => typeof row === 'string') : [])
-}
-
-function saveAcked(acked) {
-  try {
-    if (typeof window !== 'undefined') window.localStorage.setItem(ACK_STORE, JSON.stringify([...acked].slice(-ACK_LIMIT)))
-  } catch { /* 本地兜底失败就只靠服务端 */ }
 }
 
 function ackKey(alert) {

@@ -19,16 +19,22 @@ let composer = null
 let dockRect = null
 // index.jsx 注入的 uiWorkspace(拿不到时 openWritingSession 降级为 toast)
 let workspace = null
+let navigation = 0
+let pending = null
 
-/** dock 挂载时注册输入面;卸载时调 setComposer(null) 归还。 */
 export function setComposer(handle) {
-  composer = handle && typeof handle.setDraft === 'function' ? handle : null
+  composer = handle
+  if (pending && handle?.sessionId === pending.sessionId) retryPending(pending)
+  return () => {
+    if (composer === handle) composer = null
+  }
 }
 
-
-/** dock 挂载时登记自己的矩形;卸载时传 null。 */
 export function registerDockRect(getter) {
   dockRect = getter
+  return () => {
+    if (dockRect === getter) dockRect = null
+  }
 }
 
 /** 指针落点是否在接驳条上:画布拖拽在松手时用它让位,不做移出胶囊等副作用。 */
@@ -37,9 +43,15 @@ export function overDock(x, y) {
   return Boolean(rect) && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
 }
 
-/** index.jsx 能力检测:uiWorkspace 可用就记下来。 */
-export function setSessionWorkspace(service) {
-  workspace = typeof service?.startSession === 'function' ? service : null
+export function setSessionWorkspace(service, getWorkspaceId) {
+  cancelHandoff()
+  const registration = service ? { service, getWorkspaceId } : null
+  workspace = registration
+  return () => {
+    if (workspace !== registration) return
+    workspace = null
+    cancelHandoff()
+  }
 }
 
 function dispatchRefEvent(type, ids) {
@@ -108,30 +120,20 @@ export function referenceText(ids) {
   return lines.length ? `${t('引用素材')}:\n${lines.join('\n')}` : ''
 }
 
-/**
- * 把引用块追加进当前草稿。行为红线:不清空用户已输入的文字——
- * 能读到草稿(dock 的镜像)就追加到末尾;读不到就只写引用块,并在 toast 里说明。
- * @returns 引用条目(落手成功的接驳条用它弹签条),失败返回 null。
- */
 export function referenceIntoDraft(ids) {
-  const { items, capsules, sourceIds } = referenceEntries(ids)
-  if (!sourceIds.length) {
-    toast(t('没有可引用的灵感'), { error: true })
-    return null
-  }
   const block = referenceText(ids)
-  if (!block) return null
-  const entry = { items, capsules, ids: sourceIds }
-  if (!composer) {
-    // 没有输入面(旧宿主,接驳条没挂载):引用没地方落,给出路与说明
-    toast(t('请先在 DSH 里打开创作模式'))
-    return null
+  if (!block) return failure(t('没有可引用的灵感'))
+  try {
+    const existing = composer?.getDraft?.()
+    if (typeof existing !== 'string' || typeof composer.setDraft !== 'function') {
+      return failure(t('无法安全追加引用，原草稿未改动'))
+    }
+    composer.setDraft(existing === '' ? block : `${existing}\n\n${block}`)
+  } catch {
+    return failure(t('无法安全追加引用，请检查草稿'))
   }
-  const existing = typeof composer.getDraft === 'function' ? composer.getDraft() : null
-  const next = existing?.trim() ? `${existing.replace(/\s+$/, '')}\n\n${block}` : block
-  composer.setDraft(next)
   toast(t('已插入引用,补一句意图再回车'))
-  return entry
+  return true
 }
 
 /**
@@ -224,117 +226,151 @@ function quotePayload(ids) {
   return payload
 }
 
-function pushQuotes(handle, payload) {
-  let inserted = 0
-  for (const quote of payload) {
-    try {
-      if (handle.insertQuote(quote.text, quote.summary)) inserted += 1
-    } catch { /* 输入面没就绪时下一轮重试 */ }
-  }
-  return inserted
-}
-
-/**
- * 添加到当前会话:有 inputActions.insertQuote 就插引用签(可点开看标题/详情),
- * 旧宿主只有 setDraft 时退回追加文本。
- */
-export function addReferenceToCurrentSession(ids) {
-  const { items, capsules, sourceIds } = referenceEntries(ids)
-  if (!sourceIds.length) return toast(t('没有可引用的灵感'), { error: true })
-  if (!composer) return toast(t('请先在 DSH 里打开创作模式'))
-  if (typeof composer.insertQuote !== 'function') return referenceIntoDraft(ids)
-  const payload = quotePayload(ids)
-  const inserted = pushQuotes(composer, payload)
-  if (!inserted) return toast(t('没有可引用的灵感'), { error: true })
-  toast(t('已添加到当前会话'))
-  return { items, capsules, text: referenceContext(ids) }
-}
-
-// 「创作」暂存的素材签:startSession 只收纯文本,输入框里的引用签要等新会话的
-// 接驳条挂载、拿到那个会话的 inputActions 之后再补——否则插不进新输入框。
-let pendingCreate = null
-const PENDING_MS = 15000
-
-/** 新会话接驳条挂载后调用:插成功才消费暂存,失败留着重试。 */
-export function claimPendingReference(handle) {
-  if (!pendingCreate) return 0
-  if (Date.now() - pendingCreate.at > PENDING_MS) { pendingCreate = null; return 0 }
-  if (typeof handle?.insertQuote !== 'function') return 0
-  const inserted = pushQuotes(handle, pendingCreate.payload)
-  if (inserted) {
-    pendingCreate = null
-  }
-  return inserted
-}
-
-/** 暂存还在(输入面还没接住)时 dock 继续退避重试。 */
-export function hasPendingReference() {
-  return Boolean(pendingCreate) && Date.now() - pendingCreate.at <= PENDING_MS
-}
-
-/**
- * startSession 返回的会话句柄形状随宿主而异,只要能捞出 id 就登记到作品的 sessionIds;
- * 捞不到也不影响创作——作品 id 已经写在 prompt 里,写回仍落到同一篇。
- */
-function bindWorkSession(workId, started) {
-  if (!workId) return
-  Promise.resolve(started).then(result => {
-    const sessionId = result?.sessionId ?? result?.id ?? result?.session?.id
-    if (sessionId) linkWorkSession(workId, sessionId)
-  }).catch(() => { /* 会话登记只是风格学习的线索,失败不打断创作 */ })
-}
-
-export function openWritingSession(ids) {
-  const workId = Array.isArray(ids) || typeof ids === 'string' ? null : ids?.workId ?? null
-  if (!referenceEntries(ids).sourceIds.length && !workId) return toast(t('没有可引用的灵感'), { error: true })
-  if (!workspace) return toast(t('请先在 DSH 里打开创作模式'))
-  // 当前输入面支持引用签 → 空草稿开新会话,由新会话的 dock 把签补进去;
-  // 旧宿主只能传纯文本 prompt,保持原样。
-  if (composer && typeof composer.insertQuote === 'function') {
-    pendingCreate = { payload: quotePayload(ids), at: Date.now() }
-    try {
-      bindWorkSession(workId, workspace.startSession(undefined, { agentPreset: PRESET_WRITING, prompt: GESTURE_CRAFT, whenDraftExists: 'append' }))
-    } catch (err) {
-      pendingCreate = null
-      toast(err?.message || String(err), { error: true })
-      return
-    }
-    toast(t('已打开创作会话,引用放在了输入框'))
-    // 兜底:若宿主复用当前会话、dock 不重挂,稍后把签补进仍然有效的输入面
-    const before = composer
-    setTimeout(() => {
-      if (!pendingCreate || composer !== before) return
-      claimPendingReference(composer)
-    }, 1200)
-    return
-  }
-  const block = referenceText(ids)
-  if (!block) return toast(t('没有可引用的灵感'), { error: true })
-  try {
-    bindWorkSession(workId, workspace.startSession(undefined, { agentPreset: PRESET_WRITING, prompt: `${GESTURE_CRAFT}\n\n${block}`, whenDraftExists: 'append' }))
-    toast(t('已打开创作会话,引用放在了输入框'))
-  } catch (err) {
-    toast(err?.message || String(err), { error: true })
-  }
-}
-
-/**
- * 回到旧对话(ADR 0024):宿主有 uiWorkspace.openSession 就按 id 打开既有会话,
- * 不新建、不往 sessionIds 追加;旧宿主没有这个能力时降级为新建,并在 toast 里说清楚。
- */
-export function openExistingSession(sessionId, ids) {
-  if (sessionId && typeof workspace?.openSession === 'function') {
-    try {
-      workspace.openSession(sessionId)
-      return true
-    } catch (err) {
-      toast(err?.message || String(err), { error: true })
-      return false
-    }
-  }
-  toast(t('这个版本还不支持回到旧对话，已新建一个'))
-  openWritingSession(ids)
+function failure(text, retry = null) {
+  toast(text, { error: true, retry })
   return false
+}
+
+function remainingQuotes(handle, payload) {
+  return payload.filter(({ text, summary }) => {
+    try { return handle.insertQuote(text, summary) !== true } catch { return true }
+  })
+}
+
+function quoteProgress(total, remaining, retry) {
+  const inserted = total - remaining
+  return failure(inserted
+    ? t('已插入 {inserted}/{total} 条引用，可重试其余引用', { inserted, total })
+    : t('引用未插入，可重试'), retry)
+}
+
+export function addReferenceToCurrentSession(ids) {
+  if (!referenceEntries(ids).sourceIds.length) return failure(t('没有可引用的灵感'))
+  const origin = composer
+  if (!origin) return failure(t('请先在 DSH 里打开创作模式'))
+  if (typeof origin.insertQuote !== 'function') return referenceIntoDraft(ids)
+  const version = workspace
+  let remaining = quotePayload(ids)
+  const total = remaining.length
+  const insert = () => {
+    if (!remaining.length) return true
+    if (workspace !== version) return false
+    if (composer !== origin && (!origin.sessionId || composer?.sessionId !== origin.sessionId)) {
+      return failure(t('请回到目标会话再重试'), insert)
+    }
+    remaining = remainingQuotes(composer, remaining)
+    if (remaining.length) return quoteProgress(total, remaining.length, insert)
+    toast(t('已添加到当前会话'))
+    return true
+  }
+  return insert()
+}
+
+function finishPending(result) {
+  if (!pending) return
+  clearTimeout(pending.timer)
+  const { resolve } = pending
+  pending = null
+  resolve(result)
+}
+
+function cancelHandoff() {
+  navigation++
+  finishPending(false)
+}
+
+function insertGesture(handle, gesture) {
+  const span = handle.captureInsertion?.()
+  if (!span || typeof handle.insertText !== 'function') return false
+  return handle.insertText((span.end ? '\n\n' : '') + gesture + ' ', { ...span, start: span.end }) === true
+}
+
+function retryPending(batch) {
+  if (pending !== batch) return false
+  clearTimeout(batch.timer)
+  const retry = () => retryPending(batch)
+  if (composer?.sessionId !== batch.sessionId) return failure(t('等待目标会话输入框，可回到该会话重试'), retry)
+  let gestureReady = !batch.gesture
+  if (!gestureReady) {
+    try { gestureReady = insertGesture(composer, batch.gesture) } catch {}
+    if (gestureReady) batch.gesture = null
+  }
+  if (gestureReady) batch.remaining = remainingQuotes(composer, batch.remaining)
+  if (gestureReady && !batch.remaining.length) {
+    if (batch.workId) void linkWorkSession(batch.workId, batch.sessionId)
+    finishPending(true)
+    toast(batch.success)
+    return true
+  }
+  if (batch.attempts < 5) batch.timer = setTimeout(retry, ++batch.attempts * 120)
+  if (!gestureReady) return failure(t('未能安全追加创作手势，可在目标会话重试'), retry)
+  return quoteProgress(batch.total, batch.remaining.length, retry)
+}
+
+function targetId(result) {
+  const id = typeof result === 'string' ? result : result?.sessionId ?? result?.id ?? result?.session?.id
+  return typeof id === 'string' && id.length ? id : null
+}
+
+async function startHandoff(request) {
+  cancelHandoff()
+  const token = navigation
+  const retry = () => token === navigation && startHandoff(request)
+  const registration = workspace
+  if (!registration) return failure(t('请先在 DSH 里打开创作模式'))
+  const { service, getWorkspaceId } = registration
+  const { gesture, payload, plain, success, workId } = request
+  try {
+    const rich = typeof composer?.insertQuote === 'function'
+    const workspaceId = composer?.sessionId && getWorkspaceId?.(composer.sessionId)
+    let id, pendingGesture = null
+    if (rich && workspaceId && typeof service.openWorkspace === 'function' && typeof composer.insertText === 'function') {
+      await service.openWorkspace(workspaceId, confirmed => { id = targetId(confirmed) }, { agentPreset: PRESET_WRITING })
+      pendingGesture = gesture
+    } else {
+      if (typeof service.startSession !== 'function') return failure(t('请先在 DSH 里打开创作模式'))
+      id = targetId(await service.startSession(undefined, {
+        agentPreset: PRESET_WRITING, prompt: rich ? gesture : `${gesture}\n\n${plain}`, whenDraftExists: 'append',
+      }))
+    }
+    if (token !== navigation) return false
+    if (!id) return failure(t('未能确认目标会话，请检查输入框后再重试'), retry)
+    if (!rich) {
+      if (workId) void linkWorkSession(workId, id)
+      toast(success)
+      return true
+    }
+    return new Promise(resolve => {
+      pending = { sessionId: id, gesture: pendingGesture, workId, remaining: payload, total: payload.length, success, resolve, attempts: 0 }
+      retryPending(pending)
+    })
+  } catch (err) {
+    if (token !== navigation) return false
+    return failure(err?.message || String(err), retry)
+  }
+}
+
+export async function openWritingSession(ids) {
+  const payload = quotePayload(ids)
+  if (!payload.length) return failure(t('没有可引用的灵感'))
+  return startHandoff({ gesture: GESTURE_CRAFT, payload, plain: referenceText(ids), workId: ids?.workId,
+    success: t('已打开创作会话,引用放在了输入框') })
+}
+
+export async function openExistingSession(sessionId, ids) {
+  if (!sessionId || typeof workspace?.service.openSession !== 'function') {
+    const opened = await openWritingSession(ids)
+    if (opened) toast(t('这个版本还不支持回到旧对话，已新建一个'))
+    return opened
+  }
+  cancelHandoff()
+  const token = navigation
+  try {
+    await workspace.service.openSession(sessionId)
+    return token === navigation
+  } catch (err) {
+    return token === navigation && failure(err?.message || String(err), () => token === navigation && openExistingSession(sessionId, ids))
+  }
 }
 
 /**
@@ -390,35 +426,9 @@ function styleMaterialPayload(material, files = []) {
  * 与「创作」同一条路:startSession 只收纯文本,引用签等新会话的接驳条挂载后由 dock 补插;
  * 读不到输入面的旧宿主退回纯文本指针行,材料同样由会话现读。
  */
-function startStyleSession(payload, toastText) {
-  if (!workspace) { toast(t('请先在 DSH 里打开创作模式')); return false }
-  if (!payload.length) { toast(t('没有可提炼的内容'), { error: true }); return false }
-  if (composer && typeof composer.insertQuote === 'function') {
-    pendingCreate = { payload, at: Date.now() }
-    try {
-      workspace.startSession(undefined, { agentPreset: PRESET_WRITING, prompt: GESTURE_DISTILL, whenDraftExists: 'append' })
-      toast(toastText)
-      const before = composer
-      setTimeout(() => {
-        if (!pendingCreate || composer !== before) return
-        claimPendingReference(composer)
-      }, 1200)
-      return true
-    } catch (err) {
-      pendingCreate = null
-      toast(err?.message || String(err), { error: true })
-      return false
-    }
-  }
-  const block = [GESTURE_DISTILL, ...payload.map(row => row.text)].join('\n\n')
-  try {
-    workspace.startSession(undefined, { agentPreset: PRESET_WRITING, prompt: block, whenDraftExists: 'append' })
-    toast(toastText)
-    return true
-  } catch (err) {
-    toast(err?.message || String(err), { error: true })
-    return false
-  }
+function startStyleSession(payload, success) {
+  if (!payload.length) return failure(t('没有可提炼的内容'))
+  return startHandoff({ gesture: GESTURE_DISTILL, payload, plain: payload.map(row => row.text).join('\n\n'), success })
 }
 
 /**
