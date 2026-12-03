@@ -2,6 +2,7 @@
 // mode='source'（ADR 0024 双栏左栏）只做语法高亮，不隐去任何标记——右边已经在渲染了。
 import React, { useEffect, useRef, useState } from 'react'
 import css from './md-cm.css'
+import { FENCE, fenceIndex, fenceOpenBefore } from './fence-state.js'
 import { Annotation, Compartment, EditorState, Facet, RangeSetBuilder } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, drawSelection, highlightActiveLine, keymap } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
@@ -15,9 +16,7 @@ const HEADING = /^(#{1,6}) /
 const QUOTE = /^(>\s?)/
 const BULLET = /^(\s*)[-*+]\s/
 const ORDERED = /^\s*\d+\.\s/
-const FENCE = /^\s*```/
 const FRONTMATTER_EDGE = /^---\s*$/
-const FENCE_LOOKBACK = 400 // 回溯围栏状态的上限，避免全文档遍历
 const FRONTMATTER_LIMIT = 100 // 查找 frontmatter 结束行的上限
 
 // 源码模式随 Compartment 切换，装饰插件按 Facet 读当前模式，
@@ -70,16 +69,6 @@ function findFrontmatterEnd(state) {
     if (FRONTMATTER_EDGE.test(state.doc.line(number).text)) return number
   }
   return 0
-}
-
-// 首个可见行之前是否已处于围栏内。回溯深度有上限，超长代码块的结尾会被当作围栏外
-function fenceOpenBefore(state, lineNumber) {
-  let open = false
-  const stop = Math.max(1, lineNumber - FENCE_LOOKBACK)
-  for (let number = lineNumber - 1; number >= stop; number--) {
-    if (FENCE.test(state.doc.line(number).text)) open = !open
-  }
-  return open
 }
 
 // 行内语法：代码优先解析，后解析的匹配不跨越已占用的区间
@@ -205,7 +194,7 @@ function buildDecorations(view) {
 
   for (const range of view.visibleRanges) {
     const first = state.doc.lineAt(range.from)
-    let inFence = fenceOpenBefore(state, first.number)
+    let inFence = fenceOpenBefore(state, first, frontmatterEnd)
     let pos = range.from
     while (pos <= range.to) {
       const line = state.doc.lineAt(pos)
@@ -248,7 +237,7 @@ function labelAttributes(label) {
   return EditorView.contentAttributes.of(label ? { 'aria-label': label } : {})
 }
 
-export const MarkdownEditorPane = React.forwardRef(function MarkdownEditorPane({ value = '', onChange, placeholder, ariaLabel, className = '', minHeight = 320, footer = null, readOnly = false, mode = 'rich' }, ref) {
+export const MarkdownEditorPane = React.forwardRef(function MarkdownEditorPane({ value = '', onChange, placeholder, ariaLabel, onScrollDOM, className = '', minHeight = 320, footer = null, readOnly = false, mode = 'rich' }, ref) {
   const hostRef = useRef(null)
   const viewRef = useRef(null)
   const compartmentRef = useRef(null)
@@ -257,6 +246,8 @@ export const MarkdownEditorPane = React.forwardRef(function MarkdownEditorPane({
   const lastReportedRef = useRef(value ?? '')
   // 组合期间父组件回写的值先记下来，组合结束再补一次，不能就地丢弃
   const pendingValueRef = useRef(null)
+  // 组合开始时会话接受的正文；结束上报时让保存队列发现组合期间换过的远端基线
+  const compositionBaseRef = useRef(null)
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
 
@@ -338,6 +329,7 @@ export const MarkdownEditorPane = React.forwardRef(function MarkdownEditorPane({
           highlightActiveLine(),
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
           EditorView.lineWrapping,
+          fenceIndex,
           livePreview,
           modeCompartment.of(sourceMode.of(mode === 'source')),
           labelCompartment.of(labelAttributes(ariaLabel)),
@@ -358,6 +350,7 @@ export const MarkdownEditorPane = React.forwardRef(function MarkdownEditorPane({
       parent: host,
     })
     viewRef.current = view
+    onScrollDOM?.(view.scrollDOM)
 
     const content = view.contentDOM
     let frame = 0
@@ -397,13 +390,16 @@ export const MarkdownEditorPane = React.forwardRef(function MarkdownEditorPane({
       const text = view.state.doc.toString()
       if (text !== lastReportedRef.current) {
         // 组合结束事务若已上报过，这里不再重复
+        const compositionBase = compositionBaseRef.current
+        compositionBaseRef.current = null
         lastReportedRef.current = text
-        onChangeRef.current?.(text)
+        onChangeRef.current?.(text, { compositionBase })
       }
     }
 
     const onCompositionStart = () => {
       composingRef.current = true
+      compositionBaseRef.current = lastReportedRef.current
       // 组合中的字符还不在文档里，先让出占位符，避免文字叠在提示上
       setDocEmpty(false)
     }
@@ -419,6 +415,7 @@ export const MarkdownEditorPane = React.forwardRef(function MarkdownEditorPane({
       cancelAnimationFrame(frame)
       content.removeEventListener('compositionstart', onCompositionStart)
       content.removeEventListener('compositionend', onCompositionEnd)
+      onScrollDOM?.(null)
       view.destroy()
       viewRef.current = null
       compartmentRef.current = null

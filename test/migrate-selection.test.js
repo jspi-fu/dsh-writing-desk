@@ -51,6 +51,19 @@ test('角度与读者是一组：关掉整组两个字段都关', () => {
   assert.equal(selection.people, false)
 })
 
+test('角度全清但保留读者仍迁移所选内容；逐条清空后点整组恢复', () => {
+  let state = toggleEntry(initialMigrateState(ROWS), 'angles', '0')
+  const { selection, selectionIds } = migrateSelectionPayload(state)
+  assert.equal(selection.people, true)
+  assert.deepEqual(selectionIds.people, ['0'])
+  assert.deepEqual(selectionIds.angles, [])
+  state = toggleEntry(state, 'people', '0')
+  assert.equal(isGroupOn(state, 'taxonomy'), false)
+  state = toggleGroup(state, 'taxonomy', ROWS)
+  assert.equal(isGroupOn(state, 'taxonomy'), true)
+  assert.equal(groupCount(state, 'taxonomy'), 2)
+})
+
 test('空组也能勾选/取消，不会因为 0 条就一直显示未选中', () => {
   const empty = { items: [], schedule: [], angles: [], people: [], styles: [] }
   let state = initialMigrateState(empty)

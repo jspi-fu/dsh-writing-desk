@@ -412,7 +412,7 @@ async function collectPlatforms(forceRefresh: boolean) {
   const cmsStorage = await chrome.storage.local.get('cmsAccounts')
   const cmsAccounts = cmsStorage.cmsAccounts || []
   const cmsPlatforms = cmsAccounts
-    .filter((a: any) => a.isConnected)
+    .filter((a: any) => a?.connectionStatus === 'verified')
     .map((a: any) => ({
       id: a.id,
       name: a.name,

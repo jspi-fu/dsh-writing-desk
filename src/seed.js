@@ -1,5 +1,5 @@
 // 首次打开时的示例数据。全部带 sample 标记，界面上有一键清空入口。
-import { currentLang, normalizeLang } from './i18n.js'
+import { currentLang, normalizeLang, tr } from './i18n.js'
 import { buildDemo } from './demo.js'
 import { PRESET_VERSION, migratePresets, presetText, seedPresets } from './style-presets.js'
 import { isUsed, makeWork } from './work.js'
@@ -177,12 +177,60 @@ function migrateCapsules(state) {
   for (const item of state.items) delete item.pos
 }
 
+const V1_COLLECTIONS = ['cards', 'works', 'boxes', 'copies', 'drafts', 'mergeRecords', 'upgradeIntents', 'undoHistory', 'actions', 'templates']
+
+function unsupported(field) {
+  throw new Error(tr('无法安全迁移旧档（{field}）。原文件未改动，请先备份 state.json，再用旧版导出或手动迁移。', { field }))
+}
+
+function v1Rows(rows, collection, fields, convert) {
+  const ids = new Set()
+  return (rows ?? []).map((row, index) => {
+    const path = `${collection}[${index}]`
+    if (!row || typeof row !== 'object' || typeof row.id !== 'string' || !row.id.trim() || ids.has(row.id)) unsupported(`${path}.id`)
+    ids.add(row.id)
+    for (const [key, value] of Object.entries(row)) {
+      if (!fields.includes(key)) unsupported(`${path}.${key}`)
+      const valid = key === 'tags' || key === 'sourceCardIds'
+        ? Array.isArray(value) && value.every(s => typeof s === 'string')
+        : typeof value === 'string'
+      if (!valid) unsupported(`${path}.${key}`)
+    }
+    const bodies = ['body', 'content', 'article', 'text'].filter(key => Object.hasOwn(row, key)).map(key => row[key])
+    if ((!bodies.length && typeof row.title !== 'string') || new Set(bodies).size > 1) unsupported(path)
+    return convert(row, bodies[0] ?? '')
+  })
+}
+
+/** 只迁有清晰对应关系的 v1 文本卡片/作品；不猜测其余集合的含义。 */
+function migrateV1(state) {
+  if (state?.version !== 1 || (!Array.isArray(state.cards) && !Array.isArray(state.works))) unsupported('version/cards/works')
+  for (const [key, value] of Object.entries(state)) {
+    if (key === 'version' || (key === 'updatedAt' && typeof value === 'string')) continue
+    if (!V1_COLLECTIONS.includes(key) || !Array.isArray(value) || (value.length && key !== 'cards' && key !== 'works')) unsupported(key)
+  }
+  if (!state.cards?.length && !state.works?.length) return buildSeed(new Date())
+  const date = state.updatedAt ?? new Date().toISOString()
+  const common = ['id', 'title', 'body', 'content', 'text', 'createdAt', 'updatedAt']
+  const items = v1Rows(state.cards, 'cards', [...common, 'kind', 'source', 'url', 'tags'], (row, body) => ({
+    id: row.id, kind: row.kind ?? 'note', title: row.title ?? '', body, tags: row.tags ?? [], status: 'idea',
+    source: row.source ?? '', url: row.url ?? null, scheduledAt: null, angleId: null, personaIds: [], media: null,
+    createdAt: row.createdAt ?? date, ...(row.updatedAt !== undefined ? { updatedAt: row.updatedAt } : {}),
+  }))
+  const byId = new Map(items.map(item => [item.id, item]))
+  const works = v1Rows(state.works, 'works', [...common, 'article', 'sourceCardIds'], (row, article) => {
+    const sources = (row.sourceCardIds ?? []).map(id => byId.get(id)).filter(Boolean)
+    return makeWork({ id: row.id, current: { title: row.title ?? '', article }, sourceItemIds: row.sourceCardIds,
+      sourceSnapshot: sources.map(item => ({ itemId: item.id, title: item.title, kind: item.kind })),
+      createdAt: row.createdAt ?? date, updatedAt: row.updatedAt ?? row.createdAt ?? date })
+  })
+  return { version: 1, items, works, capsules: [], people: [], angles: [], skills: [], styles: seedPresets(),
+    activeStyleId: null, presetVersion: PRESET_VERSION, sampleCleared: true, sampleScheduleReset: true, sampleLang: currentLang() }
+}
+
 export function migrateState(state) {
-  // 重构前的 state 是另一套字段（cards/boxes/works…），没有 items。
-  // 客户端新版全用 items/people/angles/skills/accounts/metrics/styles，把旧对象直接
-  // 交给它会让 state.items.some() 抛错。本插件没有存量数据，items 不是数组即视为
-  // 无效结构，用完整的新版初始状态整体替换（buildSeed 产出全部字段），一步到位。
-  if (!Array.isArray(state.items)) return buildSeed(new Date())
+  if (!Array.isArray(state?.items)) return migrateV1(state)
+  if (state.version !== undefined && state.version !== 1) unsupported('version')
   // 旧手写稿字段已整体下线（工单 #7）：写方（旧的手写稿 op）与读方（面板谓词）都移除了，
   // 存量数据里读到就无害删掉，不让废弃字段跟着状态一起活下来。自动成稿/自动投递同样
   // 已删除（ADR 0013 修订），旧状态里残留的两个开关一并清掉。

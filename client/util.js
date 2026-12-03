@@ -84,19 +84,6 @@ export function toLocalInput(iso) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-export function compact(n) {
-  if (n === null || n === undefined) return '—'
-  if (lang() === 'en') {
-    // 英文用 K / M，去掉多余的 .0
-    const short = (value, suffix) => `${value.toFixed(value >= 100 ? 0 : 1).replace(/\.0$/, '')}${suffix}`
-    if (n >= 999500) return short(n / 1000000, 'M')
-    if (n >= 10000) return short(n / 1000, 'K')
-    return n.toLocaleString('en-US')
-  }
-  if (n >= 10000) return `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)}万`
-  return n.toLocaleString()
-}
-
 /** 数量后面的单位。英文在 n 为 1 时用单数，词典里 key 写成「单位|1」。 */
 export function unit(n, zh) {
   if (lang() === 'en' && n === 1 && EN[`${zh}|1`] !== undefined) return EN[`${zh}|1`]
@@ -171,78 +158,6 @@ export function absoluteUrl(src) {
 export function capsuleMembers(capsule, items) {
   const byId = new Map(items.map(item => [item.id, item]))
   return capsule.itemIds.map(id => byId.get(id)).filter(Boolean)
-}
-
-/** HTML 转义:renderMarkdown 同一份实现,模型或用户写的 HTML 不会执行。 */
-export function escapeHtml(text) {
-  return text.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
-}
-
-function safeHref(href) {
-  const url = String(href ?? '').trim()
-  // 只放行常见安全 scheme 与相对路径；javascript: 等不生成链接，只留下文字。
-  return /^(https?:\/\/|mailto:|\/|\.\/|\.\.\/|#)/i.test(url) ? url : ''
-}
-
-function inline(text) {
-  return escapeHtml(text)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => {
-      const safe = safeHref(href)
-      return safe ? `<a href="${safe}" target="_blank" rel="noopener noreferrer">${label}</a>` : label
-    })
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-}
-
-/** 草稿预览用的极简 Markdown：先转义，再处理结构，模型输出里的 HTML 不会被执行。 */
-export function renderMarkdown(source) {
-  const lines = source.split('\n')
-  const out = []
-  let i = 0
-  while (i < lines.length) {
-    const line = lines[i]
-    if (/^\s*$/.test(line)) { i += 1; continue }
-    const fence = /^```\s*([\w+-]*)\s*$/.exec(line)
-    if (fence) {
-      const code = []
-      i += 1
-      while (i < lines.length && !/^```\s*$/.test(lines[i])) { code.push(lines[i]); i += 1 }
-      if (i < lines.length) i += 1
-      const cls = fence[1] ? ` class="language-${escapeHtml(fence[1])}"` : ''
-      out.push(`<pre><code${cls}>${escapeHtml(code.join('\n') + (code.length ? '\n' : ''))}</code></pre>`)
-      continue
-    }
-    const heading = /^(#{1,4})\s+(.*)$/.exec(line)
-    if (heading) { out.push(`<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`); i += 1; continue }
-    if (/^>\s?/.test(line)) {
-      const quote = []
-      while (i < lines.length && /^>\s?/.test(lines[i])) { quote.push(inline(lines[i].replace(/^>\s?/, ''))); i += 1 }
-      out.push(`<blockquote>${quote.join('<br>')}</blockquote>`)
-      continue
-    }
-    if (/^\|.*\|\s*$/.test(line) && /^\|[\s:|-]+\|\s*$/.test(lines[i + 1] || '')) {
-      const cells = row => row.trim().replace(/^\||\|$/g, '').split('|').map(c => inline(c.trim()))
-      const head = cells(line)
-      i += 2
-      const body = []
-      while (i < lines.length && /^\|.*\|\s*$/.test(lines[i])) { body.push(cells(lines[i])); i += 1 }
-      out.push(`<table><thead><tr>${head.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`)
-      continue
-    }
-    if (/^\s*([-*·]|\d+\.)\s+/.test(line)) {
-      const ordered = /^\s*\d+\./.test(line)
-      const rows = []
-      while (i < lines.length && /^\s*([-*·]|\d+\.)\s+/.test(lines[i])) { rows.push(`<li>${inline(lines[i].replace(/^\s*([-*·]|\d+\.)\s+/, ''))}</li>`); i += 1 }
-      out.push(ordered ? `<ol>${rows.join('')}</ol>` : `<ul>${rows.join('')}</ul>`)
-      continue
-    }
-    const para = []
-    while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^(#{1,4}\s|>|\||```)/.test(lines[i]) && !/^\s*([-*·]|\d+\.)\s+/.test(lines[i])) { para.push(inline(lines[i])); i += 1 }
-    if (para.length) out.push(`<p>${para.join('<br>')}</p>`)
-    else { out.push(`<p>${inline(line)}</p>`); i += 1 }
-  }
-  return out.join('')
 }
 
 /** 正文长度：中文按字数（不算空白），英文按词数，中文字在英文里各算一个。 */

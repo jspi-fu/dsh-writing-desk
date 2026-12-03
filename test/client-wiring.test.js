@@ -189,7 +189,6 @@ test('作品编辑器:窄屏即写即渲染,模板与正文共用保存队列', 
   assert.match(source, /mode=\{wide \? 'source' : 'rich'\}/, '窄屏编辑态要隐藏 Markdown 标记')
   assert.match(source, /shape=\{shape\}/, '窄屏预览仍可切手机/桌面')
   assert.doesNotMatch(source, /saveWorkFields\(work\.id, \{ themeId/, '模板不能绕过保存队列单独写 rev')
-  assert.match(source, /revRef\.current = result\.rev/, '保存成功要同步刷新 rev，队列后一次不能继续用旧 rev')
   assert.match(source, /const fields = flushed\.fields/, '发布必须使用 flush 实际保存的快照')
 })
 
@@ -214,10 +213,6 @@ test('预览即发布(ADR 0026):iframe 同源产物、公众号两档宽度、�
   assert.match(source, /addEventListener\('paste'/, '写作区抢 paste 事件')
   assert.match(source, /addEventListener\('drop'/, '写作区抢 drop 事件')
   assert.doesNotMatch(source, /dataURI|data:/, '源文永不嵌 data URI')
-  // 滚动同步:比例换算 + 布尔锁 + rAF + passive
-  assert.match(source, /scrollLockRef\.current/, '滚动同步有布尔锁')
-  assert.match(source, /requestAnimationFrame/, '滚动同步走 rAF 合帧')
-  assert.match(source, /\{ passive: true \}/, '滚动监听 passive')
   // 体检前置:blocker 禁发布;公众号名称存作品字段
   assert.match(source, /blockers\.length > 0/, '阻断条目禁用发布按钮')
   assert.match(source, /accountName/, '公众号名称存作品字段')

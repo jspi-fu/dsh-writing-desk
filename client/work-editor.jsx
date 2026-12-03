@@ -3,22 +3,26 @@
 // (手机/桌面形态、样刊);顶栏管「这是哪篇、什么排版、发出去」,动作集中在右上角。
 // 保存仍然自动(停笔约 700ms 落一次),带 rev 乐观锁;模板只改 themeId,不重写正文。
 import React from 'react'
-import { BRIDGE_ADAPTERS } from '../src/platforms.js'
+import { BRIDGE_ADAPTERS, MAX_DISPATCH_TARGETS } from '../src/platforms.js'
 import { workTitle } from '../src/work.js'
-import { closeWork, deleteWork, dispatchPublish, EMPTY_LIST, fetchDispatchTargets, getDesk, saveWorkFields, setDesk, setWorkFlush, toast, uploadFile, useDesk } from './desk.js'
+import { DeleteWorkDialog } from './content.jsx'
+import { closeWork, dispatchPublish, EMPTY_LIST, fetchDispatchTargets, getDesk, saveWorkFields, setDesk, setWorkFlush, toast, uploadFile, useDesk } from './desk.js'
 import { plural, t, useLang } from './i18n.js'
 import { Dialog, Icon, IconButton, Segmented, openMenuAt, useEscapeLayer } from './ui.jsx'
 import { absoluteUrl, fmtWhen, textLength } from './util.js'
 import { MarkdownEditorPane } from './md-cm.jsx'
+import { openWorkDraft } from './work-save.js'
+import { createWorkScroll } from './scroll-sync.js'
 import { TEMPLATES, renderPage, renderInline, renderThumb, templateOf } from './template.js'
 import { COVER_RATIOS, fitCrop, normalizeCrop, normalizeCrops, resizeCrop, shiftCrop } from './cover-crop.js'
 import { AVATAR_URI } from './avatar.js'
-import { inspectPublish } from './publish-check.js'
+import { checkPublishImages, inspectPublish, publishImageKey } from './publish-check.js'
+import { acceptDispatchGroup, beginDispatch, canQueueDispatch, dispatchGroups, isOutstanding, observeDispatchReceipts } from './dispatch-progress.js'
 import { openExistingSession, openWritingSession } from './session-link.js'
 
 // 按编辑器自身宽度切两栏:侧栏拉宽才变双栏,窗口再宽也不硬塞(ADR 0024)。
 const WIDE_AT = 900
-const SAVE_LABEL = { saved: '已保存', saving: '保存中…', dirty: '未保存', conflict: '有冲突' }
+const SAVE_LABEL = { saved: '已保存', saving: '保存中…', dirty: '未保存', conflict: '有冲突', error: '未保存，重试' }
 
 // 投递平台从 src/platforms.js 的 BRIDGE_ADAPTERS 派生(唯一来源),不再手工镜像。
 // 自建站是动态目标,来自扩展上报的 targets 快照(ADR 0017)。
@@ -54,13 +58,22 @@ function fieldsOf(work, themeId, settings) {
   }
 }
 
-const rectKey = rect => [rect.x1, rect.y1, rect.x2, rect.y2].map(n => (Number.isFinite(n) ? n : '')).join(',')
+const saveNotices = new WeakMap()
 
-// 保存回来时判断「这段时间里用户又改了没有」——脏标记只认字段本身,不认时间
-function fieldsKey(fields) {
-  const cover = fields.cover
-  const coverKey = cover ? [cover.src, ...COVER_RATIOS.map(({ key }) => rectKey(cover.crops?.[key] ?? {}))].join('|') : null
-  return JSON.stringify([fields.title, fields.coverText, fields.article, coverKey, fields.themeId, fields.accountName])
+function clearSaveNotice(id) {
+  if (saveNotices.get(getDesk().toast) === id) setDesk({ toast: null })
+}
+
+async function writeDraft(id, fields) {
+  const result = await saveWorkFields(id, fields)
+  const desk = getDesk()
+  if (result.ok) clearSaveNotice(id)
+  else if (desk.workId !== id || !result.conflict) {
+    const title = workTitle(desk.state?.works?.find(row => row.id === id)) || fields.title || t('（无标题）')
+    toast(desk.workId === id ? result.message : t('《{title}》未保存，重新打开作品可恢复末稿。', { title }), { error: true })
+    saveNotices.set(getDesk().toast, id)
+  }
+  return result
 }
 
 /** 作品的模板:自己的 themeId 优先,其次设置里的默认套,最后落第一套。 */
@@ -68,25 +81,42 @@ function themeOf(work, settings) {
   return templateOf(work?.current?.themeId || settings?.defaultTheme || TEMPLATES[0].id).id
 }
 
-/** 发布状态行:publication.dispatches 里的逐平台结果。 */
-function DispatchList({ dispatches, onRetry, busy }) {
-  return (
-    <ul className="md-dispatch-list">
-      {(dispatches ?? []).map((row, index) => (
-        <li key={`${row.platform}-${index}`}>
-          <span className={`md-dot ${row.ok ? 'is-ok' : 'is-fail'}`} aria-hidden="true" />
-          <span className="md-dispatch-platform">{t(row.label ?? DSL_TARGETS.find(target => target.id === row.platform)?.label ?? row.platform)}</span>
-          {row.ok
-            ? (row.url ? <a href={row.url} target="_blank" rel="noreferrer">{t('打开草稿')}</a> : <span className="md-muted">{t('已到草稿箱')}</span>)
-            : <span className="md-dispatch-error">{row.error ?? t('发布失败')}</span>}
-          {!row.ok && onRetry ? (
-            <button type="button" className="md-dispatch-retry" disabled={busy} onClick={() => onRetry(row.platform)}>{t('重试')}</button>
-          ) : null}
-          <time>{fmtWhen(row.at)}</time>
-        </li>
-      ))}
-    </ul>
+function DispatchList({ progress, dispatches, labelOf, onRetry, busy }) {
+  const active = new Map(progress.map(row => [row.platform, row]))
+  const latest = new Map(dispatches.map(row => [row.platform, row]))
+  const history = dispatches.filter(row => !row.operationId || row.operationId !== active.get(row.platform)?.operationId)
+  const result = (row, key, retryable) => (
+    <li key={key} data-platform={row.platform} data-status={row.ok ? 'succeeded' : 'failed'}>
+      <span className={`md-dot ${row.ok ? 'is-ok' : 'is-fail'}`} aria-hidden="true" />
+      <span className="md-dispatch-platform">{t(row.label ?? labelOf(row.platform))}</span>
+      {row.ok && <span className="md-muted">{t('已到草稿箱')}</span>}
+      {row.url && <a href={row.url} target="_blank" rel="noreferrer">{t('打开草稿')}</a>}
+      {!row.ok && <span className="md-dispatch-error">{row.error || t('发布失败')}</span>}
+      {row.ok && row.warning && <span className="md-muted">{row.warning}</span>}
+      {!row.ok && retryable && <button type="button" className="md-dispatch-retry" disabled={busy} onClick={() => onRetry(row.platform)}>{t('重试')}</button>}
+      <time>{fmtWhen(row.at)}</time>
+    </li>
   )
+  return <>
+    {progress.length > 0 && <div role="status" aria-atomic="false">
+      <span className="md-dispatch-group-title">{t('本次投递')}</span>
+      <ul className="md-dispatch-list md-dispatch-progress" aria-label={t('本次投递')}>
+        {progress.map(row => row.receipt ? result(row.receipt, row.platform, true) : (
+          <li key={row.platform} data-platform={row.platform} data-status={row.status}>
+            <span className="md-dot" aria-hidden="true" />
+            <span className="md-dispatch-platform">{t(labelOf(row.platform))}</span>
+            <span className="md-muted">{row.status === 'submitting' ? t('正在提交') : row.status === 'pending' ? t('等待平台回执') : row.status === 'not-queued' ? t('未入队，目标已变更') : t('提交未确认，请先核对')}</span>
+          </li>
+        ))}
+      </ul>
+    </div>}
+    {history.length > 0 && <div>
+      <span className="md-dispatch-group-title">{t('投递记录')}</span>
+      <ul className="md-dispatch-list md-dispatch-history" aria-label={t('投递记录')}>
+        {history.map((row, index) => result(row, `${row.platform}-${index}`, !active.has(row.platform) && latest.get(row.platform) === row))}
+      </ul>
+    </div>}
+  </>
 }
 
 /**
@@ -94,13 +124,11 @@ function DispatchList({ dispatches, onRetry, busy }) {
  * 投递前先刷稿,再把同一份正文按当前模板内联成自包含 HTML 一起送出去——
  * 预览看到的就是公众号收到的。
  */
-function PublishDialog({ work, draft, flush, onClose, onDistill }) {
+function PublishDialog({ work, draft, flush, busy, setBusy, progress, setProgress, onClose, onDistill }) {
   const [picks, setPicks] = React.useState([])
-  const [busy, setBusy] = React.useState(false)
-  const [pending, setPending] = React.useState(null)
   const [targets, setTargets] = React.useState(null)
   const [showMore, setShowMore] = React.useState(false)
-  const dispatches = work.publication?.dispatches ?? []
+  const dispatches = work.publication?.dispatches ?? EMPTY_LIST
   // 只有「草稿 → 已发布」这一次给去提炼的路口:重复发布不打扰(ADR 0028)。
   const firstPublish = React.useRef(work.publication?.status !== 'published')
   const publishedNow = work.publication?.status === 'published'
@@ -112,12 +140,24 @@ function PublishDialog({ work, draft, flush, onClose, onDistill }) {
   }, [])
 
   const toggle = (id) => setPicks(current => current.includes(id) ? current.filter(row => row !== id) : [...current, id])
-  // 体检条目列表:blocker 禁发布,hint 只是提醒。只依赖字段(ADR 0026):裂图判断按
-  // 引用形态查,素材库里文件在不在由宿主导出时硬拦,这层不猜。
-  const checkItems = React.useMemo(() => inspectPublish(draft), [draft])
+  const inspected = { ...draft, images: work.current?.images }
+  const imageKey = publishImageKey(inspected)
+  const [attempt, recheck] = React.useReducer(n => n + 1, 0)
+  const [verified, setVerified] = React.useState(null)
+  React.useEffect(() => {
+    const plan = JSON.parse(imageKey)
+    if (!plan.some(row => row.file)) return
+    const controller = new AbortController()
+    checkPublishImages(plan, controller.signal).then(result => {
+      if (!controller.signal.aborted) setVerified({ key: imageKey, attempt, result })
+    })
+    return () => controller.abort()
+  }, [imageKey, attempt])
+  const checkItems = inspectPublish(inspected, verified?.key === imageKey && verified.attempt === attempt ? verified.result : undefined)
   const blockers = checkItems.filter(row => row.level === 'blocker')
-  const dispatch = async (platforms) => {
-    if (!platforms.length || busy) return
+  const blocked = blockers.length > 0
+  const dispatch = async (platforms, retrying = false) => {
+    if (!canQueueDispatch(progress, platforms) || busy || blocked) return
     setBusy(true)
     const flushed = await flush()
     if (!flushed?.ok) {
@@ -126,10 +166,18 @@ function PublishDialog({ work, draft, flush, onClose, onDistill }) {
       return
     }
     const fields = flushed.fields ?? {}
+    const snapshot = { ...fields, images: work.current?.images }
+    const key = publishImageKey(snapshot)
+    const result = await checkPublishImages(JSON.parse(key))
+    setVerified({ key, attempt, result })
+    const failure = inspectPublish(snapshot, result).find(row => row.level === 'blocker')
+    if (failure) {
+      setBusy(false)
+      toast(failure.text, { error: true })
+      return
+    }
     // 模板只服务公众号；其它平台让扩展按 Markdown 自行转换，避免同一套排版污染所有目标。
-    const htmlPlatforms = platforms.filter(id => id === 'weixin')
-    const plainPlatforms = platforms.filter(id => id !== 'weixin')
-    const html = htmlPlatforms.length ? renderInline(fields.article, fields.themeId) : undefined
+    const groups = dispatchGroups(platforms)
     // 封面/摘要不入作品字段,走请求体顶层 extras(ADR 0026):塞进 snapshot 会被宿主
     // 字段白名单剥掉。摘要在宿主侧再截一次 120,这里只管把原文送上去。
     const extras = {
@@ -138,20 +186,25 @@ function PublishDialog({ work, draft, flush, onClose, onDistill }) {
       // 每个封面比例各自的取景框(0~1 归一化);不传则由适配器整图居中裁
       coverCrops: fields.cover?.crops ?? null,
     }
-    const calls = []
-    if (htmlPlatforms.length) calls.push(dispatchPublish(work.id, htmlPlatforms, html, fields, extras))
-    if (plainPlatforms.length) calls.push(dispatchPublish(work.id, plainPlatforms, undefined, fields, extras))
-    const results = await Promise.all(calls)
-    setBusy(false)
-    const sent = results.filter(Boolean)
-    if (sent.length) {
-      setPending({ operationId: sent[0].operationId, count: dispatches.length })
-      if (sent.length === calls.length) toast(t('发布任务已发出，正在等待平台回执'))
+    setProgress(rows => beginDispatch(rows, platforms, retrying))
+    setPicks(rows => rows.filter(id => !platforms.includes(id)))
+    try {
+      const results = await Promise.all(groups.map(async group => {
+        const html = group[0] === 'weixin' ? renderInline(fields.article, fields.themeId) : undefined
+        const response = await dispatchPublish(work.id, group, html, fields, extras)
+        setProgress(rows => acceptDispatchGroup(rows, group, response))
+        return response
+      }))
+      if (results.every(response => typeof response?.operationId === 'string' && response.operationId.trim())) toast(t('发布任务已发出，正在等待平台回执'))
+    } finally {
+      setBusy(false)
     }
   }
   const send = () => dispatch(picks)
-  const retry = (platform) => dispatch([platform])
-  const waiting = Boolean(pending) && dispatches.length <= pending.count
+  const retry = (platform) => dispatch([platform], true)
+  const outstanding = new Set(progress.filter(isOutstanding).map(row => row.platform))
+  const atLimit = outstanding.size + picks.length >= MAX_DISPATCH_TARGETS
+  const labelOf = id => BRIDGE_ADAPTERS[id] ?? targets?.cms?.find(site => site.id === id)?.name ?? id
 
   // 快照缺失时退回静态表(扩展没连过/还没上报):仍然能发布到 DSL 平台。
   const hidden = new Set(targets?.hidden ?? [])
@@ -173,7 +226,7 @@ function PublishDialog({ work, draft, flush, onClose, onDistill }) {
     <button type="button" key={target.id}
       className={`md-chip ${picks.includes(target.id) ? 'is-active' : ''}`}
       aria-pressed={picks.includes(target.id)}
-      disabled={target.disabled}
+      disabled={target.disabled || busy || outstanding.has(target.id) || (!picks.includes(target.id) && atLimit)}
       title={target.disabled ? (target.kind === 'cms' ? t('站点未连接,请在扩展账号页检查') : t('平台未登录,请在扩展账号页登录')) : undefined}
       onClick={() => toggle(target.id)}>{t(target.label)}</button>
   )
@@ -213,9 +266,13 @@ function PublishDialog({ work, draft, flush, onClose, onDistill }) {
               </div>
             )}
           </div>
+          {atLimit && <small className="md-muted">{t('最多同时投递 {n} 个目标（含待确认）', { n: MAX_DISPATCH_TARGETS })}</small>}
           <div className="md-dispatch-send">
             <button type="button" className="md-btn is-small is-primary" onClick={send}
-              disabled={busy || !picks.length || blockers.length > 0}>{busy ? t('发布中…') : t('发布')}</button>
+              disabled={busy || !canQueueDispatch(progress, picks) || blocked}>{busy ? t('发布中…') : t('发布')}</button>
+            {verified?.key === imageKey && blockers.some(row => row.key === 'broken-image' || row.key === 'images-unverified') && (
+              <IconButton icon="refresh" label={t('重新检查配图')} onClick={recheck} disabled={busy} />
+            )}
           </div>
           {checkItems.length ? (
             <ul className="md-publish-check" role="list" aria-label={t('发布体检')}>
@@ -227,8 +284,7 @@ function PublishDialog({ work, draft, flush, onClose, onDistill }) {
               ))}
             </ul>
           ) : null}
-          {dispatches.length ? <DispatchList dispatches={dispatches} onRetry={retry} busy={busy} /> : null}
-          {waiting ? <p className="md-dispatch-pending" role="status">{t('已发出，正在等待平台回执。可以关闭此窗，结果会同步到作品。')}</p> : null}
+          <DispatchList progress={progress} dispatches={dispatches} labelOf={labelOf} onRetry={retry} busy={busy || blocked || outstanding.size >= MAX_DISPATCH_TARGETS} />
         </div>
         <p className="md-muted">{t('发布成功后记一笔已发布；可在设置里关掉自动归档。')}</p>
         <div className="md-form-foot">
@@ -250,7 +306,7 @@ function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, 
       <IconButton icon="chevL" label={t('返回')} onClick={onBack} className="md-work-editor-back" />
       <span className="md-grow" />
       <button type="button" className={`md-work-editor-save is-${saveState}`} role="status" aria-live="polite"
-        aria-label={t('保存')} title={t('保存')} onClick={onSave} disabled={!canSave}>{t(SAVE_LABEL[saveState])}</button>
+        aria-label={saveState === 'error' ? t('未保存，重试') : t('保存')} title={t('保存')} onClick={onSave} disabled={!canSave}>{t(SAVE_LABEL[saveState])}</button>
       <button type="button" className="md-work-editor-theme" onClick={onTheme}
         title={t('排版风格')} aria-haspopup="dialog">
         <Icon name="palette" size={14} />
@@ -475,16 +531,17 @@ function CoverDialog({ cover, coverText, onUpload, onClose, onCommit }) {
 function FormatBar({ editorRef, children }) {
   return (
     <div className="md-work-formatbar" role="toolbar" aria-label={t('格式工具')}>
-      {FORMAT_TOOLS.map(tool => (
-        <button type="button" key={tool.id}
-          className={`md-work-format ${tool.cls ?? ''}`}
-          title={t(tool.label)} aria-label={t(tool.label)}
-          onMouseDown={event => event.preventDefault()}
-          onClick={() => tool.run(editorRef.current)}>
-          <Icon name={tool.icon} size={15} />
-        </button>
-      ))}
-      <span className="md-grow" />
+      <div className="md-work-format-tools">
+        {FORMAT_TOOLS.map(tool => (
+          <button type="button" key={tool.id}
+            className={`md-work-format ${tool.cls ?? ''}`}
+            title={t(tool.label)} aria-label={t(tool.label)}
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => tool.run(editorRef.current)}>
+            <Icon name={tool.icon} size={15} />
+          </button>
+        ))}
+      </div>
       {children}
     </div>
   )
@@ -496,7 +553,7 @@ function FormatBar({ editorRef, children }) {
  * 手机档是公众号文章页阅读视图(390px),桌面档是公众号正文真实全宽(677px);
  * 头部(标题/头像/昵称/日期)在预览文档内部,随正文滚走,像真文章页。
  */
-function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, onBodyReady, title, accountName, onAccountName, avatar }) {
+function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, onDocumentReady, title, accountName, onAccountName, avatar }) {
   // 头像:设置里传来的素材库引用转成宿主可加载地址;没设置就回落内置的那张。
   const avatarUri = avatar
     ? (/^images\//.test(avatar)
@@ -537,42 +594,26 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, 
     }),
     [deferred, theme, headInfo, avatarUri],
   )
-  const iframeRef = React.useRef(null)
-  // srcdoc 换内容要等 load 才有可滚的 body;把 body 抬给宿主 state,滚动同步据此挂监听
-  const handleLoad = () => {
-    const body = iframeRef.current?.contentDocument?.body
-    if (body) onBodyReady(body)
-  }
-  // 昵称编辑落在文档内部那个昵称槽上:srcdoc 重挂后补一只输入框进去
-  React.useEffect(() => {
-    if (hidden) return
-    const iframe = iframeRef.current
-    if (!iframe) return
-    const timer = setInterval(() => {
-      const doc = iframe.contentDocument
-      const slot = doc?.getElementById('wd-account')
-      if (!doc || !slot || slot.dataset.wired) return
-      slot.dataset.wired = '1'
-      const finish = () => {
-        const value = (slot.textContent ?? '').trim().slice(0, 60)
-        if (value !== headInfo.accountName) onAccountName(value)
+  const handleLoad = event => {
+    const doc = event.currentTarget.contentDocument
+    onDocumentReady(doc)
+    const slot = doc?.getElementById('wd-account')
+    if (!slot) return
+    slot.contentEditable = 'plaintext-only'
+    slot.spellcheck = false
+    slot.style.outline = 'none'
+    slot.style.cursor = 'text'
+    slot.onblur = () => {
+      const value = (slot.textContent ?? '').trim().slice(0, 60)
+      if (value !== slot.dataset.account) onAccountName(value)
+    }
+    slot.onkeydown = event => {
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        slot.blur()
       }
-      slot.contentEditable = 'plaintext-only'
-      slot.textContent = headInfo.accountName
-      slot.spellcheck = false
-      slot.style.outline = 'none'
-      slot.style.cursor = 'text'
-      slot.addEventListener('blur', finish)
-      slot.addEventListener('keydown', event => {
-        if (event.key === 'Enter') {
-          event.preventDefault()
-          slot.blur()
-        }
-      })
-      clearInterval(timer)
-    }, 200)
-    return () => clearInterval(timer)
-  }, [hidden, headInfo.accountName, onAccountName])
+    }
+  }
   return (
     <aside className={`md-work-editor-preview ${hidden ? 'is-hidden' : ''}`}>
       <div className="md-work-preview-bar">
@@ -594,7 +635,7 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, 
       <div className="md-work-preview-stage" data-shape={shape}>
         <div className={`md-work-device is-${shape}`}>
           <div className="md-work-paper">
-            <iframe ref={iframeRef} className="md-work-iframe" title={t('预览')}
+            <iframe className="md-work-iframe" title={t('预览')}
               srcDoc={srcDoc} sandbox="allow-same-origin" onLoad={handleLoad} />
           </div>
         </div>
@@ -640,34 +681,24 @@ function TemplateDialog({ value, onPick, onClose }) {
 function WorkPane({ work }) {
   useLang()
   const settings = useDesk(s => s.settings)
-  const [draft, setDraft] = React.useState(() => fieldsOf(work, themeOf(work, settings), settings))
-  const [rev, setRev] = React.useState(work.current?.rev ?? 0)
-  const [dirty, setDirty] = React.useState(false)
-  const [saving, setSaving] = React.useState(false)
-  const [conflict, setConflict] = React.useState(null)
+  const [session] = React.useState(() => openWorkDraft(work.id, fieldsOf(work, themeOf(work, settings), settings), work.current?.rev ?? 0, writeDraft))
+  const { draft, dirty, saving, conflict, error } = React.useSyncExternalStore(session.subscribe, session.getSnapshot)
+  const { edit: update, save } = session
   const [wide, setWide] = React.useState(true)
   // 窄屏才有意义:编辑与预览互斥;宽屏两栏同时在,这个值不参与渲染
   const [stage, setStage] = React.useState('edit')
   const [shape, setShape] = React.useState('phone')
   const [modal, setModal] = React.useState(null)
+  // 关闭发布窗不能取消已入队的任务；本作品继续跟踪直到匹配到回执。
+  const [busy, setBusy] = React.useState(false)
+  const [progress, setProgress] = React.useState([])
+  const dispatches = work.publication?.dispatches ?? EMPTY_LIST
+  React.useEffect(() => {
+    setProgress(rows => observeDispatchReceipts(rows, dispatches))
+  }, [progress, dispatches])
   const rootRef = React.useRef(null)
   const editorRef = React.useRef(null)
   const coverFileRef = React.useRef(null)
-
-  // 闭包都是「最近一次渲染」的:保存、卸载兜底与 Esc 都读 ref,不重挂监听
-  const revRef = React.useRef(rev)
-  revRef.current = rev
-  const draftRef = React.useRef(draft)
-  draftRef.current = draft
-  const dirtyRef = React.useRef(dirty)
-  dirtyRef.current = dirty
-  const conflictRef = React.useRef(conflict)
-  conflictRef.current = conflict
-  // 自己关的走「先 save 再关」,卸载兜底只在被别人摘掉时才补写——两者不能各写一次
-  const closingRef = React.useRef(false)
-  // 所有写入排成一条队列:自动保存、手动保存、发布前 flush 不会用同一个 rev 并发。
-  const saveQueueRef = React.useRef(Promise.resolve())
-  const pendingSavesRef = React.useRef(0)
 
   // 按编辑器自身宽度切两栏:侧栏拉宽才变双栏,窗口再宽也不硬塞
   React.useLayoutEffect(() => {
@@ -680,146 +711,33 @@ function WorkPane({ work }) {
     return () => observer.disconnect()
   }, [])
 
-  // 别处写回(创作会话)时,本地没改动就跟着更新;有未保存的改动则保留本地并亮冲突提示
   React.useEffect(() => {
-    const serverRev = work.current?.rev ?? 0
-    if (serverRev === revRef.current) return
-    if (!dirty) {
-      setDraft(fieldsOf(work, themeOf(work, settings), settings))
-      setRev(serverRev)
-      return
+    session.observe(fieldsOf(work, themeOf(work, settings), settings), work.current?.rev ?? 0)
+  }, [session, work, settings, saving])
+
+  React.useEffect(() => {
+    clearSaveNotice(work.id)
+    setWorkFlush(async () => (await save()).ok)
+    return () => {
+      setWorkFlush(null)
+      if (getDesk().state?.works?.some(row => row.id === work.id) && !session.getSnapshot().error) save()
     }
-    if (serverRev > revRef.current) {
-      setConflict(current => current ?? { rev: serverRev, message: t('这篇作品在别处更新过（你手上是第 {base} 版，现在是第 {rev} 版）', { base: revRef.current, rev: serverRev }) })
-    }
-  }, [work.current?.rev, dirty])
-
-  // extra 只给「保留我的」用:force 让服务端跳过 rev 校验,口语里叫覆盖
-  const save = React.useCallback((extra = {}) => {
-    pendingSavesRef.current += 1
-    setSaving(true)
-    const task = saveQueueRef.current.then(async () => {
-      const payload = { ...draftRef.current, rev: revRef.current, ...extra }
-      // 没有封面是缺省状态,不该每次保存都发一个 null 把别人的封面清掉
-      if (!payload.cover) delete payload.cover
-      const result = await saveWorkFields(work.id, payload)
-      if (result.ok) {
-        setConflict(null)
-        if (typeof result.rev === 'number') {
-          revRef.current = result.rev
-          setRev(result.rev)
-        }
-        // 保存期间又打了字:脏标记留着,别把新内容当已保存
-        if (fieldsKey(draftRef.current) === fieldsKey(payload)) setDirty(false)
-        return { ...result, fields: { ...payload, rev: result.rev ?? payload.rev } }
-      }
-      if (result.conflict) {
-        setConflict({ rev: result.rev ?? null, message: result.message ?? t('这篇作品在别处更新过') })
-        return result
-      }
-      if (result.message) toast(result.message, { error: true })
-      return result
-    }).finally(() => {
-      pendingSavesRef.current -= 1
-      if (pendingSavesRef.current === 0) setSaving(false)
-    })
-    saveQueueRef.current = task.catch(() => {})
-    return task
-  }, [work.id])
+  }, [session, save, work.id])
 
   React.useEffect(() => {
-    setWorkFlush(save)
-    return () => setWorkFlush(null)
-  }, [save])
-
-  // 自动保存:停笔 700ms 落一次(ADR 0014),冲突未解决时不覆盖
-  React.useEffect(() => {
-    if (!dirty || conflict) return undefined
-    const timer = setTimeout(() => { save() }, 700)
+    if (!dirty || saving || conflict || error || modal === 'delete') return
+    const timer = setTimeout(save, 700)
     return () => clearTimeout(timer)
-  }, [draft, dirty, conflict, save])
-
-  // 切页会把 workId 置空、直接摘掉这个组件,700ms 的防抖定时器跟着消失。
-  // 卸载时补一次 fire-and-forget 的写(组件已经没了,不 setState):rev 照旧带上,
-  // 宁可这次撞 409 也不覆盖会话刚写的正文。
-  React.useEffect(() => () => {
-    if (closingRef.current || !dirtyRef.current || conflictRef.current) return
-    const payload = { ...draftRef.current, rev: revRef.current }
-    if (!payload.cover) delete payload.cover
-    saveWorkFields(work.id, payload)
-  }, [work.id])
-
-  const update = (key, value) => {
-    setDraft(current => ({ ...current, [key]: value }))
-    setDirty(true)
-  }
+  }, [draft, dirty, saving, conflict, error, save, modal])
 
   // 模板和正文走同一个保存队列,不再用旧 rev 单独发请求制造假 409。
   const chooseTheme = (themeId) => update('themeId', themeId)
 
-  // —— 滚动同步(ADR 0026):编辑器滚动容器与预览 body 按比例互相跟——
-  // 一侧在滚时布尔锁挡住对侧回写,rAF 合帧,监听都挂 passive。
-  // iframe 的 body 要等 srcdoc load 才存在,所以 PreviewPane 用 onBodyReady 把它抬成 state,
-  // effect 以它为依赖:body 每次就绪(换稿、换模板)监听就重挂一次。
-  const scrollLockRef = React.useRef(false)
-  const [previewBody, setPreviewBody] = React.useState(null)
-  const findEditorScroller = React.useCallback(() => {
-    const pane = rootRef.current?.querySelector('.md-work-editor-article-pane')
-    return pane?.querySelector('.cm-scroller') ?? null
-  }, [])
-
-  // 比例换算 + 布尔锁 + rAF + passive,两方向共用:一侧在滚时挡住对侧回写。
-  const attachSync = React.useCallback((editorEl, previewEl) => {
-    let frame = 0
-    const sync = (source, target) => {
-      if (scrollLockRef.current) return
-      scrollLockRef.current = true
-      frame = requestAnimationFrame(() => {
-        try {
-          const range = source.scrollHeight - source.clientHeight
-          const targetRange = target.scrollHeight - target.clientHeight
-          if (range > 0 && targetRange > 0) target.scrollTop = (source.scrollTop / range) * targetRange
-        } finally {
-          scrollLockRef.current = false
-        }
-      })
-    }
-    const onEditorScroll = () => sync(editorEl, previewEl)
-    const onPreviewScroll = () => sync(previewEl, editorEl)
-    editorEl.addEventListener('scroll', onEditorScroll, { passive: true })
-    previewEl.addEventListener('scroll', onPreviewScroll, { passive: true })
-    return () => {
-      cancelAnimationFrame(frame)
-      editorEl.removeEventListener('scroll', onEditorScroll)
-      previewEl.removeEventListener('scroll', onPreviewScroll)
-    }
-  }, [])
-
+  const [scroll] = React.useState(createWorkScroll)
   React.useEffect(() => {
-    if (!wide || !previewBody) return undefined
-    const editorEl = findEditorScroller()
-    if (!editorEl) return undefined
-    return attachSync(editorEl, previewBody)
-  }, [wide, previewBody, findEditorScroller, attachSync])
-
-  // 编辑器的 .cm-scroller 是 CM 挂载后才出现的:预览侧就绪后短间隔轮询补挂,
-  // 2 秒还出不来就认输(主 effect 会在下次 previewBody 变化时再试)。
-  React.useEffect(() => {
-    if (!wide || !previewBody || findEditorScroller()) return undefined
-    let tries = 0
-    let detach = null
-    const timer = setInterval(() => {
-      tries += 1
-      const pane = findEditorScroller()
-      if (pane) {
-        clearInterval(timer)
-        detach = attachSync(pane, previewBody)
-      } else if (tries >= 20) {
-        clearInterval(timer)
-      }
-    }, 100)
-    return () => { clearInterval(timer); detach?.() }
-  }, [wide, previewBody, findEditorScroller, attachSync])
+    scroll.setWide(wide)
+    return () => scroll.setWide(false)
+  }, [wide, scroll])
 
   const takeCover = async (file) => {
     try {
@@ -858,16 +776,7 @@ function WorkPane({ work }) {
   }
 
   const close = async () => {
-    if (conflictRef.current) return false
-    closingRef.current = true
-    if (dirtyRef.current) {
-      const result = await save()
-      // 撞上别处写回或网络失败都不关:关掉等于把这半页字静默丢了。
-      if (!result?.ok) {
-        closingRef.current = false
-        return false
-      }
-    }
+    if (!(await save()).ok || getDesk().workId !== work.id) return false
     closeWork()
     return true
   }
@@ -944,16 +853,8 @@ function WorkPane({ work }) {
 
   const continueMenu = (event) => openMenuAt(event, continueItems(), 'end')
 
-  const remove = async () => {
-    // 删掉的作品不该再补写一次稿子
-    closingRef.current = true
-    setModal(null)
-    closeWork()
-    await deleteWork(work.id)
-  }
-
   const words = textLength(draft.article)
-  const saveState = conflict ? 'conflict' : saving ? 'saving' : dirty ? 'dirty' : 'saved'
+  const saveState = saving ? 'saving' : conflict ? 'conflict' : error ? 'error' : dirty ? 'dirty' : 'saved'
   const sources = work.sourceSnapshot ?? []
   const publishable = Boolean(draft.article.trim())
 
@@ -971,14 +872,11 @@ function WorkPane({ work }) {
           <span>{conflict.message ?? t('这篇作品在别处更新过')}</span>
           <span className="md-grow" />
           {/* 两条路各写清代价,破坏性那条不做主按钮(ADR 0024) */}
-          <button type="button" className="md-btn is-small" onClick={() => {
-            const latest = (getDesk().state?.works ?? []).find(row => row.id === work.id)
-            setDraft(fieldsOf(latest ?? work, themeOf(latest ?? work, settings), settings))
-            setRev(latest?.current?.rev ?? rev)
-            setDirty(false)
-            setConflict(null)
+          <button type="button" className="md-btn is-small" disabled={saving} onClick={() => {
+            const latest = (getDesk().state?.works ?? []).find(row => row.id === work.id) ?? work
+            session.reset(fieldsOf(latest, themeOf(latest, settings), settings), latest.current?.rev ?? 0)
           }}>{t('载入新版（丢掉我这边的改动）')}</button>
-          <button type="button" className="md-btn is-small" onClick={() => { setConflict(null); save({ force: true }) }}>
+          <button type="button" className="md-btn is-small" disabled={saving} onClick={() => save({ overwrite: true })}>
             {t('保留我的（覆盖会话刚写的）')}
           </button>
         </div>
@@ -993,19 +891,19 @@ function WorkPane({ work }) {
                 options={[{ value: 'edit', label: t('编辑') }, { value: 'preview', label: t('预览') }]} />
             </div>
           </FormatBar>
-          <MarkdownEditorPane ref={editorRef} className="md-work-editor-article-pane"
+          <MarkdownEditorPane ref={editorRef} className="md-work-editor-article-pane" onScrollDOM={scroll.setEditor}
             mode={wide ? 'source' : 'rich'} minHeight={0}
             value={draft.article} ariaLabel={t('正文')} placeholder={t('正文从这儿开始……也可以先让 AI 起草')}
-            onChange={value => update('article', value)} />
+            onChange={(value, meta) => update('article', value, meta)} />
         </section>
         <PreviewPane markdown={draft.article} theme={draft.themeId} shape={shape}
           hidden={!wide && stage === 'edit'} stage={stage} onStage={setStage} onShape={setShape}
-          onBodyReady={setPreviewBody}
+          onDocumentReady={scroll.setDocument}
           title={draft.title} accountName={draft.accountName} avatar={settings.accountAvatar}
           onAccountName={value => update('accountName', value)} />
       </div>
       <WorkFoot words={words} />
-      {modal === 'publish' ? <PublishDialog work={work} draft={draft} flush={save} onClose={() => setModal(null)} onDistill={distillThis} /> : null}
+      {modal === 'publish' ? <PublishDialog work={work} draft={draft} flush={save} busy={busy} setBusy={setBusy} progress={progress} setProgress={setProgress} onClose={() => setModal(null)} onDistill={distillThis} /> : null}
       {modal === 'cover' ? (
         <CoverDialog cover={draft.cover} coverText={draft.coverText} onUpload={uploadCover} onClose={() => setModal(null)}
           onCommit={({ src, text, crops }) => {
@@ -1030,18 +928,7 @@ function WorkPane({ work }) {
           </div>
         </Dialog>
       ) : null}
-      {modal === 'delete' ? (
-        <Dialog title={t('删除作品')} onClose={() => setModal(null)}>
-          <div className="md-form">
-            <p>{t('删除《{title}》？来源素材会留着，还能再成稿。', { title: draft.title || workTitle(work) || t('（无标题）') })}</p>
-            <div className="md-form-foot">
-              <span className="md-grow" />
-              <button type="button" className="md-btn" onClick={() => setModal(null)}>{t('取消')}</button>
-              <button type="button" className="md-btn is-danger" onClick={remove}>{t('删除作品')}</button>
-            </div>
-          </div>
-        </Dialog>
-      ) : null}
+      {modal === 'delete' && <DeleteWorkDialog work={work} title={draft.title || workTitle(work)} onClose={() => setModal(null)} />}
       <input ref={coverFileRef} type="file" accept="image/*" hidden
         onChange={event => {
           const file = event.target.files?.[0]

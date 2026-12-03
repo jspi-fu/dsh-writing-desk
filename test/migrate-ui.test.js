@@ -11,9 +11,12 @@ import { buildSync } from 'esbuild'
 const ENTRY = `
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MigrationStep } from './settings.jsx'
-export function render(migration, includeSamples) {
-  return renderToStaticMarkup(React.createElement(MigrationStep, { migration, includeSamples, onBack() {}, onDone() {} }))
+import { ImportDialog, MigrationStep } from './settings.jsx'
+export function renderImport(migration) {
+  return renderToStaticMarkup(React.createElement(ImportDialog, { migration, onBack() {} }))
+}
+export function render(migration, includeSamples, partial = true) {
+  return renderToStaticMarkup(React.createElement(MigrationStep, { migration, includeSamples, partial, onBack() {}, onDone() {}, onChoosePartial() {} }))
 }
 `
 
@@ -31,7 +34,7 @@ function renderer() {
     logLevel: 'silent',
   })
   const loaded = createRequire(import.meta.url)(join(dir, 'bundle.cjs'))
-  return { render: loaded.render, cleanup: () => rmSync(dir, { recursive: true, force: true }) }
+  return { ...loaded, cleanup: () => rmSync(dir, { recursive: true, force: true }) }
 }
 
 const SUMMARY = { found: true, total: 25, media: 19, samples: 3, scheduled: 9, published: 4, angles: 2, people: 1, styles: 1 }
@@ -47,6 +50,30 @@ const ENTRIES = {
 }
 
 const count = (html, re) => (html.match(re) ?? []).length
+
+test('本地导入始终可用；旧数据探测中、无源和空源都不显示迁移入口', () => {
+  const { renderImport, cleanup } = renderer()
+  try {
+    for (const migration of [null, { found: false }, { found: true, total: 0, angles: 0, people: 0, styles: 0 }]) {
+      const html = renderImport(migration)
+      assert.match(html, /导入本地数据/)
+      assert.doesNotMatch(html, /从自媒体工作台迁移|正在识别|没有找到/)
+    }
+    for (const name of ['total', 'angles', 'people', 'styles']) assert.match(renderImport({ found: true, [name]: 1 }), /从自媒体工作台迁移/)
+  } finally { cleanup() }
+})
+
+test('迁移源先给一键全部和部分两个动作；部分页复述实际有内容的组数', () => {
+  const { render, cleanup } = renderer()
+  try {
+    const migration = { found: true, total: 2, entries: { items: ENTRIES.items.slice(0, 2), angles: [], people: [], styles: [] } }
+    const full = render(migration, false, false)
+    assert.match(full, /全部迁移/)
+    assert.match(full, /只迁移部分…/)
+    assert.doesNotMatch(full, /md-migrate-ideas/)
+    assert.match(render(migration, false), /迁移这 1 组/)
+  } finally { cleanup() }
+})
 
 test('迁移步骤：三个分组默认打开，逐条清单只列非示例行', () => {
   const { render, cleanup } = renderer()
@@ -104,7 +131,8 @@ test('迁移步骤：旧 Host 没有逐条清单时整组仍可点，并提示�
     const html = render(SUMMARY, false)
     assert.equal(count(html, /id="md-migrate-(ideas|taxonomy|styles)"/g), 3)
     assert.equal(count(html, /checked=""/g), 3, '旧 Host 下三组默认也全勾')
-    assert.match(html, /25 条灵感/, '没有清单时用概览数字当提示')
+    assert.match(html, /22 条灵感/, '没有清单时从概览扣除未选的示例')
+    assert.match(render(SUMMARY, true), /25 条灵感/)
     assert.doesNotMatch(html, /id="md-item-0"/, '没有清单时不渲染逐条勾选')
     assert.match(html, /只能按组迁移/, '要让用户知道重启后才有逐条清单')
   } finally {

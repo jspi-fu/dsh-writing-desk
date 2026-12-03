@@ -3,7 +3,7 @@
 // 盖在对话内容上、不推动下面的输入卡;落手走「添加到当前会话」同一条路,
 // 引用签由宿主草稿插进去,接驳条自己不再画签条,整个浮层唯一的「作者时刻」。
 import React from 'react'
-import { addReferenceToCurrentSession, claimPendingReference, endRefDrag, hasPendingReference, registerDockRect, setComposer } from './session-link.js'
+import { addReferenceToCurrentSession, endRefDrag, registerDockRect, setComposer } from './session-link.js'
 import { t, useLang } from './i18n.js'
 import css from './dock.css'
 
@@ -58,14 +58,14 @@ export function DockRail(props) {
   const useInput = props?.useInput
   return typeof useInput === 'function'
     ? <DockRailWithDraft {...props} useInput={useInput} />
-    : <DockRailBody {...props} draft={null} />
+    : <DockRailBody {...props} draft={props.input?.draft} />
 }
 
 function DockRailWithDraft({ useInput, ...props }) {
   return <DockRailBody {...props} draft={useInput(s => s.draft)} />
 }
 
-function DockRailBody({ inputActions, draft }) {
+function DockRailBody({ sessionId, inputActions, draft }) {
   // 接驳条与提醒横幅一样挂在主树之外可达,切换语言自己跟
   useLang()
   // 草稿镜像:setDraft 是整段替换,追加前必须能读到现有文字;镜像存进 ref,sessionLink 落手时读。
@@ -77,36 +77,17 @@ function DockRailBody({ inputActions, draft }) {
   const surfaceRef = React.useRef(null)
 
   React.useEffect(() => {
-    const handle = {
-      setDraft: text => inputActions?.setDraft?.(String(text ?? '')),
-      // 引用签:宿主 inputActions.insertQuote(text, summary) 把素材插进输入框,
-      // summary 可在 composer 里悬浮展开标题/详情;旧宿主没有它,退回 setDraft。
-      insertQuote: typeof inputActions?.insertQuote === 'function'
-        ? (text, summary) => inputActions.insertQuote(String(text ?? ''), summary)
-        : null,
-      submitAvailable: typeof inputActions?.submit === 'function',
+    const releaseComposer = setComposer({
+      sessionId,
       getDraft: () => draftRef.current,
-    }
-    setComposer(handle)
-    // 画布拖拽在松手时问 overDock:登记矩形读取器,卸载时归还
-    registerDockRect(() => zoneRectOf(elRef.current, surfaceRef.current))
-    // 「创作」打开的会话:startSession 只能带纯文本,prompt 里的引用块要等这个
-    // 会话的输入面挂载后换成引用签。编辑器可能晚一拍,短暂退避重试。
-    let claimTimer = 0
-    let claimTries = 0
-    const claim = () => {
-      if (claimPendingReference(handle)) return
-      if (!hasPendingReference()) return
-      claimTries += 1
-      if (claimTries < 5) claimTimer = setTimeout(claim, claimTries * 120)
-    }
-    claim()
-    return () => {
-      clearTimeout(claimTimer)
-      setComposer(null)
-      registerDockRect(null)
-    }
-  }, [inputActions])
+      setDraft: inputActions?.setDraft?.bind(inputActions),
+      insertQuote: inputActions?.insertQuote?.bind(inputActions),
+      captureInsertion: inputActions?.captureInsertion?.bind(inputActions),
+      insertText: inputActions?.insertText?.bind(inputActions),
+    })
+    const releaseRect = registerDockRect(() => zoneRectOf(elRef.current, surfaceRef.current))
+    return () => { releaseComposer(); releaseRect() }
+  }, [sessionId, inputActions])
 
   // 落手与「添加到当前会话」按钮同一条路:引用签逐条插进草稿,不必先合成一段文字再整段替换草稿。
   const land = React.useCallback((entries) => {

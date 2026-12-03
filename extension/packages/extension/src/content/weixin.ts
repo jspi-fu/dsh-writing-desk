@@ -5,7 +5,7 @@
  * 页面上的同步 FAB 与 iframe 对话框已退役,收录入口在侧栏。
  */
 import { htmlToMarkdownNative, type PreprocessConfig } from '@wechatsync/core'
-import { preprocessContentDOM, preprocessForPlatform, backupAndSimplifyCodeBlocks, restoreCodeBlocks } from '../lib/content-processor'
+import { preprocessContentDOM, preprocessForPlatform, cloneArticleContent } from '../lib/content-processor'
 
 ;(() => {
 // Respond to popup's article extraction request and preprocessing
@@ -48,29 +48,18 @@ function extractWeixinArticle() {
   // 保存原始 HTML（微信到微信同步时直接使用，避免代码块格式丢失）
   const rawHtml = contentEl.innerHTML
 
-  const codeBlockBackups = backupAndSimplifyCodeBlocks(contentEl)
-
-  try {
-    const clonedContent = contentEl.cloneNode(true) as HTMLElement
-    restoreCodeBlocks(codeBlockBackups)
-    preprocessContentDOM(clonedContent)
-
-    const htmlContent = clonedContent.innerHTML
-    const markdown = htmlToMarkdownNative(htmlContent)
-
-    return {
-      title,
-      html: htmlContent,
-      content: htmlContent,
-      rawHtml,
-      markdown,
-      summary: summary || undefined,
-      cover: cover || undefined,
-      source: { url: window.location.href, platform: 'weixin' },
-    }
-  } catch (e) {
-    restoreCodeBlocks(codeBlockBackups)
-    throw e
+  const clonedContent = cloneArticleContent(contentEl)
+  preprocessContentDOM(clonedContent)
+  const htmlContent = clonedContent.innerHTML
+  return {
+    title,
+    html: htmlContent,
+    content: htmlContent,
+    rawHtml,
+    markdown: htmlToMarkdownNative(htmlContent),
+    summary: summary || undefined,
+    cover: cover || undefined,
+    source: { url: window.location.href, platform: 'weixin' },
   }
 }
 })()

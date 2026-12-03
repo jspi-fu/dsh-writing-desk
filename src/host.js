@@ -2,7 +2,7 @@
 // 成稿在 DSH 创作会话里发生(ADR 0006),这里只剩数据、看板与人工介入的服务面,没有任何模型调用。
 import { createReadStream, existsSync } from 'node:fs'
 import { execFile } from 'node:child_process'
-import { copyFile, mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDispatchTarget, readDispatchTargets } from './targets.js'
@@ -121,10 +121,12 @@ async function sendFile(req, res, file, { anyType = false } = {}) {
   if (!type) return json(res, 404, { error: tr('不支持的文件类型') })
   let info
   try {
-    info = await stat(file)
-  } catch {
+    info = await lstat(file)
+  } catch (err) {
+    if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') throw err
     return json(res, 404, { error: tr('文件不存在') })
   }
+  if (!info.isFile()) return json(res, 404, { error: tr('文件不存在') })
   res.setHeader('content-type', type)
   res.setHeader('accept-ranges', 'bytes')
   res.setHeader('cache-control', 'private, max-age=3600')
@@ -424,7 +426,6 @@ case 'pick-folder': {
       execFile(command, [path], () => {})
       return json(res, 200, { path })
     }
-    // 发布交接(ADR 0009/0015):只出文件,绝不写已发布——发布仍是用户确认(publish_work)。
     case 'settings': {
       const updated = await desk.settings.update(body)
       return json(res, 200, { ...publicSettings(updated), defaultExportDir: defaultExportDir() })
@@ -449,6 +450,7 @@ case 'pick-folder': {
       }
       return json(res, 200, { text: parts.join('\n\n---\n\n'), failures })
     }
+    // 导出不算发布；至少一个平台的草稿箱回执成功，才冻结该次投递的稿件（ADR 0023）。
     case 'work/export': {
       const { exported, next } = await exportWorkPackage(store, desk, body.id)
       return json(res, 200, { ...exported, state: next })
@@ -487,7 +489,7 @@ case 'pick-folder': {
         ...(digestText ? { digest: digestText } : {}),
         ...(cover && coverCrops ? { coverCrops } : {}),
       })
-      return json(res, 200, { operationId: task.operationId, dir: exported.dir, state: next })
+      return json(res, 200, { operationId: task.operationId, platforms: task.platforms, dir: exported.dir, state: next })
     }
     // 风格学习(ADR 0014):把选中作品的创作会话转录 + 发布稿拼成一段材料,
     // 返回给客户端预填到新开的风格会话里。这里不写 Store,也不调模型。
@@ -523,10 +525,9 @@ export default {
       await writeCatalog(store).catch(() => {})
       return result
     }
-    // 创作模式(ADR 0006):preset-writing 的子插件(工具与 skill)经这个服务拿到
-    // 与页面路由同一份 Store 和 Settings,写回同一个 reducer。假 ctx(测试)没有
-    // provide,跳过即可;真实宿主的 ctx 一定有。
-    ctx.provide?.('writingDesk', desk)
+    // 注册先于路由与定时器：创作模式必须能拿到页面正在使用的 Store 和 Settings。
+    if (typeof ctx.provide !== 'function') throw new TypeError('writingDesk requires ctx.provide')
+    ctx.provide('writingDesk', desk)
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: '/writing-desk',

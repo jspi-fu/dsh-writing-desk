@@ -207,17 +207,11 @@ export class JuejinAdapter extends CodeAdapter {
 
       // 2. 使用预处理好的 markdown（Content Script 已转换）
       // 掘金使用 Markdown 格式
-      let markdown = article.markdown || ''
-
-      // 3. 处理图片（上传到掘金图床）
-      markdown = await this.processImages(
-        markdown,
+      const images = await this.processImagesWithReport(
+        article.markdown || '',
         (src) => this.uploadImageByUrl(src),
         {
-          skipPatterns: [
-            'juejin.cn', 'p1-juejin', 'p3-juejin',
-            'p6-juejin', 'p9-juejin', 'byteimg.com'
-          ],
+          skipPatterns: ['juejin.cn', 'byteimg.com'],
           onProgress: options?.onImageProgress,
         }
       )
@@ -239,7 +233,7 @@ export class JuejinAdapter extends CodeAdapter {
             edit_type: 10,
             html_content: 'deprecated',
             link_url: '',
-            mark_content: markdown,
+            mark_content: images.content,
             tag_ids: [],
             title: article.title,
           }),
@@ -275,11 +269,7 @@ export class JuejinAdapter extends CodeAdapter {
 
       const draftUrl = `https://juejin.cn/editor/drafts/${draftId}`
 
-      return this.createResult(true, {
-        postId: draftId,
-        postUrl: draftUrl,
-        draftOnly: options?.draftOnly ?? true,
-      })
+      return this.savedDraft(draftId, draftUrl, images)
     }).catch((error) => this.createResult(false, {
       error: (error as Error).message,
     }))
@@ -298,36 +288,10 @@ export class JuejinAdapter extends CodeAdapter {
    * 支持远程 URL 和 data URI，都使用 ImageX 流程
    */
   protected async uploadImageByUrl(src: string): Promise<ImageUploadResult> {
-    try {
-      let blob: Blob
-
-      if (src.startsWith('data:')) {
-        // data URI 直接转 blob
-        logger.debug('Detected data URI, converting to blob')
-        blob = await (await fetch(src)).blob()
-      } else {
-        // 远程 URL：先下载再上传
-        logger.debug('Downloading remote image:', src.substring(0, 80))
-        const response = await this.runtime.fetch(src, {
-          method: 'GET',
-        })
-
-        if (!response.ok) {
-          logger.warn('Failed to download image:', response.status)
-          return { url: src }
-        }
-
-        blob = await response.blob()
-      }
-
-      // 使用 ImageX 流程上传
-      const url = await this.uploadImageBinaryInternal(blob)
-      logger.debug('Uploaded image:', src.substring(0, 50), '->', url)
-      return { url }
-    } catch (error) {
-      logger.warn('Failed to upload image by URL:', src, error)
-      return { url: src } // 失败时返回原 URL
-    }
+    const response = await fetch(src, { credentials: 'omit', signal: AbortSignal.timeout(30_000) })
+    if (!response.ok) throw new Error(`图片读取失败：${response.status}`)
+    const url = await this.uploadImageBinaryInternal(await response.blob())
+    return { url }
   }
 
   /**
@@ -348,8 +312,8 @@ export class JuejinAdapter extends CodeAdapter {
       },
     })
 
+    if (!response.ok) throw new Error(`图片转存失败：${response.status}`)
     const responseText = await response.text()
-    logger.debug('gen_token response:', responseText.substring(0, 500))
 
     let data: ImageXTokenResponse
     try {
@@ -407,6 +371,7 @@ export class JuejinAdapter extends CodeAdapter {
       },
     })
 
+    if (!response.ok) throw new Error(`图片转存失败：${response.status}`)
     const data = await response.json() as ImageXApplyUploadResponse
 
     if (!data.Result?.UploadAddress) {
@@ -487,6 +452,7 @@ export class JuejinAdapter extends CodeAdapter {
       },
     })
 
+    if (!response.ok) throw new Error(`图片转存失败：${response.status}`)
     const data = await response.json() as ImageXCommitUploadResponse
 
     if (!data.Result) {
@@ -510,6 +476,7 @@ export class JuejinAdapter extends CodeAdapter {
       },
     })
 
+    if (!response.ok) throw new Error(`图片转存失败：${response.status}`)
     const data = await response.json() as {
       data?: { main_url?: string; backup_url?: string }
       err_no?: number

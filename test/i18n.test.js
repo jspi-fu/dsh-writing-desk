@@ -135,9 +135,11 @@ test('GET state 按请求头的语言换示例文字', async () => {
   process.env.DSH_HOME = dir
   try {
     let handler = null
+    const services = new Map([['connection', { requestRejection: () => undefined }]])
     const ctx = {
-      get: name => (name === 'connection' ? { requestRejection: () => undefined } : undefined),
-      effect: (fn, name) => { if (!name?.includes('nm pairing')) fn() },
+      get: name => services.get(name),
+      provide: (name, value) => services.set(name, value),
+      effect: (fn, name) => { if (name?.includes('routes')) fn() },
       webServer: { register: (options) => { handler = options.handler } },
     }
     plugin.apply(ctx)

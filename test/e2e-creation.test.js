@@ -84,7 +84,8 @@ test('端到端:从取素材、加载 skill 到规则沉淀回流,全程同一�
     // 3) 意图单与初稿写回:作品是第一实体,写回按 rev 逐阶段推进
     const created = await store.mutate('开始成稿', draft => applyOps(draft, [{ op: 'create_work', itemIds: ['seed_1'] }]))
     const workId = created.receipts[0].target
-    const first = await write.execute({ workId, intent: { purpose: '种草', status: 'confirmed' } })
+    const initial = await read.execute({ workIds: [workId] })
+    const first = await write.execute({ workId, rev: initial.works[0].rev, intent: { purpose: '种草', status: 'confirmed' } })
     assert.equal(first.rev, 1)
     const second = await write.execute({ workId, rev: first.rev, article: '# 初稿\n\n正文', coverText: '实测' })
     assert.equal(second.rev, 2)

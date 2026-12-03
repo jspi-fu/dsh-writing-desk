@@ -17,6 +17,7 @@ import { readPairing } from './pairing.js'
 import { dshHome } from './store.js'
 import { tr } from './i18n.js'
 import { isDispatchTarget, isStaticDispatchTarget, readDispatchTargets, targetLabel, targetsPath } from './targets.js'
+import { MAX_DISPATCH_TARGETS } from './platforms.js'
 import { isHttpUrl } from './url.js'
 import { currentSnapshot } from './work.js'
 // 封面取景规整与客户端共用同一份纯函数(同 publish.js 复用 client/publish-check.js 的先例):
@@ -289,42 +290,46 @@ export async function digestReceipts(store, { autoArchive = true } = {}) {
       if (!payload || typeof payload.operationId !== 'string' || typeof payload.itemId !== 'string') {
         throw new Error(tr('回执格式无效'))
       }
-      const results = Array.isArray(payload.results) ? payload.results.slice(0, 10) : []
+      const results = Array.isArray(payload.results) ? payload.results : []
       const snapshot = currentSnapshot(payload.snapshot)
-      const ops = []
-      for (const row of results) {
+      const ops = [], legacyResults = [], platforms = new Set()
+      for (const [index, row] of results.entries()) {
         if (!row || !isDispatchTarget(row.platform, targets)) continue
         const url = typeof row.url === 'string' && row.url ? row.url : null
         const safeUrl = url && isHttpUrl(url) ? url : null
-        ops.push({
-          op: 'record_work_dispatch',
-          id: payload.itemId,
-          ...(snapshot ? { snapshot } : {}),
-          dispatch: {
-            platform: row.platform,
-            // DSL 的显示名由静态表提供;只有自建站需要把账户名记进历史
-            ...(isStaticDispatchTarget(row.platform)
-              ? {}
-              : { label: text(row.platformName, 60) || targetLabel(row.platform, targets) }),
-            ok: row.ok === true,
-            ...(safeUrl ? { url: safeUrl } : {}),
-            ...(row.ok !== true && typeof row.error === 'string' ? { error: row.error.slice(0, 200) } : {}),
-          },
-        })
+        const legacyRow = {
+          platform: row.platform,
+          ...(isStaticDispatchTarget(row.platform)
+            ? {}
+            : { label: text(row.platformName, 60) || targetLabel(row.platform, targets) }),
+          ok: row.ok === true,
+          ...(safeUrl ? { url: safeUrl } : {}),
+          ...(row.ok !== true && typeof row.error === 'string' ? { error: row.error.slice(0, 200) } : {}),
+        }
+        // 旧摘要仅包含前十个原始位置中的白名单行，不含 warning，也不能证明尾部已落账。
+        if (index < 10) legacyResults.push(legacyRow)
+        if (typeof row.ok !== 'boolean' || platforms.has(row.platform)) continue
+        platforms.add(row.platform)
+        const warning = row.ok && typeof row.warning === 'string' ? row.warning.trim() : ''
+        const dispatch = warning ? { ...legacyRow, warning: warning.slice(0, 200) } : legacyRow
+        ops.push({ op: 'record_work_dispatch', id: payload.itemId, operationId: payload.operationId, ...(snapshot ? { snapshot } : {}), dispatch })
+        if (ops.length > MAX_DISPATCH_TARGETS) break
       }
       if (ops.length) {
         await store.mutate(tr('记下发布投递'), (draft) => {
           const digest = dispatchDigest({ itemId: payload.itemId, results: ops.map(op => op.dispatch) })
           const seen = draft.bridgeSeen?.[payload.operationId]
           if (seen) {
-            if (seen.digest !== digest) throw new Error(tr('同一编号的回执内容与上次不同,拒绝处理'))
+            const legacyMatch = !seen.result?.receiptVersion && seen.digest === dispatchDigest({ itemId: payload.itemId, results: legacyResults })
+            if (seen.digest !== digest && !legacyMatch) throw new Error(tr('同一编号的回执内容与上次不同,拒绝处理'))
             return { state: draft }
           }
           // 与 digestInbox 同构:平台结果落不进作品(典型是作品已被删)就把整份回执
           // 留档 .failed,绝不能吞掉错误后照常 rm——那等于平台结果永久丢失。
+          if (ops.length > MAX_DISPATCH_TARGETS) throw new Error(tr('每批最多投递 {n} 个目标', { n: MAX_DISPATCH_TARGETS }))
           const { errors } = applyOps(draft, ops, { autoArchive })
           if (errors.length) throw new Error(errors[0])
-          rememberSeen(draft, payload.operationId, digest, { ok: true })
+          rememberSeen(draft, payload.operationId, digest, { ok: true, receiptVersion: 2 })
           return { state: draft }
         }, { undoable: false })
       }
@@ -339,14 +344,17 @@ export async function digestReceipts(store, { autoArchive = true } = {}) {
 /**
  * 写一份发布任务到 outbox,给桥监听下发。itemId 沿用桥协议旧名,值是作品 id(扩展侧不用改)。
  * @param {object} task - {itemId(作品 id), title, articleMd, articleHtml?, cover?, digest?, coverCrops?, images, platforms}。
- * @returns {Promise<{operationId: string, file: string}>}
+ * @returns {Promise<{operationId: string, file: string, platforms: string[]}>}
  */
 export async function writePublishTask(task) {
   const paths = await ensureBridgeDirs()
   const targets = await readDispatchTargets()
+  const platforms = [...new Set((Array.isArray(task.platforms) ? task.platforms : []).filter(p => isDispatchTarget(p, targets)))]
+  if (!platforms.length) throw new Error(tr('没有可投递的平台'))
+  if (platforms.length > MAX_DISPATCH_TARGETS) throw new Error(tr('每批最多投递 {n} 个目标', { n: MAX_DISPATCH_TARGETS }))
   const operationId = randomUUID()
-  // 模板化 HTML 由浏览器侧渲染后随请求体带来(ADR 0024),宿主只透传;上限只挡异常投递
-  const articleHtml = text(task.articleHtml, 1000000)
+  // 正文原样入箱；单条 Native Messaging 消息的大小由助手分片控制。
+  const articleHtml = typeof task.articleHtml === 'string' ? task.articleHtml : undefined
   const snapshot = currentSnapshot(task.snapshot)
   // 封面引用与摘要(截 120 字,公众号 digest0 上限)是可选字段,空就省略
   const cover = text(task.cover, 200)
@@ -358,7 +366,7 @@ export async function writePublishTask(task) {
     operationId,
     itemId: String(task.itemId),
     title: text(task.title, 200) ?? '',
-    articleMd: text(task.articleMd, 200000) ?? '',
+    articleMd: typeof task.articleMd === 'string' ? task.articleMd : '',
     // 没有 HTML 就省略字段,旧载荷形状不变(扩展回退 markdown → HTML)
     ...(articleHtml ? { articleHtml } : {}),
     ...(cover ? { cover } : {}),
@@ -366,13 +374,12 @@ export async function writePublishTask(task) {
     ...(cover && coverCrops ? { coverCrops } : {}),
     ...(snapshot ? { snapshot } : {}),
     images: task.images ?? {},
-    platforms: (Array.isArray(task.platforms) ? task.platforms : []).filter(p => isDispatchTarget(p, targets)),
+    platforms,
   }
-  if (!payload.platforms.length) throw new Error(tr('没有可投递的平台'))
   const file = join(paths.outbox, `publish-${operationId}.json`)
   await writeFile(`${file}.tmp`, JSON.stringify(payload))
   await rename(`${file}.tmp`, file)
-  return { operationId, file }
+  return { operationId, file, platforms }
 }
 
 /**

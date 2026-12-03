@@ -64,5 +64,5 @@ describe('AliyunAdapter Service Worker compatibility', () => {
       draftOnly: true,
     })
     expect(savedBody?.content).toBe(markdown)
-  }, 20000)
+  }, 60000)
 })

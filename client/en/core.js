@@ -43,7 +43,7 @@ export const CORE = {
   '按标题': 'By title',
   '全部': 'All',
   '文件': 'File',
-  
+
   '向前滚动': 'Scroll back',
   '向后滚动': 'Scroll forward',
   '并入胶囊': 'Added to capsule',
@@ -102,6 +102,14 @@ export const CORE = {
   '没有可引用的灵感': 'No ideas to reference',
   '没有可提炼的内容': 'Nothing to learn from',
   '请先在 DSH 里打开创作模式': 'Open the writing mode in DSH first',
+  '无法安全追加引用，原草稿未改动': 'Cannot safely append references; your draft was left unchanged',
+  '无法安全追加引用，请检查草稿': 'Could not append the references safely. Check your draft.',
+  '已插入 {inserted}/{total} 条引用，可重试其余引用': 'Added {inserted} of {total} references. Retry the remaining ones.',
+  '引用未插入，可重试': 'No references were added. You can retry.',
+  '请回到目标会话再重试': 'Return to the intended session and retry',
+  '等待目标会话输入框，可回到该会话重试': 'Waiting for the destination composer. Return to that session to retry.',
+  '未能安全追加创作手势，可在目标会话重试': 'Could not safely append the skill command. Retry in the destination session.',
+  '未能确认目标会话，请检查输入框后再重试': 'Could not confirm the destination session. Check its composer before retrying.',
   '已插入引用,补一句意图再回车': 'References added — say what you want, then press Enter',
   '已打开创作会话,引用放在了输入框': 'Writing session opened; the references are in the composer',
   '无标题': 'Untitled',
@@ -109,7 +117,7 @@ export const CORE = {
   // 导入收藏弹层（对齐参考项目 StashDock）
   '选择文件，或把文件拖进来': 'Choose files, or drag them in',
   '图片、视频、文档都行；个数不限，单个上限 250MB': 'Images, videos and documents — any number, up to 250MB each',
-  '{n} 个文件没传上去': '{n} file(s) failed to upload',
+  '{n} 项未完成': '{n} item(s) did not finish',
   // 收下(粘贴/拖入,ADR 0011)
   '粘贴的截图 {time}': 'Pasted screenshot {time}',
   '这个已经在灵感里了': 'That one is already in your ideas',
@@ -166,8 +174,10 @@ export const CORE = {
   '放弃修改': 'Discard changes',
   '查看全部': 'Show all',
   '重试中…': 'Retrying…',
-  '失败文件已重试成功': 'Failed files were retried successfully',
-  '{n} 个文件还没传上去': '{n} file(s) still failed to upload',
+  '{detail}。请先核对结果，不会自动重试。': '{detail}. Check the result before submitting again. This item will not be retried.',
+  '未收到文件上传回执': 'No file upload confirmation received',
+  '未收到保存回执，请先核对再操作。': 'No save confirmation received. Check the result before submitting again.',
+  '未能读取正文': 'Could not read the page text',
 
   // 风格提炼与源文件
   '覆盖风格文件？': 'Overwrite the style file?',

@@ -9,7 +9,7 @@ import {
   Pen, Pencil, Plane, Play, Plus, RefreshCw, Save, Search, Settings, Shirt, Shuffle, Smartphone,
   Sparkles, Star, Strikethrough, TextQuote, Trash2, Utensils, Upload, Video, Wrench, X, Zap,
 } from 'lucide-react'
-import { closeMenu, openMenu, setDesk, undo, useDesk } from './desk.js'
+import { closeMenu, openMenu, retryToast, setDesk, undo, useDesk } from './desk.js'
 import { t } from './i18n.js'
 import { matchPick, movePick, pickCommit, pickHint, PICK_LIMIT } from './pick-create.js'
 
@@ -423,9 +423,16 @@ export function Dialog({ title, onClose, children, width = 440, className = '', 
   close.current = onClose
   const requestClose = () => dirty ? setConfirming(true) : close.current()
   useEscapeLayer(requestClose)
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const body = ref.current
-    ;(body?.querySelector('.md-dialog-head ~ * input, .md-dialog-head ~ * textarea, .md-dialog-head ~ * select') ?? body?.querySelector('.md-dialog-head ~ * button'))?.focus()
+    if (!body) return
+    const doc = body.ownerDocument
+    const opener = doc.activeElement
+    const first = body.querySelector('.md-dialog-head ~ * input, .md-dialog-head ~ * textarea, .md-dialog-head ~ * select') ?? body.querySelector('.md-dialog-head ~ * button, .md-dialog-head button')
+    first?.focus()
+    return () => {
+      if (opener?.isConnected && (doc.activeElement === doc.body || body.contains(doc.activeElement))) opener.focus?.({ preventScroll: true })
+    }
   }, [])
   return (
     <>
@@ -507,8 +514,7 @@ export function Toast() {
     if (!toast.retry || busy) return
     setBusy(true)
     try {
-      const result = await toast.retry()
-      if (result !== false) setDesk({ toast: null })
+      await retryToast(toast)
     } finally {
       setBusy(false)
     }
@@ -518,7 +524,7 @@ export function Toast() {
       {toast.undo ? <Icon name="check" size={14} /> : null}
       <span>{toast.text}</span>
       {toast.undo ? <button type="button" onClick={undo}>{t('撤销')}</button> : null}
-      {toast.error && toast.details?.length > 1 ? (
+      {toast.error && toast.details?.length > 0 ? (
         <details className="md-toast-details">
           <summary>{t('查看全部')}</summary>
           <ul>{toast.details.map((row, index) => <li key={index}>{row}</li>)}</ul>

@@ -4,15 +4,10 @@
  * 基于 turndown 库，添加表格和代码块扩展规则
  * 移植自旧版 @wechatsync/drivers/tools/turnDownExtend.js
  *
- * 架构说明:
- * - htmlToMarkdownNative: 使用原生 DOM，适用于 Content Script（推荐）
- * - htmlToMarkdown: 使用正则转换，适用于 Service Worker（回退方案）
  */
 
 import TurndownService from 'turndown'
-import { createLogger } from './logger'
-
-const logger = createLogger('Turndown')
+import { parseHTML } from 'linkedom/worker'
 
 // ============ 源平台链接清理规则 ============
 
@@ -261,54 +256,6 @@ function cell(content: string, node: Element): string {
 }
 
 /**
- * 获取表格的第一行（兼容 linkedom，不依赖 table.rows）
- */
-function getFirstRow(table: Element): Element | null {
-  // linkedom 没有 table.rows，直接查询 tr
-  const tr = table.querySelector('tr')
-  return tr
-}
-
-/**
- * 判断是否为表头行
- */
-function isHeadingRow(tr: Element): boolean {
-  const parentNode = tr.parentNode as Element | null
-  if (!parentNode) return false
-
-  // 获取所有元素子节点（th/td），排除文本节点
-  // 使用 querySelectorAll 更可靠（兼容 linkedom）
-  const cells = tr.querySelectorAll('th, td')
-
-  return (
-    parentNode.nodeName === 'THEAD' ||
-    (
-      parentNode.firstChild === tr &&
-      (parentNode.nodeName === 'TABLE' || isFirstTbody(parentNode)) &&
-      cells.length > 0 &&
-      Array.from(cells).every((n: Element) => n.nodeName === 'TH')
-    )
-  )
-}
-
-/**
- * 判断是否为第一个 tbody
- */
-function isFirstTbody(element: Element): boolean {
-  const previousSibling = element.previousSibling as Element | null
-
-  return (
-    element.nodeName === 'TBODY' && (
-      !previousSibling ||
-      (
-        previousSibling.nodeName === 'THEAD' &&
-        /^\s*$/i.test(previousSibling.textContent || '')
-      )
-    )
-  )
-}
-
-/**
  * 添加表格和代码块扩展规则
  */
 function addExtensionRules(turndownService: TurndownService): void {
@@ -328,6 +275,16 @@ function addExtensionRules(turndownService: TurndownService): void {
     }
   })
 
+  turndownService.addRule('mathScript', {
+    filter: node => node.nodeName === 'SCRIPT' && /^math\/tex(?:;|$)/i.test(node.getAttribute('type') || ''),
+    replacement: (_content, node) => {
+      const formula = node.textContent || ''
+      return (node as Element).getAttribute('type')?.includes('display')
+        ? '\n\n$$\n' + formula + '\n$$\n\n'
+        : '$' + formula + '$'
+    },
+  })
+
   // 表格单元格
   turndownService.addRule('tableCell', {
     filter: ['th', 'td'],
@@ -342,14 +299,14 @@ function addExtensionRules(turndownService: TurndownService): void {
     replacement: function(content, node) {
       const tr = node as Element
       let borderCells = ''
-      const alignMap: Record<string, string> = { left: ':--', right: '--:', center: ':-:' }
+      const alignMap: Record<string, string> = { left: ':---', right: '---:', center: ':---:' }
 
-      if (isHeadingRow(tr)) {
+      if (tr.closest('table')?.querySelector('tr') === tr) {
         // 使用 querySelectorAll 获取所有 th/td（兼容 linkedom）
         const cells = tr.querySelectorAll('th, td')
         cells.forEach((child) => {
           let border = '---'
-          const align = (child.getAttribute?.('align') || '').toLowerCase()
+          const align = (child.getAttribute('align') || (child as HTMLElement).style?.textAlign || '').toLowerCase()
 
           if (align && alignMap[align]) {
             border = alignMap[align]
@@ -364,18 +321,7 @@ function addExtensionRules(turndownService: TurndownService): void {
 
   // 表格
   turndownService.addRule('table', {
-    filter: function(node) {
-      try {
-        if (node.nodeName !== 'TABLE') return false
-        const table = node as Element
-        const firstRow = getFirstRow(table)
-        if (!firstRow) return false
-        return isHeadingRow(firstRow)
-      } catch (err) {
-        logger.error('Table filter error:', err)
-        return false
-      }
-    },
+    filter: 'table',
     replacement: function(content) {
       // 确保没有空行
       content = content.replace(/\n\n/g, '\n')
@@ -394,52 +340,26 @@ function addExtensionRules(turndownService: TurndownService): void {
   // 代码块
   turndownService.addRule('preCode', {
     filter: ['pre'],
-    replacement: function(_content, node) {
+    replacement: function(_content, node, options) {
       const pre = node as HTMLPreElement
 
-      // 尝试获取语言（多种来源）
-      let language = ''
-      // 1. 从 pre 的 data-lang 属性获取
-      const dataLang = pre.getAttribute('data-lang')
-      if (dataLang) {
-        language = dataLang
-      }
-      // 2. 从 code 的 class 获取
-      if (!language) {
-        const code = pre.querySelector('code')
-        if (code) {
-          const className = code.className || ''
-          const langMatch = className.match(/language-(\w+)/)
-          if (langMatch) {
-            language = langMatch[1]
-          }
-        }
-      }
-      // 3. 从 pre 的 class 获取
-      if (!language) {
-        const preClassName = pre.className || ''
-        const preLangMatch = preClassName.match(/language-(\w+)/)
-        if (preLangMatch) {
-          language = preLangMatch[1]
-        }
-      }
-      // 4. 默认使用 bash
-      if (!language) {
-        language = 'bash'
-      }
+      const code = pre.querySelector('code')
+      let language = pre.getAttribute('data-lang') || pre.getAttribute('data-language')
+        || code?.getAttribute('data-lang') || code?.getAttribute('data-language')
+        || extractLangFromClass(code?.className || '') || extractLangFromClass(pre.className) || 'bash'
 
-      // 处理微信等平台将每行代码放在单独 <code> 标签的情况
+      pre.querySelectorAll('br').forEach(br => br.replaceWith('\n'))
       const codeElements = pre.querySelectorAll('code')
       let text: string
       if (codeElements.length > 1) {
         // 多个 code 标签，提取每个的文本并用换行连接
         const lines: string[] = []
         codeElements.forEach((codeEl) => {
-          lines.push(codeEl.innerText || codeEl.textContent || '')
+          lines.push(codeEl.textContent || '')
         })
         text = lines.join('\n')
       } else {
-        text = pre.innerText || ''
+        text = pre.textContent || ''
       }
 
       // 清理文本
@@ -457,18 +377,17 @@ function addExtensionRules(turndownService: TurndownService): void {
       // 清理语言标识（只保留字母数字和常见字符）
       language = language.replace(/[^a-zA-Z0-9+#._-]/g, '').toLowerCase()
 
-      // 检测内容中最长的连续反引号，使用更多反引号包裹
-      // 例如内容有 ``` 则用 ````，内容有 ```` 则用 `````
-      let fence = '```'
-      const backtickMatches = text.match(/`+/g)
-      if (backtickMatches) {
-        const maxBackticks = Math.max(...backtickMatches.map(m => m.length))
-        if (maxBackticks >= 3) {
-          fence = '`'.repeat(maxBackticks + 1)
-        }
+      if (options.codeBlockStyle === 'indented') {
+        return '\n\n' + text.replace(/^/gm, '    ') + '\n\n'
       }
+      const marker = options.fence === '~~~' ? '~' : '`'
+      let fenceLength = 3
+      for (const run of text.matchAll(marker === '~' ? /~+/g : /`+/g)) {
+        fenceLength = Math.max(fenceLength, run[0].length + 1)
+      }
+      const fence = marker.repeat(fenceLength)
 
-      return '\n' + fence + language + '\n' + text + '\n' + fence + '\n'
+      return '\n\n' + fence + language + '\n' + text + '\n' + fence + '\n\n'
     }
   })
 
@@ -497,19 +416,6 @@ function addExtensionRules(turndownService: TurndownService): void {
     }
   })
 
-  // 保留没有表头的表格（作为 HTML）
-  turndownService.keep(function(node) {
-    try {
-      if (node.nodeName !== 'TABLE') return false
-      const table = node as Element
-      const firstRow = getFirstRow(table)
-      if (!firstRow) return true
-      return !isHeadingRow(firstRow)
-    } catch (err) {
-      logger.error('Table keep filter error:', err)
-      return false
-    }
-  })
 }
 
 /** Turndown 会转义文本中的反斜杠和下划线，但 LaTeX 公式需要保留原文。 */
@@ -560,12 +466,13 @@ export function createTurndownService(options: TurndownOptions = {}): TurndownSe
 /**
  * HTML 转 Markdown
  * 使用 linkedom 解析 HTML，兼容 Service Worker 环境
- * 如果 turndown 失败，使用简单正则转换作为回退
  */
-export function htmlToMarkdown(html: string, _options: TurndownOptions = {}): string {
-  // linkedom + turndown has compatibility issues in Service Worker environments
-  // Use regex-based conversion instead for reliability
-  return htmlToMarkdownSimple(html)
+export function htmlToMarkdown(html: string, options: TurndownOptions = {}): string {
+  const doc = typeof document === 'undefined' ? parseHTML('<html></html>').document : document
+  const container = doc.createElement('div')
+  container.innerHTML = html
+  container.querySelectorAll('ul[class*="code-snippet__line-index"]').forEach(el => el.remove())
+  return createTurndownService(options).turndown(container)
 }
 
 /**
@@ -592,253 +499,6 @@ function extractLangFromClass(className: string): string {
 }
 
 /**
- * 简单的正则 HTML → Markdown 转换 (回退方案)
- * 增强版：支持表格转换、代码块语言识别、LaTeX 公式
- */
-function htmlToMarkdownSimple(html: string): string {
-  let md = html
-
-  // ============ 预处理：移除微信代码块行号 ============
-  // 必须在列表转换之前执行，否则 <li> 会被转成 "- "
-  // 支持 class="code-snippet__line-index" 和 class='code-snippet__line-index'
-  md = md.replace(
-    /<ul[^>]*class=["'][^"']*code-snippet__line-index[^"']*["'][^>]*>[\s\S]*?<\/ul>/gi,
-    ''
-  )
-
-  // 表格转换 - 必须在移除其他标签之前处理
-  md = convertTables(md)
-
-  // 标题
-  md = md.replace(/<h1[^>]*>([\s\S]*?)<\/h1>/gi, '\n# $1\n')
-  md = md.replace(/<h2[^>]*>([\s\S]*?)<\/h2>/gi, '\n## $1\n')
-  md = md.replace(/<h3[^>]*>([\s\S]*?)<\/h3>/gi, '\n### $1\n')
-  md = md.replace(/<h4[^>]*>([\s\S]*?)<\/h4>/gi, '\n#### $1\n')
-  md = md.replace(/<h5[^>]*>([\s\S]*?)<\/h5>/gi, '\n##### $1\n')
-  md = md.replace(/<h6[^>]*>([\s\S]*?)<\/h6>/gi, '\n###### $1\n')
-
-  // 粗体和斜体
-  md = md.replace(/<(strong|b)[^>]*>([\s\S]*?)<\/\1>/gi, '**$2**')
-  md = md.replace(/<(em|i)[^>]*>([\s\S]*?)<\/\1>/gi, '*$2*')
-
-  // 链接
-  md = md.replace(/<a[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, '[$2]($1)')
-
-  // 图片
-  md = md.replace(/<img[^>]*src="([^"]*)"[^>]*alt="([^"]*)"[^>]*\/?>/gi, '![$2]($1)')
-  md = md.replace(/<img[^>]*src="([^"]*)"[^>]*\/?>/gi, '![]($1)')
-
-  // 代码块 - 增强语言检测
-  md = md.replace(/<pre[^>]*>([\s\S]*?)<\/pre>/gi, (match, content) => {
-    let language = ''
-
-    // 从 pre 标签提取语言
-    const preLangMatch = match.match(/<pre[^>]*data-lang(?:uage)?=["'](\w+)["']/)
-    const preClassMatch = match.match(/<pre[^>]*class="([^"]*)"/)
-    if (preLangMatch) {
-      language = preLangMatch[1]
-    } else if (preClassMatch) {
-      language = extractLangFromClass(preClassMatch[1])
-    }
-
-    // 从 code 标签提取语言
-    const codeLangMatch = content.match(/<code[^>]*data-lang(?:uage)?=["'](\w+)["']/)
-    const codeClassMatch = content.match(/<code[^>]*class="([^"]*)"/)
-    if (!language) {
-      if (codeLangMatch) {
-        language = codeLangMatch[1]
-      } else if (codeClassMatch) {
-        language = extractLangFromClass(codeClassMatch[1])
-      }
-    }
-
-    // 使用安全的代码提取函数
-    const text = extractCodeFromHtml(content)
-
-    return '\n```' + language + '\n' + text + '\n```\n'
-  })
-
-  // 行内代码
-  md = md.replace(/<code[^>]*>([\s\S]*?)<\/code>/gi, '`$1`')
-
-  // 列表
-  md = md.replace(/<ul[^>]*>([\s\S]*?)<\/ul>/gi, '$1\n')
-  md = md.replace(/<ol[^>]*>([\s\S]*?)<\/ol>/gi, '$1\n')
-  md = md.replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, '- $1\n')
-
-  // 段落和换行
-  md = md.replace(/<p[^>]*>([\s\S]*?)<\/p>/gi, '\n$1\n')
-  md = md.replace(/<br\s*\/?>/gi, '\n')
-  md = md.replace(/<hr\s*\/?>/gi, '\n---\n')
-
-  // 块引用
-  md = md.replace(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi, (_, content) => {
-    return '\n' + content.trim().split('\n').map((line: string) => '> ' + line).join('\n') + '\n'
-  })
-
-  // LaTeX 公式 - 块级 (mode=display)
-  // 注意：$$ 在替换字符串中需要写成 $$$$ 才能输出 $$
-  md = md.replace(/<script[^>]*type=["']math\/tex[^"']*display[^"']*["'][^>]*>([\s\S]*?)<\/script>/gi, '\n$$$$\n$1\n$$$$\n')
-  // LaTeX 公式 - 行内
-  md = md.replace(/<script[^>]*type=["']math\/tex["'][^>]*>([\s\S]*?)<\/script>/gi, ' $$$$$1$$$$ ')
-
-  // 移除其他标签
-  md = md.replace(/<\/?[^>]+(>|$)/g, '')
-
-  // 解码 HTML 实体
-  md = md.replace(/&amp;/g, '&')
-  md = md.replace(/&lt;/g, '<')
-  md = md.replace(/&gt;/g, '>')
-  md = md.replace(/&quot;/g, '"')
-  md = md.replace(/&#039;/g, "'")
-  md = md.replace(/&nbsp;/g, ' ')
-
-  // 清理多余空行
-  md = md.replace(/\n{3,}/g, '\n\n')
-  md = md.trim()
-
-  return md
-}
-
-/**
- * 将 HTML 表格转换为 Markdown 表格
- */
-function convertTables(html: string): string {
-  // 先处理 figure 包裹的表格
-  html = html.replace(/<figure[^>]*>([\s\S]*?)<\/figure>/gi, (match, figureContent) => {
-    // 检查是否包含表格
-    if (/<table[^>]*>/i.test(figureContent)) {
-      // 提取表格部分，保留 figcaption
-      const tableMatch = figureContent.match(/<table[^>]*>([\s\S]*?)<\/table>/i)
-      const captionMatch = figureContent.match(/<figcaption[^>]*>([\s\S]*?)<\/figcaption>/i)
-
-      if (tableMatch) {
-        let result = tableMatch[0] // 返回表格部分
-        if (captionMatch) {
-          // 添加 caption 作为斜体
-          const caption = captionMatch[1].replace(/<[^>]+>/g, '').trim()
-          if (caption) {
-            result += '\n*' + caption + '*\n'
-          }
-        }
-        return result
-      }
-    }
-    return match // 非表格 figure 保持原样
-  })
-
-  // 匹配整个表格
-  return html.replace(/<table[^>]*>([\s\S]*?)<\/table>/gi, (_, tableContent) => {
-    // 检查是否有表头（thead 或 第一行全是 th）
-    const hasTheadMatch = tableContent.match(/<thead[^>]*>([\s\S]*?)<\/thead>/i)
-    const rows: string[][] = []
-    const alignments: string[][] = [] // 存储每行每个单元格的对齐方式
-    let headerRowIndex = -1
-
-    // 提取所有行
-    const rowMatches = tableContent.match(/<tr[^>]*>([\s\S]*?)<\/tr>/gi) || []
-
-    for (let i = 0; i < rowMatches.length; i++) {
-      const rowContent = rowMatches[i]
-      const cells: string[] = []
-      const rowAligns: string[] = []
-
-      // 检查单元格类型（th 或 td）
-      const cellMatches = rowContent.match(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi) || []
-      const isHeaderRow = cellMatches.length > 0 && cellMatches.every((c: string) => c.startsWith('<th'))
-
-      for (const cellMatch of cellMatches) {
-        // 提取单元格内容和对齐属性
-        const fullMatch = cellMatch.match(/<t[hd]([^>]*)>([\s\S]*?)<\/t[hd]>/i)
-        if (fullMatch) {
-          const attrs = fullMatch[1]
-          const rawContent = fullMatch[2]
-
-          // 提取对齐方式
-          const alignMatch = attrs.match(/align=["']?(left|center|right)["']?/i) ||
-                            attrs.match(/style=["'][^"']*text-align:\s*(left|center|right)/i)
-          const align = alignMatch ? alignMatch[1].toLowerCase() : ''
-          rowAligns.push(align)
-
-          // 清理内容
-          let content = rawContent
-            .replace(/<br\s*\/?>/gi, ' ')
-            .replace(/<[^>]+>/g, '')
-            .replace(/&nbsp;/g, ' ')
-            .replace(/&amp;/g, '&')
-            .replace(/&lt;/g, '<')
-            .replace(/&gt;/g, '>')
-            .replace(/\s+/g, ' ')
-            .trim()
-
-          // 转义管道符
-          content = content.replace(/\|/g, '\\|')
-          cells.push(content)
-        }
-      }
-
-      if (cells.length > 0) {
-        rows.push(cells)
-        alignments.push(rowAligns)
-        // 记录表头行（在 thead 中或是第一行全 th）
-        if (hasTheadMatch && rowContent.indexOf('<th') !== -1) {
-          headerRowIndex = i
-        } else if (i === 0 && isHeaderRow) {
-          headerRowIndex = 0
-        }
-      }
-    }
-
-    // 如果没有行，返回空
-    if (rows.length === 0) {
-      return ''
-    }
-
-    // 如果没有找到表头行，将第一行作为表头（降级处理）
-    if (headerRowIndex === -1) {
-      headerRowIndex = 0
-    }
-
-    // 转换为 Markdown
-    const mdRows: string[] = []
-    const colCount = Math.max(...rows.map(r => r.length))
-
-    // 获取表头行的对齐信息
-    const headerAligns = alignments[headerRowIndex] || []
-
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i]
-      // 填充缺失的单元格
-      while (row.length < colCount) {
-        row.push('')
-      }
-
-      mdRows.push('| ' + row.join(' | ') + ' |')
-
-      // 在表头行之后添加分隔行（带对齐信息）
-      if (i === headerRowIndex) {
-        const separators = []
-        for (let j = 0; j < colCount; j++) {
-          const align = headerAligns[j] || ''
-          if (align === 'left') {
-            separators.push(':---')
-          } else if (align === 'center') {
-            separators.push(':---:')
-          } else if (align === 'right') {
-            separators.push('---:')
-          } else {
-            separators.push('---')
-          }
-        }
-        mdRows.push('| ' + separators.join(' | ') + ' |')
-      }
-    }
-
-    return '\n\n' + mdRows.join('\n') + '\n\n'
-  })
-}
-
-/**
  * 默认的 Turndown 实例（可复用）
  */
 let defaultService: TurndownService | null = null
@@ -859,31 +519,9 @@ export { TurndownService }
 /**
  * HTML 转 Markdown（使用原生 DOM）
  * 适用于 Content Script / 页面环境，利用浏览器原生 DOM
- * 比 linkedom 兼容性更好，转换质量更高
  */
 export function htmlToMarkdownNative(html: string, options: TurndownOptions = {}): string {
-  if (typeof document === 'undefined') {
-    // 回退到简单正则转换（Service Worker 环境）
-    logger.warn('No native DOM, falling back to regex conversion')
-    return htmlToMarkdownSimple(html)
-  }
-
-  try {
-    const turndownService = createTurndownService(options)
-
-    // 使用原生 DOM 解析 HTML
-    const container = document.createElement('div')
-    container.innerHTML = html
-
-    // 预处理：移除微信代码块行号元素（必须在 turndown 之前）
-    container.querySelectorAll('ul.code-snippet__line-index, ul[class*="code-snippet__line-index"]')
-      .forEach(el => el.remove())
-
-    return turndownService.turndown(container)
-  } catch (err) {
-    logger.error('Native DOM conversion failed:', err)
-    return htmlToMarkdownSimple(html)
-  }
+  return htmlToMarkdown(html, options)
 }
 
 // ============ Markdown → HTML ============

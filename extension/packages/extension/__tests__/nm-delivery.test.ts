@@ -189,6 +189,32 @@ describe('Delivery pipeline:任务循环', () => {
 })
 
 describe('Delivery pipeline:进度转发', () => {
+  it('草稿已保存但图片不完整：扩展进度与工作台回执同时保留原因和草稿链接', async () => {
+    const task = { ...TASK_META, platforms: ['juejin'] }
+    const draft = { platform: 'juejin', success: false, postId: '42', postUrl: 'https://juejin.cn/editor/drafts/42', error: '草稿已保存，1 张缺图。', draftOnly: true }
+    const receipts: unknown[] = []
+    const { pipeline } = makePipeline((request, callback) => {
+      if (request.method === 'claim') return callback({ ok: true, task })
+      if (request.method === 'content') return callback({ ok: true, data: ARTICLE_B64 })
+      if (request.method === 'receipt') {
+        receipts.push(request.params.payload)
+        return callback({ ok: true })
+      }
+      return callback({ ok: false })
+    }, async (_article, _platforms, _options, callbacks) => {
+      callbacks?.onResult?.(draft)
+      return { results: [draft], syncId: 'sync-x' }
+    })
+    await pipeline.runTask(task)
+    expect(chromeMock.runtime.sendMessage).toHaveBeenCalledWith({
+      type: 'SYNC_PROGRESS', payload: { result: draft }, syncId: 'sync-x',
+    })
+    expect(receipts).toEqual([{
+      operationId: task.operationId, itemId: task.itemId,
+      results: [{ platform: 'juejin', ok: false, url: draft.postUrl, error: draft.error }],
+    }])
+  })
+
   it('performSync 进度回调转发为带 syncId 的运行时消息', async () => {
     const { pipeline } = makePipeline((request, callback) => {
       const { method } = request

@@ -2,6 +2,7 @@
 // 成稿发生在 DSH 创作会话(ADR 0006),这里只剩数据镜像、路由调用与界面状态。
 import React from 'react'
 import { lang, setLanguagePreference, t } from './i18n.js'
+import { deleteWorkDraft } from './work-save.js'
 
 const BASE = 'writing-desk/'
 
@@ -69,6 +70,12 @@ export function toast(text, { undo = false, error = false, details = [], retry =
   if (!error) toastTimer = setTimeout(() => setDesk({ toast: null }), undo || text.length > 24 ? 6000 : 3200)
 }
 
+export async function retryToast(original) {
+  if (getDesk().toast !== original || !original?.retry) return
+  const result = await original.retry()
+  if (result !== false && getDesk().toast === original) setDesk({ toast: null })
+}
+
 export function report(err, options = {}) {
   toast(err.message || String(err), { error: true, ...options })
 }
@@ -104,13 +111,21 @@ export async function dispatchOps(ops, { label = t('操作'), undoable = true, s
   try {
     const data = await request('ops', { ops, label, undoable })
     // 整批失败时没有产生撤销记录,canUndo 保持原值——否则 Ctrl+Z 撤的是上一条无关操作
-    setDesk({ state: data.state, canUndo: data.errors?.length ? snapshot.canUndo : (undoable || snapshot.canUndo) })
+    if (!Array.isArray(data?.receipts) || !Array.isArray(data?.errors)) throw new Error(t('未收到保存回执，请先核对再操作。'))
+    if (data.state) setDesk({ state: data.state, canUndo: data.errors.length ? snapshot.canUndo : (undoable || snapshot.canUndo) })
     if (!quiet && data.errors?.length) toast(data.errors[0], { error: true, details: data.errors, retry })
     else if (!silent && data.receipts?.[0]) toast(data.receipts[0].text, { undo: undoable })
     return data
   } catch (err) {
     if (!quiet) report(err, { retry })
     return null
+  }
+}
+
+export async function addCapsuleMembers(capsule, picked) {
+  const data = await dispatchOps([{ op: 'update_capsule', id: capsule.id, itemIds: [...capsule.itemIds, ...picked] }], { label: t('添加灵感') })
+  if (data && !data.errors?.length && data.receipts?.some(row => row.kind === 'capsule' && row.target === capsule.id) && snapshot.capsuleAdd === capsule.id) {
+    setDesk({ capsuleAdd: null })
   }
 }
 
@@ -267,7 +282,12 @@ export async function dispatchPublish(id, platforms, html, snapshot, extras) {
     // 宿主的字段白名单剥掉,根本到不了发布任务。
     if (extras && typeof extras === 'object') Object.assign(body, extras)
     const data = await request('work/dispatch', body)
-    setDesk({ state: data.state })
+    const state = data?.state
+    if (typeof data?.operationId !== 'string' || !data.operationId.trim() || !Array.isArray(state?.items)
+      || !Array.isArray(state.capsules) || !Array.isArray(state.works) || !state.works.some(work => work?.id === id)) {
+      throw new Error(t('提交未确认，请先核对'))
+    }
+    setDesk({ state })
     return data
   } catch (err) {
     report(err)
@@ -292,33 +312,51 @@ export async function createWork(input) {
   }
 }
 
+function workReceipt(data, id) {
+  if (data?.errors?.length) throw new Error(data.errors[0])
+  const receipt = data?.receipts?.[0]
+  if (!Array.isArray(data?.errors) || (data.conflicts !== undefined && (!Array.isArray(data.conflicts) || data.conflicts.length))
+    || !Array.isArray(data.receipts) || data.receipts.length !== 1 || receipt?.kind !== 'work' || receipt.target !== id
+    || typeof receipt.text !== 'string' || !receipt.text.trim() || !Array.isArray(data.state?.works)) throw new Error(t('提交未确认，请先核对'))
+  return receipt
+}
+
 // 自动保存(ADR 0014):只写当前稿、静默;409 原样交给编辑器弹冲突横幅,绝不擅自覆盖。
 export async function saveWorkFields(workId, fields, { silent = true } = {}) {
   try {
+    if (!Number.isSafeInteger(fields.rev) || fields.rev < 0 || !Number.isSafeInteger(fields.rev + 1)) throw new Error(t('提交未确认，请先核对'))
     const data = await request('ops', { ops: [{ op: 'update_work', id: workId, ...fields }], label: t('保存作品'), undoable: false })
-    setDesk({ state: data.state })
-    if (data.conflicts?.length) return { ok: false, conflict: true, rev: data.conflicts[0].rev, message: data.conflicts[0].message }
-    if (data.errors?.length) {
-      if (!silent) report(new Error(data.errors[0]))
-      return { ok: false, message: data.errors[0] }
+    const rev = Array.isArray(data?.state?.works) && data.state.works.find(row => row?.id === workId)?.current?.rev
+    const conflict = data?.conflicts?.[0]
+    if (Array.isArray(data?.conflicts) && data.conflicts.length === 1 && Array.isArray(data.errors) && data.errors.length
+      && Array.isArray(data.receipts) && !data.receipts.length && Number.isSafeInteger(rev) && rev >= 0 && rev !== fields.rev && rev === conflict?.rev) {
+      setDesk({ state: data.state })
+      return { ok: false, conflict: true, rev, message: conflict.message }
     }
-    return { ok: true, rev: (data.state?.works ?? []).find(row => row.id === workId)?.current?.rev ?? null }
+    workReceipt(data, workId)
+    if (rev !== fields.rev + 1) throw new Error(t('提交未确认，请先核对'))
+    setDesk({ state: data.state })
+    return { ok: true, rev }
   } catch (err) {
     if (!silent) report(err)
     return { ok: false, message: err.message }
   }
 }
 
-export async function deleteWork(workId) {
-  try {
-    const data = await request('ops', { ops: [{ op: 'delete_work', id: workId }], label: t('删除作品') })
-    setDesk({ state: data.state, canUndo: true })
-    if (data.receipts?.[0]) toast(data.receipts[0].text, { undo: true })
-    return true
-  } catch (err) {
-    report(err)
-    return false
-  }
+export function deleteWork(workId) {
+  return deleteWorkDraft(workId, async () => {
+    try {
+      const data = await request('ops', { ops: [{ op: 'delete_work', id: workId }], label: t('删除作品') })
+      const receipt = workReceipt(data, workId)
+      if (data.state.works.some(row => row?.id === workId)) throw new Error(t('提交未确认，请先核对'))
+      setDesk({ state: data.state, canUndo: true, workId: snapshot.workId === workId ? null : snapshot.workId })
+      toast(receipt.text, { undo: true })
+      return true
+    } catch (err) {
+      report(err)
+      return false
+    }
+  })
 }
 
 // 手动归档(ADR 0023):「这篇我不打算发了」。归档是派生视图,这一下只写 archivedAt,
@@ -341,9 +379,35 @@ export async function fetchBridgeStatus() {
   return request('bridge/status')
 }
 
+function captureReceipt(data, op) {
+  const { receipts, errors, state } = data ?? {}
+  if (Array.isArray(errors) && errors.length && Array.isArray(receipts) && !receipts.length) {
+    throw Object.assign(new Error(errors[0]), { retryable: true })
+  }
+  const row = Array.isArray(receipts) && receipts.length === 1 ? receipts[0] : null
+  if (Array.isArray(errors) && !errors.length && row?.text && Array.isArray(state?.items)) {
+    const target = op.op === 'add_item' ? row.target : op.id
+    const present = typeof target === 'string' && state.items.some(item => item?.id === target)
+    if (op.op === 'delete_item') {
+      if (op.id && !present && !row.kind && !row.target) return row
+    } else if (present && row.kind === 'item' && row.target === target) return row
+    else if (present && op.op === 'update_item' && row.kind === 'capsule' && state.capsules?.some(c => c.id === row.target && c.itemIds?.includes(target))) return row
+  }
+  throw new Error(t('未收到保存回执，请先核对再操作。'))
+}
+
+export async function writeCaptureItem(op, label) {
+  const data = await request('ops', { ops: [op], label, undoable: true })
+  const receipt = captureReceipt(data, op)
+  setDesk({ state: data.state, canUndo: true })
+  return receipt
+}
+
 export async function captureUrl(url, extra = {}) {
   try {
     const data = await request('capture-url', { url, ...extra })
+    const receipt = captureReceipt(data, { op: 'add_item' })
+    if (data.id !== receipt.target) throw new Error(t('未收到保存回执，请先核对再操作。'))
     setDesk({ state: data.state, canUndo: true })
     toast(t('已收下'), { undo: true })
     return data.id
@@ -367,7 +431,8 @@ export async function uploadFile(file) {
   // 文件名走请求头,Host 靠扩展名决定收不收(图片/视频之外的文档也能收)
   const res = await fetch(`${BASE}upload`, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream', 'x-writing-desk-lang': lang(), 'x-writing-desk-name': encodeURIComponent(file.name) }, body: file })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || t('上传失败'))
+  if (!res.ok) throw Object.assign(new Error(data?.error || t('上传失败')), { retryable: res.status === 413 || res.status === 415 })
+  if (!['file', 'video', 'image'].includes(data?.kind) || typeof data?.src !== 'string' || !data.src.trim()) throw new Error(t('未收到文件上传回执'))
   return data
 }
 

@@ -3,7 +3,7 @@
 // 成员灵感仍独立存在,只是不再单独出现在墙面上。
 import React from 'react'
 import { Card } from './card.jsx'
-import { closeCapsule, createWork, dispatchOps, EMPTY_LIST, openCapsule, openItem, openWork, setDesk, toggleSelect, useDesk } from './desk.js'
+import { addCapsuleMembers, closeCapsule, createWork, dispatchOps, EMPTY_LIST, openCapsule, openItem, openWork, setDesk, toggleSelect, useDesk } from './desk.js'
 import { addReferenceToCurrentSession, copyReferenceForAI, endRefDrag, overDock, startRefDrag } from './session-link.js'
 import { t } from './i18n.js'
 import { Dialog, Icon, openMenuAt, useEscapeLayer } from './ui.jsx'
@@ -465,12 +465,7 @@ export function CapsuleAdd() {
   const candidates = items.filter(item => isIdea(item) && !inside.has(item.id))
   const close = () => setDesk({ capsuleAdd: null })
   const toggle = (itemId) => setPicked(current => current.includes(itemId) ? current.filter(row => row !== itemId) : [...current, itemId])
-  const save = () => {
-    if (!picked.length) return close()
-    // 失败(dispatchOps 返回 null)就不关:勾选还在,用户改完再试
-    dispatchOps([{ op: 'update_capsule', id, itemIds: [...capsule.itemIds, ...picked] }], { label: t('添加灵感') })
-      .then(data => { if (data) close() })
-  }
+  const save = () => { if (picked.length) return addCapsuleMembers(capsule, picked) }
   return (
     <Dialog title={t('往「{name}」里添加灵感', { name: capsule.name })} onClose={close} width={460}>
       {candidates.length ? (

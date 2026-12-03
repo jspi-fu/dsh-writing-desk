@@ -1155,6 +1155,12 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-editor-more, .md-work-editor-continue, .md-work-editor-sources, .md-work-editor-remove { flex: none; color: var(--ink3); }
 .md-work-editor-publish { flex: none; margin-left: 2px; }
 .md-work-editor-publish:disabled { opacity: .45; cursor: not-allowed; }
+@container md-root (max-width: 540px) {
+  .md-work-editor-head { flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding-inline-end: 8px; }
+  .md-work-editor-head > .md-grow { display: none; }
+  .md-work-editor-theme { flex: 1 1 36px; min-width: 36px; max-width: none; padding-inline: 4px; gap: 3px; }
+  .md-work-editor-theme > svg { flex: none; }
+}
 /* 宽屏收窄屏件:编辑/预览切换只在窄屏出现(格式栏与预览栏各一处) */
 .md-work-editor.is-wide .is-hidden-wide { display: none !important; }
 
@@ -1187,8 +1193,10 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-cover.is-empty:hover { color: var(--ink); border-color: var(--ink3); }
 
 /* 格式工具条:发丝线,只放写的工具;横向可扫,不折行把正文挤扁 */
-.md-work-formatbar { flex: none; display: flex; align-items: center; gap: 2px; min-height: 48px; padding: 4px 12px; border-bottom: .5px solid var(--line); overflow-x: auto; scrollbar-width: none; }
-.md-work-formatbar::-webkit-scrollbar { display: none; }
+.md-work-formatbar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 12px; border-bottom: .5px solid var(--line); }
+.md-work-format-tools { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.md-work-format-tools::-webkit-scrollbar { display: none; }
+.md-work-formatbar > .is-hidden-wide { flex: none; }
 .md-work-format { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink2); }
 .md-work-format:hover { background: var(--hover); color: var(--ink); }
 .md-work-format:active { background: color-mix(in srgb, var(--primary) 10%, var(--hover)); }

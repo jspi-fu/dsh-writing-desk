@@ -156,8 +156,9 @@ test('writing_desk_write:字段写回作品,rev 前进;冲突被拦下时错误�
     // 先点成稿:作品是第一实体(ADR 0013),之后所有写回都落在作品上
     const created = await store.mutate('开始成稿', draft => applyOps(draft, [{ op: 'create_work', itemIds: ['seed_1'] }]))
     const workId = created.receipts[0].target
-    // 首次写回:rev 缺省视为一致,写字段并前进 rev
-    const first = await write.execute({ workId, title: '初稿标题', article: '# 初稿\n\n正文', intent: { purpose: '种草', status: 'confirmed' } })
+    // 首次写回也要用读到的基线，不推断为当前版本。
+    const initial = await read.execute({ workIds: [workId] })
+    const first = await write.execute({ workId, rev: initial.works[0].rev, title: '初稿标题', article: '# 初稿\n\n正文', intent: { purpose: '种草', status: 'confirmed' } })
     assert.equal(first.written, true)
     assert.equal(first.rev, 1)
     let state = await store.read()
@@ -432,24 +433,34 @@ test('host 半片发布 writingDesk 服务,preset 子插件经它拿到同一份
   const previous = process.env.DSH_HOME
   process.env.DSH_HOME = dir
   try {
-    const provided = {}
+    let handler
+    const services = new Map([['connection', { requestRejection: () => undefined }]])
     const ctx = {
-      get: () => undefined,
-      effect: (fn, name) => { if (!name?.includes('nm pairing')) fn() },
-      provide: (name, value) => { provided[name] = value },
-      webServer: { register() {} },
+      get: name => services.get(name),
+      provide: (name, value) => services.set(name, value),
+      effect: (fn, name) => { if (name?.includes('routes')) fn() },
+      webServer: { register(options) { handler = options.handler } },
     }
     hostPlugin.apply(ctx)
-    const desk = provided.writingDesk
+    const desk = ctx.get('writingDesk')
     assert.ok(desk, 'apply 之后必须已经 provide writingDesk 服务')
     assert.equal(typeof desk.store.read, 'function')
-    assert.ok(desk.settings, 'settings 也在同一份服务里')
+    desk.settings.read = async () => ({ language: 'en', accountName: 'registry fixture' })
+    let response
+    await handler({ url: '/writing-desk/settings', method: 'GET', headers: {} }, { setHeader() {}, end(body) { response = JSON.parse(body) } })
+    assert.equal(response.accountName, 'registry fixture', '页面路由使用注册表里的同一份服务')
     assert.equal(desk.producer, undefined, '内置流水线退役,不再有 producer')
   } finally {
     if (previous === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = previous
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('host 没有 provide 时在注册路由和定时器前失败', () => {
+  let effects = 0
+  assert.throws(() => hostPlugin.apply({ effect() { effects++ } }), /writingDesk.*ctx\.provide/)
+  assert.equal(effects, 0)
 })
 
 test('全局半片不引创作模式的 provider 模块(不污染全局作用域)', () => {
