@@ -165,8 +165,9 @@ export abstract class CodeAdapter implements PlatformAdapter {
     for (const [index, { src }] of matches.entries()) {
       onProgress?.(index + 1, matches.length)
       const original = remoteImage(src)
-      if (uploaded.has(src) || skipPatterns.some(domain =>
-        original?.hostname === domain || original?.hostname.endsWith(`.${domain}`))) continue
+      if (uploaded.has(src) || skipPatterns.some(pattern => pattern.includes('/')
+        ? src.replace(/^https?:/i, '').startsWith(pattern)
+        : original?.hostname === pattern || original?.hostname?.endsWith(`.${pattern}`))) continue
       try {
         const image = await uploadFn(src)
         const destination = remoteImage(image.url)

@@ -2,9 +2,12 @@ import { CodeAdapter, type ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 import type { PublishOptions } from '../types'
 import { createLogger } from '../../lib/logger'
+import { NodeFilter, parseHTML } from 'linkedom/worker'
 import md5Lib from 'js-md5'
 
 const logger = createLogger('Zhihu')
+const ZHIHU_EQUATION_URL = '//www.zhihu.com/equation?tex='
+const LATEX_DELIMITERS = /(?<![\\$])(?:\$\$(?!\$)((?:\\[\s\S]|[^\\$])+?)\$\$(?!\$)|\$(?![\s$])((?:\\[^\r\n]|[^\\$\r\n])+?)(?<!\s)\$(?![$\d]))/g
 
 const jsMd5 = md5Lib as unknown as (message: string | ArrayBuffer | Uint8Array) => string
 
@@ -127,7 +130,7 @@ export class ZhihuAdapter extends CodeAdapter {
         content,
         (src) => this.uploadImageByUrl(src),
         {
-          skipPatterns: ['zhimg.com', 'pic1.zhimg.com', 'pic2.zhimg.com', 'pic3.zhimg.com', 'pic4.zhimg.com'],
+          skipPatterns: ['zhimg.com', 'pic1.zhimg.com', 'pic2.zhimg.com', 'pic3.zhimg.com', 'pic4.zhimg.com', ZHIHU_EQUATION_URL],
           onProgress: options?.onImageProgress,
         }
       )
@@ -177,7 +180,9 @@ export class ZhihuAdapter extends CodeAdapter {
 
     result = result.replace(
       /<img([^>]+)src="([^"]+)"([^>]*)>/gi,
-      '<figure><img$1src="$2"$3></figure>'
+      (image, _before, src: string) => src.replace(/^https?:/i, '').startsWith(ZHIHU_EQUATION_URL)
+        ? image
+        : '<figure>' + image + '</figure>'
     )
 
     result = result.replace(
@@ -188,7 +193,51 @@ export class ZhihuAdapter extends CodeAdapter {
     result = result.replace(/\s*data-(?!draft)[a-z-]+="[^"]*"/gi, '')
     result = result.replace(/\s*style="[^"]*"/gi, '')
 
-    return result
+    return this.transformLatex(result)
+  }
+
+  private transformLatex(html: string): string {
+    if (!html.includes('$')) return html
+
+    const { document } = parseHTML('')
+    const container = document.createElement('div')
+    container.innerHTML = html
+    container.normalize()
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
+    const textNodes: Text[] = []
+
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeValue?.includes('$') &&
+          !node.parentElement?.closest('pre, code, kbd, samp, script, style, textarea')) {
+        textNodes.push(node as Text)
+      }
+    }
+
+    let changed = false
+    for (const node of textNodes) {
+      const text = node.data
+      const fragment = document.createDocumentFragment()
+      let cursor = 0
+      for (const formula of text.matchAll(LATEX_DELIMITERS)) {
+        const [match, blockLatex, inlineLatex] = formula
+        const latex = blockLatex ?? inlineLatex
+        if (!latex.trim()) continue
+
+        const offset = formula.index
+        const equation = document.createElement('img')
+        equation.setAttribute('eeimg', blockLatex === undefined ? '1' : '2')
+        equation.setAttribute('src', ZHIHU_EQUATION_URL + encodeURIComponent(latex))
+        equation.setAttribute('alt', latex)
+        fragment.append(text.slice(cursor, offset), equation)
+        cursor = offset + match.length
+      }
+      if (cursor) {
+        fragment.append(text.slice(cursor))
+        node.replaceWith(fragment)
+        changed = true
+      }
+    }
+    return changed ? container.innerHTML : html
   }
 
   private transformTables(html: string): string {
