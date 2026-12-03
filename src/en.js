@@ -17,6 +17,10 @@ export const EN = {
   导入数据: 'Import data',
   '导入文件格式不对，需要本插件导出的 JSON。': 'Invalid import file; expected JSON exported by this plugin.',
 
+  '无法安全迁移旧档（{field}）。原文件未改动，请先备份 state.json，再用旧版导出或手动迁移。': 'Cannot safely migrate the old data ({field}). The original file is unchanged. Back up state.json, then export it with the old version or migrate it manually.',
+  '工作台文件在别处更新过，请重新读取后再试。': 'The desk files changed elsewhere. Reload and try again.',
+  '另一个工作台正在写入，请稍后重新读取。若一直出现，请关闭所有宿主后移除 {lock}。': 'Another desk is writing. Reload in a moment. If this persists, close all hosts before removing {lock}.',
+
   // 风格
   '{url}：页面上几乎没有文字，可能需要登录': '{url}: there is almost no text on the page. It may require sign-in.',
   '{url}：{error}': '{url}: {error}',

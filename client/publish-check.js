@@ -4,15 +4,7 @@
 import { t } from './i18n.js'
 import { textLength } from './util.js'
 
-// 正文里相对引用的配图:![](images/xxx.png)。发布包按同名文件落 images/。
-const IMG_REF_RE = /!\[[^\]]*\]\(\s*(images\/[^)\s]+)\s*\)/g
-
-/** 正文里出现过的 images/… 引用,按出现顺序去重。 */
-export function imageRefs(article) {
-  const refs = []
-  for (const match of String(article ?? '').matchAll(IMG_REF_RE)) refs.push(match[1])
-  return [...new Set(refs)]
-}
+import { imageRefs } from '../src/image-refs.js'
 
 // 粘贴链路保证的引用形态:相对路径 images/<带扩展名的文件名>。形态不合法
 // (绝对路径、..、没有扩展名、外链当本地引用)发布时无法解析成宿主文件,算裂图。
@@ -66,20 +58,4 @@ export function inspectPublish(fields, options = {}) {
     t('正文开头的一级标题和文章标题重复,发布后会看到两份'))
 
   return items
-}
-
-/**
- * 发布包里实际会有的 images/ 引用清单:封面落 images/cover.<ext>,
- * 正文里的 images/… 引用发布导出时按同名复制(src/publish.js)。
- * work-editor 在打开发布对话框时算一次,喂给 inspectPublish。
- */
-export function publishImageNames(fields) {
-  const names = new Set(imageRefs(fields?.article))
-  const src = String(fields?.cover?.src ?? '')
-  const file = /^writing-desk\/files\/([\w.-]+)$/.exec(src)?.[1]
-  if (file) {
-    const dot = file.lastIndexOf('.')
-    if (dot > 0) names.add(`images/cover${file.slice(dot)}`)
-  }
-  return names
 }

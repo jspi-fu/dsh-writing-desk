@@ -424,7 +424,6 @@ case 'pick-folder': {
       execFile(command, [path], () => {})
       return json(res, 200, { path })
     }
-    // 发布交接(ADR 0009/0015):只出文件,绝不写已发布——发布仍是用户确认(publish_work)。
     case 'settings': {
       const updated = await desk.settings.update(body)
       return json(res, 200, { ...publicSettings(updated), defaultExportDir: defaultExportDir() })
@@ -449,6 +448,7 @@ case 'pick-folder': {
       }
       return json(res, 200, { text: parts.join('\n\n---\n\n'), failures })
     }
+    // 导出不算发布；至少一个平台的草稿箱回执成功，才冻结该次投递的稿件（ADR 0023）。
     case 'work/export': {
       const { exported, next } = await exportWorkPackage(store, desk, body.id)
       return json(res, 200, { ...exported, state: next })
@@ -523,10 +523,9 @@ export default {
       await writeCatalog(store).catch(() => {})
       return result
     }
-    // 创作模式(ADR 0006):preset-writing 的子插件(工具与 skill)经这个服务拿到
-    // 与页面路由同一份 Store 和 Settings,写回同一个 reducer。假 ctx(测试)没有
-    // provide,跳过即可;真实宿主的 ctx 一定有。
-    ctx.provide?.('writingDesk', desk)
+    // 注册先于路由与定时器：创作模式必须能拿到页面正在使用的 Store 和 Settings。
+    if (typeof ctx.provide !== 'function') throw new TypeError('writingDesk requires ctx.provide')
+    ctx.provide('writingDesk', desk)
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: '/writing-desk',

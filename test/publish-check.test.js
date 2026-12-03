@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { imageRefs, inspectPublish, publishImageNames } from '../client/publish-check.js'
+import { imageRefs } from '../src/image-refs.js'
+import { inspectPublish } from '../client/publish-check.js'
 
 const fields = over => ({ title: '默认标题', article: '正文', coverText: '', cover: { src: '' }, ...over })
 
@@ -63,12 +64,4 @@ test('健康稿件没有任何条目', () => {
     cover: { src: 'writing-desk/files/real.png' },
   }), { imageNames: new Set(['images/real.png']) })
   assert.deepEqual(items, [])
-})
-
-test('publishImageNames 汇齐正文引用与封面的落包名', () => {
-  const names = publishImageNames(fields({
-    article: '![a](images/a.png) ![b](images/a.png)',
-    cover: { src: 'writing-desk/files/Cover.PNG' },
-  }))
-  assert.deepEqual([...names].sort(), ['images/a.png', 'images/cover.PNG'])
 })

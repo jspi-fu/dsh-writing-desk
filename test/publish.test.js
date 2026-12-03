@@ -226,14 +226,16 @@ test('旧已发布数据没有自动归档快照时,回退到当前开关', () =
 
 function hostCtx() {
   let handler = null
+  const services = new Map([['connection', { requestRejection: () => undefined }]])
   const ctx = {
-    get: name => (name === 'connection' ? { requestRejection: () => undefined } : undefined),
-    effect: (fn, name) => { if (!name?.includes('nm pairing')) fn() },
+    get: name => services.get(name),
+    provide: (name, value) => services.set(name, value),
+    effect: (fn, name) => { if (name?.includes('routes')) fn() },
     webServer: { register: (options) => { handler = options.handler } },
   }
   hostPlugin.apply(ctx)
   const call = (path, method, body) => new Promise((resolve) => {
-    const res = { statusCode: 0, headersSent: false, setHeader() {}, end: out => resolve({ status: res.statusCode, body: JSON.parse(out) }) }
+    const res = { statusCode: 0, headersSent: false, setHeader() {}, end: out => resolve({ status: res.statusCode, body: out ? JSON.parse(out) : null }) }
     const req = { url: `/writing-desk/${path}`, method, headers: { 'sec-fetch-site': 'same-origin' } }
     if (body !== undefined) req[Symbol.asyncIterator] = function* () { yield Buffer.from(JSON.stringify(body)) }
     handler(req, res)

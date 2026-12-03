@@ -140,12 +140,12 @@ function writeTool(desk) {
   return {
     name: 'writing_desk_write',
     description: '把成稿写回图文创作台的作品:标题、正文、封面文案、封面图、配图、意图单、审读报告,按字段一次写回一个阶段。'
-      + '写正文前先 writing_desk_read({ workIds }) 拿当前 rev;用户的修改优先于会话——基线不符会被拦下,交用户在作品编辑器裁决。',
+      + '每次写回都要带上 writing_desk_read({ workIds }) 读到的 rev，或上次写回返回的 rev（初稿也要带 0）。基线不符时先重读、核对人工修改；只有用户明确要求覆盖才用 force。',
     parameters: {
       type: 'object',
       properties: {
         workId: { type: 'string', description: '作品 ID(writing_desk_read 的 works[].id)。' },
-        rev: { type: 'number', description: '写回前读到的作品 rev;不符且未要求覆盖会被拦下。' },
+        rev: { type: 'integer', minimum: 0, description: '普通写回必填：读到的作品 rev 或上次写回的 rev。' },
         force: { type: 'boolean', description: '只在用户明确说覆盖他的修改时才置 true。' },
         title: { type: 'string', description: '成稿大标题。' },
         coverText: { type: 'string', description: '封面大字,建议不超过 12 字。' },
@@ -156,6 +156,7 @@ function writeTool(desk) {
         review: { type: 'object', description: '审读报告:findings 数组,每条含 axis(standards|intent)、severity(P0|P1|P2)、location、quote、suggestion;只报告不改稿。' },
       },
       required: ['workId'],
+      anyOf: [{ required: ['rev'] }, { required: ['force'], properties: { force: { const: true } } }],
     },
     output: {
       schema: {
@@ -181,15 +182,21 @@ function writeTool(desk) {
       for (const key of ['title', 'coverText', 'article', 'cover', 'images', 'intent', 'review']) {
         if (args[key] !== undefined) op[key] = args[key]
       }
-      if (typeof args.rev === 'number') op.rev = args.rev
+      const hasRev = Number.isSafeInteger(args.rev) && args.rev >= 0
+      if (!hasRev && (args.force !== true || args.rev !== undefined)) {
+        throw invalid('需要有效的 rev。请先用 writing_desk_read({ workIds }) 读取作品，核对当前稿后带上 works[0].rev 写回。')
+      }
+      if (hasRev) op.rev = args.rev
       if (args.force === true) op.force = true
-      const { receipts } = await desk.store.mutate('会话写回', (draft) => {
-        const applied = applyOps(draft, [op])
-        if (applied.errors.length) throw new Error(applied.errors[0])
-        return applied
+      return desk.store.mutate('会话写回', draft => {
+        const { receipts, errors, conflicts } = applyOps(draft, [op])
+        if (conflicts.length) {
+          const { message, rev } = conflicts[0]
+          throw Object.assign(new Error(`${message}。请重新用 writing_desk_read 读取并核对人工修改。`), { status: 409, rev })
+        }
+        if (errors.length) throw new Error(errors[0])
+        return { written: true, workId: args.workId, rev: workOfId(draft, args.workId).current.rev, receipt: receipts[0]?.text }
       })
-      const work = await desk.store.read().then(state => workOfId(state, args.workId))
-      return { written: true, workId: args.workId, rev: work?.current?.rev ?? 0, receipt: receipts[0]?.text }
     },
   }
 }

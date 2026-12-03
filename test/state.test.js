@@ -29,7 +29,9 @@ test('src/ 内不再有旧状态口径的残留', () => {
     if (!file.endsWith('.js')) continue
     const source = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
     assert.doesNotMatch(source, /save_draft|applyStatus|applySchedule|update_production|write_production|publish_item/, `${file} 还有旧成稿链路的残留`)
-    assert.doesNotMatch(source, /\bdrafts\s*(\??\.|\[)|\bdrafts\s*[:=]|['"]drafts\b/, `${file} 还有遗留草稿字段的残留`)
+    // v1 顶层集合名单只用于识别旧档；对草稿字段的实际读写仍然禁止。
+    const product = file === 'seed.js' ? source.replace(/^const V1_COLLECTIONS = \[[^\r\n]*\]/m, '') : source
+    assert.doesNotMatch(product, /\bdrafts\s*(\??\.|\[)|\bdrafts\s*[:=]|['"]drafts\b/, `${file} 还有遗留草稿字段的残留`)
   }
 })
 
