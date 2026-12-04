@@ -102,7 +102,7 @@ export function StashPage() {
   const [replaceMode, setReplaceMode] = useState(false)
 
   const [capturing, setCapturing] = useState(false)
-  const [coverError, setCoverError] = useState(false)
+  const [coverError, setCoverError] = useState('')
   const [notice, setNotice] = useState('')
 
   const dirty = useRef({ title: false, body: false, tags: false, cover: false })
@@ -175,7 +175,7 @@ export function StashPage() {
     setSaveError('')
     setOfflineMarkdown('')
     setCopied(false)
-    setCoverError(false)
+    setCoverError('')
     setNotice('')
   }
 
@@ -232,16 +232,16 @@ export function StashPage() {
   const captureCover = async () => {
     if (capturing || locked) return
     setCapturing(true)
-    setCoverError(false)
-    const dataUrl = await captureVisibleTabCover()
+    setCoverError('')
+    const result = await captureVisibleTabCover(sourceTabId.current)
     setCapturing(false)
-    if (!dataUrl) {
-      setCoverError(true)
+    if (!result.dataUrl) {
+      setCoverError(result.reason || t('未知错误'))
       return
     }
 
     dirty.current.cover = true
-    setCover(dataUrl)
+    setCover(result.dataUrl)
     markEdited()
   }
 
@@ -557,7 +557,10 @@ export function StashPage() {
                     )}
                   </div>
                   {coverError && (
-                    <p className="mt-1.5 text-[11px] text-muted-foreground">{t('截取失败，可重试或留空。')}</p>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                      {t('截取失败，可重试或留空。')}
+                      {` (${coverError})`}
+                    </p>
                   )}
                 </div>
 
