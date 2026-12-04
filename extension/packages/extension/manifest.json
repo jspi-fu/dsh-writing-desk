@@ -27,6 +27,7 @@
     "declarativeNetRequestWithHostAccess",
     "scripting",
     "tabs",
+    "activeTab",
     "downloads",
     "sidePanel",
     "nativeMessaging",
