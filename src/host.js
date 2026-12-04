@@ -11,7 +11,7 @@ import { harvest, harvestText } from './harvest.js'
 import { applyOps, newId } from './ops.js'
 import { migrateMediaDesk, summarizeMediaDesk } from './migrate.js'
 import { DATA_COLLECTIONS, importData } from './transfer.js'
-import { applyPairing } from './pairing.js'
+import { ensurePairing } from './pairing.js'
 import { Settings, publicSettings } from './settings.js'
 import { dshHome, Store } from './store.js'
 import { currentLang, tr, withLang } from './i18n.js'
@@ -502,7 +502,7 @@ export default {
     return () => clearInterval(timer)
   }, 'dsh-writing-desk: bridge digest timer')
   ctx.effect(() => {
-    applyPairing().catch(error => console.error('[writing-desk] NM 配对失败:', error?.message ?? error))
+    ensurePairing().catch(error => console.error('[writing-desk] NM 配对失败:', error?.message ?? error))
   }, 'dsh-writing-desk: nm pairing')
   },
 }
