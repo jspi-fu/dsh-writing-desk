@@ -44,7 +44,7 @@ function SampleToggle({ id, checked, onChange }) {
 
 function BridgeRow({ bridge, onRefresh }) {
   const [guide, setGuide] = React.useState(false)
-  const connected = Boolean(bridge?.paired)
+  const connected = Boolean(bridge?.connected)
   return (
     <div className="md-integration">
       <div className="md-integration-row">

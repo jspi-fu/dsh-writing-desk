@@ -20,6 +20,7 @@ const TRANSITION_ATTEMPTS = 4
 const nonce = () => randomBytes(12).toString('base64url')
 const DSH_FRESH_MS = 15_000
 const HEARTBEAT_FRESH_MS = 45_000
+const PRESENCE_MIN_GAP_MS = 5_000
 const LOG_MAX = 256_000
 
 const MIME_TYPES = {
@@ -37,6 +38,7 @@ export function mailboxPaths(env = process.env) {
     catalog: path.join(root, 'catalog.json'),
     targets: path.join(root, 'targets.json'),
     heartbeat: path.join(root, 'heartbeat'),
+    presence: path.join(root, 'presence.json'),
     log: path.join(root, 'helper.log'),
   }
 }
@@ -126,6 +128,17 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
     } catch {
       return false
     }
+  }
+
+  let lastPresence = 0
+
+  async function touchPresence(extra = {}) {
+    const at = now()
+    if (at - lastPresence < PRESENCE_MIN_GAP_MS) return
+    lastPresence = at
+    try {
+      await writeJsonAtomic(paths.presence, { at: new Date(at).toISOString(), pid: process.pid, ...extra })
+    } catch {}
   }
 
   async function ringLog(entry) {
@@ -492,7 +505,7 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
     }
   }
 
-  return { handlers, ensureDirs, readJson, dshActive, ringLog, listTasks, taskMeta, recoverStaleClaims, pollCaptureResults, blobsFor, loadTask }
+  return { handlers, ensureDirs, readJson, dshActive, touchPresence, ringLog, listTasks, taskMeta, recoverStaleClaims, pollCaptureResults, blobsFor, loadTask }
 }
 
 export async function main({ argv = process.argv, env = process.env, input = process.stdin, write = writeMessage } = {}) {
@@ -506,6 +519,7 @@ export async function main({ argv = process.argv, env = process.env, input = pro
   const log = entry => core.ringLog({ dir: 'in', ...entry }).catch(() => {})
 
   await core.ensureDirs().catch(() => {})
+  await core.touchPresence({ origin })
   log({ message: `helper started (origin ok, pid ${process.pid})` })
 
   let outboxSeen = null
@@ -534,6 +548,7 @@ export async function main({ argv = process.argv, env = process.env, input = pro
     } catch {}
     const pollTimer = setInterval(() => { void scan() }, 1000)
     const heartbeatTimer = setInterval(() => {
+      void core.touchPresence({ origin })
       void core.dshActive().then(active => send({ event: 'heartbeat', dshActive: active }))
     }, 20_000)
     stopLongMode = () => {
@@ -570,6 +585,7 @@ export async function main({ argv = process.argv, env = process.env, input = pro
           write({ ok: true, connected: true })
           continue
         }
+        void core.touchPresence({ origin })
         const handler = isPlainObject(message) && typeof message.method === 'string'
           ? core.handlers[message.method]
           : null

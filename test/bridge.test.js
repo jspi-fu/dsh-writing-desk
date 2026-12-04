@@ -460,6 +460,32 @@ test('bridgeStatus 读 NM 配对结果并统计队列', async () => {
   assert.ok(status.pending.outbox >= 0)
 })
 
+test('bridgeStatus 的已连接看扩展真连过,不看注册表', async () => {
+  const paths = bridgePaths()
+  await mkdir(paths.root, { recursive: true })
+  await writeFile(join(paths.root, 'native.json'), JSON.stringify({
+    v: 1, hostName: 'app.dswritesync.plugin', extensionId: 'hhkhkekbflmcnpbiiihpmgecpaicblbd',
+    manifestPath: 'C:/plugin/native/app.dswritesync.plugin.json', supported: true,
+    vendors: { 'Google\\Chrome': true }, registeredAt: new Date().toISOString(),
+  }))
+  await rm(paths.presence, { force: true })
+  let status = await bridgeStatus()
+  assert.equal(status.paired, true, '注册表还在')
+  assert.equal(status.connected, false, '但扩展没连过,不算已连接')
+  assert.equal(status.lastSeenAt, null)
+
+  await writeFile(paths.presence, JSON.stringify({ at: new Date().toISOString(), pid: 1 }))
+  status = await bridgeStatus()
+  assert.equal(status.connected, true)
+  assert.ok(Date.now() - Date.parse(status.lastSeenAt) < 60_000)
+
+  const old = new Date(Date.now() - 10 * 60_000)
+  await utimes(paths.presence, old, old)
+  status = await bridgeStatus()
+  assert.equal(status.connected, false, '十分钟没动静就是断了')
+  assert.ok(Date.parse(status.lastSeenAt) < Date.now() - 60_000)
+})
+
 test('normalizeCaptureUrl 去掉 utm/fbclid/gclid 噪声、fragment 与尾斜杠', () => {
   assert.equal(normalizeCaptureUrl('https://Example.com/a/?utm_source=rss&utm_medium=x&id=7#top'), 'https://example.com/a?id=7')
   assert.equal(normalizeCaptureUrl('https://example.com/a/?fbclid=1&gclid=2&utm_content=3'), 'https://example.com/a')

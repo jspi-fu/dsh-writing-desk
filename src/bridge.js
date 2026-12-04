@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { applyOps, newId } from './ops.js'
 import { readPairing } from './pairing.js'
@@ -21,6 +21,18 @@ export function bridgePaths() {
     catalog: join(root, 'catalog.json'),
     targets: targetsPath(),
     heartbeat: join(root, 'heartbeat'),
+    presence: join(root, 'presence.json'),
+  }
+}
+
+const CONNECTION_FRESH_MS = 45_000
+
+async function readPresence() {
+  try {
+    const info = await stat(bridgePaths().presence)
+    return { connected: Date.now() - info.mtimeMs < CONNECTION_FRESH_MS, lastSeenAt: info.mtime.toISOString() }
+  } catch {
+    return { connected: false, lastSeenAt: null }
   }
 }
 
@@ -342,8 +354,11 @@ export async function bridgeStatus() {
     }
   }
   const pairing = await readPairing()
+  const presence = await readPresence()
   return {
     paired: pairing?.paired ?? false,
+    connected: presence.connected,
+    lastSeenAt: presence.lastSeenAt,
     extensionId: pairing?.extensionId ?? null,
     registeredAt: pairing?.registeredAt ?? null,
     browsers: pairing?.browsers ?? [],
