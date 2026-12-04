@@ -11,7 +11,7 @@ import { startBridgeClient, bridgeClient, getBridgeStatus, type CapturePayload }
 import { createLogger } from '../lib/logger'
 import { initI18n, t } from '../lib/i18n'
 import { migrateCmsAccountIds } from '../lib/cms-accounts'
-import { buildTargetSnapshot } from '../lib/targets'
+import { buildTargetSnapshot, mergePlatformRows } from '../lib/targets'
 import {
   clearSyncState,
   SYNC_STATE_KEY,
@@ -336,8 +336,9 @@ migrateLegacyBridgeSettings()
 
 async function syncTargets(): Promise<void> {
   const storage = await chrome.storage.local.get(['platformListCache', 'cmsAccounts', 'hiddenPlatforms'])
+  await initAdapters()
   const snapshot = buildTargetSnapshot({
-    platforms: storage.platformListCache,
+    platforms: mergePlatformRows(getAllPlatformMetas(), storage.platformListCache),
     cmsAccounts: storage.cmsAccounts,
     hidden: storage.hiddenPlatforms,
   })

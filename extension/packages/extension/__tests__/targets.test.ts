@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTargetSnapshot } from '../src/lib/targets'
+import { buildTargetSnapshot, mergePlatformRows } from '../src/lib/targets'
 
 describe('buildTargetSnapshot', () => {
   it('keeps DSL platforms and drops CMS rows from the platform list', () => {
@@ -54,5 +54,29 @@ describe('buildTargetSnapshot', () => {
     expect(snapshot.platforms).toHaveLength(1)
     expect(snapshot.platforms[0].name).toBe('a')
     expect(snapshot.hidden).toEqual(['zhihu', 'weixin'])
+  })
+})
+
+describe('mergePlatformRows', () => {
+  it('lists every live adapter even when the cache predates it', () => {
+    const rows = mergePlatformRows(
+      [{ id: 'zhihu', name: '知乎' }, { id: 'sspai', name: '少数派' }],
+      [{ id: 'zhihu', name: '知乎', isAuthenticated: true, username: 'me' }],
+    )
+    expect(rows.map(row => row.id)).toEqual(['zhihu', 'sspai'])
+    expect(rows[0]).toMatchObject({ id: 'zhihu', isAuthenticated: true, username: 'me' })
+    expect(rows[1]).toMatchObject({ name: '少数派', isAuthenticated: false })
+  })
+
+  it('drops cached adapters that no longer exist and keeps CMS rows', () => {
+    const rows = mergePlatformRows(
+      [{ id: 'zhihu', name: '知乎' }],
+      [
+        { id: 'zhihu', isAuthenticated: false },
+        { id: 'gone', isAuthenticated: true },
+        { id: 'cms_wordpress_12345678', name: '博客', sourceType: 'cms' },
+      ],
+    )
+    expect(rows.map(row => row.id)).toEqual(['zhihu', 'cms_wordpress_12345678'])
   })
 })

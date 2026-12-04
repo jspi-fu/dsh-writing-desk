@@ -42,6 +42,40 @@ function idList(value: unknown): string[] {
   return [...new Set(value.map(safeId).filter(Boolean))].slice(0, MAX_HIDDEN)
 }
 
+export function mergePlatformRows(metas: unknown, cached: unknown): Array<Record<string, unknown>> {
+  const prior = new Map<string, Record<string, unknown>>()
+  for (const row of Array.isArray(cached) ? cached : []) {
+    if (!row || typeof row !== 'object') continue
+    const record = row as Record<string, unknown>
+    const id = safeId(record.id)
+    if (id && !prior.has(id)) prior.set(id, record)
+  }
+  const merged: Array<Record<string, unknown>> = []
+  const seen = new Set<string>()
+  for (const meta of Array.isArray(metas) ? metas : []) {
+    if (!meta || typeof meta !== 'object') continue
+    const record = meta as Record<string, unknown>
+    const id = safeId(record.id)
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const cachedRow = prior.get(id)
+    merged.push({
+      ...record,
+      id,
+      name: str(record.name, 100) || id,
+      isAuthenticated: cachedRow?.isAuthenticated === true,
+      username: cachedRow?.username,
+      error: cachedRow?.error,
+      sourceType: 'dsl',
+    })
+  }
+  for (const [id, record] of prior) {
+    if (seen.has(id) || record.sourceType !== 'cms') continue
+    merged.push(record)
+  }
+  return merged
+}
+
 export function buildTargetSnapshot(input: {
   platforms?: unknown
   cmsAccounts?: unknown
