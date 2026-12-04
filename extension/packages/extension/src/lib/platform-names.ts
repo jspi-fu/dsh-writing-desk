@@ -22,6 +22,7 @@ export const PLATFORM_NAMES: Record<string, PlatformNames> = {
   cnblogs: { zh: '博客园', en: 'Cnblogs' },
   eastmoney: { zh: '东方财富', en: 'Eastmoney' },
   aliyun: { zh: '阿里云开发者社区', en: 'Alibaba Cloud Developer Community' },
+  sspai: { zh: '少数派', en: 'SSPAI' },
   xiaohongshu: { zh: '小红书', en: 'Xiaohongshu' },
   'zip-download': { zh: 'Markdown 压缩包', en: 'Markdown Archive' },
 }

@@ -120,6 +120,7 @@ describe('WeixinAdapter 封面与摘要', () => {
     const crop = port.calls.find(call => call.url.includes('cropimage'))
     expect(crop).toBeTruthy()
     expect(field(crop?.body, 'size_count')).toBe('2')
+    expect(field(create?.body, 'fileid0')).toBe('11')
     expect(field(create?.body, 'cdn_url0')).toBe('https://mmbiz.qpic.cn/crop-235')
     expect(field(create?.body, 'cdn_1_1_url0')).toBe('https://mmbiz.qpic.cn/crop-11')
     expect(field(create?.body, 'cdn_235_1_url0')).toBe('https://mmbiz.qpic.cn/crop-235')

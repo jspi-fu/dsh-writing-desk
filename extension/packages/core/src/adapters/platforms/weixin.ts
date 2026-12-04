@@ -191,6 +191,7 @@ export class WeixinAdapter extends CodeAdapter {
         try {
           const cover = await this.uploadCoverWithCrops(article.cover, article.coverCrops)
           coverFields = {
+            fileid0: cover.fileId,
             cdn_url0: cover.cdn235,
             cdn_235_1_url0: cover.cdn235,
             cdn_1_1_url0: cover.cdn11,
@@ -410,6 +411,7 @@ export class WeixinAdapter extends CodeAdapter {
   ): Promise<{
     cdn235: string
     cdn11: string
+    fileId: string
     rects: Array<{ ratio: string; x1: number; y1: number; x2: number; y2: number }>
   }> {
     if (!this.weixinMeta) throw new Error('未登录')
@@ -462,12 +464,14 @@ export class WeixinAdapter extends CodeAdapter {
     }
     const cdn235 = res.result?.[0]?.cdnurl
     const cdn11 = res.result?.[1]?.cdnurl
+    const fileId = String(res.result?.[0]?.file_id ?? '')
     if (!response.ok || res.base_resp?.err_msg !== 'ok' || !cdn235 || !cdn11) {
       throw new Error('公众号未返回完整的封面裁剪结果')
     }
     return {
       cdn235,
       cdn11,
+      fileId,
       rects: ratios.map(({ name }, index) => ({ ratio: name, ...crops[index] })),
     }
   }
@@ -489,6 +493,7 @@ export class WeixinAdapter extends CodeAdapter {
       [-206]: '服务负荷过大，请稍后重试',
       [200002]: '参数错误，请注意备份内容后重试',
       [200003]: '登录态超时，请重新登录',
+      [200004]: '微信拒绝了请求来源（错误码 200004），请在公众号后台手动保存草稿',
       [412]: '图文中含非法外链',
       [62752]: '可能含有具备安全风险的链接，请检查',
       [64502]: '你输入的微信号不存在',

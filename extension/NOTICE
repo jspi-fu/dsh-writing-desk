@@ -3,7 +3,9 @@ Copyright (c) 2026 dsh-writing-desk contributors
 
 This directory contains a modified copy of Wechatsync v2 (version 2.0.10,
 commit 1230678434e180697e288106d9a9a4e11d84a028) as the build base for
-DSwritesync. See UPSTREAM.md for the exact upstream baseline.
+DSwritesync, plus upstream v2 commits up to
+9bbf9572e31e16b7a79342f361974031116d41fb (2026-12-01) merged by content.
+See UPSTREAM.md for the exact upstream baseline and the per-commit record.
 
 Upstream project: https://github.com/wechatsync/Wechatsync
 Upstream copyright: Copyright (c) Wechatsync contributors
@@ -26,6 +28,12 @@ DSwritesync modifications (since the vendored baseline):
 - Chinese/English UI localization.
 - Removed the in-extension editor; kept platform adapters, CMS, sync dialog,
   page-level FAB and the WeChat sync overlays.
+- Upstream sync (2026-12-04): added the SSPAI adapter and its Workbench
+  registry entries, a WebP-to-PNG/JPEG upload converter shared with the
+  Aliyun adapter, the WeChat error code 200004 message, and cover `fileid0`
+  binding in the WeChat draft (adapted to this fork's own crop pipeline).
+  Upstream source comments were dropped to match this repository's
+  comment-free convention; GPL headers and copyright notices are unchanged.
 
 All of these modifications are released under GPL-3.0 as part of this
 directory.

@@ -1,6 +1,6 @@
 export const PLATFORMS = ['公众号', '小红书', '知乎']
 
-export const MAX_DISPATCH_TARGETS = 20
+export const MAX_DISPATCH_TARGETS = 24
 export const BRIDGE_ADAPTERS = {
   weixin: '公众号',
   zhihu: '知乎',
@@ -21,5 +21,6 @@ export const BRIDGE_ADAPTERS = {
   cnblogs: '博客园',
   eastmoney: '东方财富',
   aliyun: '阿里云开发者社区',
+  sspai: '少数派',
   xiaohongshu: '小红书',
 }

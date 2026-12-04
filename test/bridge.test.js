@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { digestInbox, digestReceipts, bridgeStatus, touchHeartbeat, writePublishTask, writeCatalog, bridgePaths, normalizeCaptureUrl } from '../src/bridge.js'
 import { CHUNK_B64, createCore } from '../native/helper.mjs'
-import { BRIDGE_ADAPTERS } from '../src/platforms.js'
+import { BRIDGE_ADAPTERS, MAX_DISPATCH_TARGETS } from '../src/platforms.js'
 import { applyOps } from '../src/ops.js'
 import { Store } from '../src/store.js'
 
@@ -378,29 +378,33 @@ test('投递目标快照让自建站可投递,回执记下站点显示名', asyn
   assert.equal(row.warning, undefined, '空白提示不写入投递历史')
 })
 
-test('20 个不同目标均可落账，超额不入队，新摘要会检查第十一项', async () => {
-  const paths = bridgePaths(), platforms = Object.keys(BRIDGE_ADAPTERS)
-  const site = 'cms_qa_over_limit'
+test('整批目标均可落账，超出一个即不入队，新摘要会检查第十一项', async () => {
+  const paths = bridgePaths(), adapters = Object.keys(BRIDGE_ADAPTERS)
+  const sites = Array.from({ length: MAX_DISPATCH_TARGETS - adapters.length }, (_, i) => `cms_qa_limit_${i}`)
+  const platforms = [...adapters, ...sites]
+  const extra = 'cms_qa_limit_extra'
   await mkdir(paths.root, { recursive: true })
-  await writeFile(paths.targets, JSON.stringify({ cms: [{ id: site, name: '合成站', type: 'wordpress', connected: true }] }))
+  await writeFile(paths.targets, JSON.stringify({
+    cms: [...sites, extra].map(id => ({ id, name: '合成站', type: 'wordpress', connected: true })),
+  }))
   const itemId = (await store.mutate('合成作品', draft => ({ state: draft, workId: applyOps(draft, [{ op: 'create_work', title: '平台上限' }]).receipts[0].target }))).workId
   const task = await writePublishTask({ itemId, platforms: [...platforms, platforms[0], 'untrusted'] })
   assert.deepEqual(task.platforms, platforms)
   const queued = await readdir(paths.outbox)
-  await assert.rejects(writePublishTask({ itemId, platforms: [...platforms, site] }), /20/)
+  await assert.rejects(writePublishTask({ itemId, platforms: [...platforms, extra] }), /每批最多投递/)
   assert.deepEqual(await readdir(paths.outbox), queued)
   const id = task.operationId, file = join(paths.receipts, `dispatch-${id}.json`)
-  const results = platforms.map((platform, i) => ({ platform, ok: i % 2 === 0 }))
+  const results = task.platforms.map((platform, i) => ({ platform, ok: i % 2 === 0 }))
   const write = rows => writeFile(file, JSON.stringify({ operationId: id, itemId, results: rows }))
   await write([{ platform: 'untrusted', ok: true }, { platform: platforms[0], ok: 'true' }, ...results])
   await digestReceipts(store)
   const history = async () => (await store.read()).works.find(w => w.id === itemId).publication.dispatches
   assert.deepEqual((await history()).map(({ platform, ok, operationId }) => ({ platform, ok, operationId })), results.map(row => ({ ...row, operationId: id })))
-  assert.equal((await history())[10].platform, platforms[10])
+  assert.equal((await history())[10].platform, results[10].platform)
   await write(results.map((row, i) => i === 10 ? { ...row, ok: !row.ok } : row))
   await digestReceipts(store)
   assert.ok((await readdir(paths.receipts)).includes(`dispatch-${id}.json.failed`), '改动第十一项也应当拒绝')
-  assert.equal((await history()).length, 20)
+  assert.equal((await history()).length, MAX_DISPATCH_TARGETS)
 })
 
 test('旧版有十行摘要的长回执可重放，但不能据此补录尾部', async () => {
@@ -508,15 +512,16 @@ test('去重只作用于收进来源的卡片,手动建的卡不挡新收进', a
   assert.ok(!receipt.duplicate, '手动卡不算重复')
 })
 
-test('适配器清单覆盖 20 个内容平台(排除 zip-download)', () => {
+test('适配器清单覆盖 21 个内容平台(排除 zip-download)', () => {
   assert.deepEqual(Object.keys(BRIDGE_ADAPTERS).sort(), [
     '51cto', 'aliyun', 'baijiahao', 'bilibili', 'cnblogs', 'csdn', 'douban',
-    'eastmoney', 'imooc', 'juejin', 'oschina', 'segmentfault', 'sohu', 'weibo',
-    'weixin', 'woshipm', 'xiaohongshu', 'xueqiu', 'yuque', 'zhihu',
+    'eastmoney', 'imooc', 'juejin', 'oschina', 'segmentfault', 'sohu', 'sspai',
+    'weibo', 'weixin', 'woshipm', 'xiaohongshu', 'xueqiu', 'yuque', 'zhihu',
   ])
   assert.equal(BRIDGE_ADAPTERS['51cto'], '51CTO')
   assert.equal(BRIDGE_ADAPTERS.woshipm, '人人都是产品经理')
   assert.equal(BRIDGE_ADAPTERS.aliyun, '阿里云开发者社区')
+  assert.equal(BRIDGE_ADAPTERS.sspai, '少数派')
   assert.equal(BRIDGE_ADAPTERS.xiaohongshu, '小红书')
 })
 

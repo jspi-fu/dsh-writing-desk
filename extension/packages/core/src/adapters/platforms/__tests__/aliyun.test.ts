@@ -268,4 +268,55 @@ describe('AliyunAdapter', () => {
     expect(rulesDuringWrites.every((count) => count > 0)).toBe(true)
     expect(active.size).toBe(0)
   })
+
+  it('WebP 图片先转成 PNG 再上传,文件名同步改成 png', async () => {
+    const closeBitmap = vi.fn()
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 2, height: 2, close: closeBitmap }))
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        constructor(readonly width: number, readonly height: number) {}
+        getContext() {
+          return { drawImage: vi.fn() }
+        }
+        async convertToBlob({ type }: { type: string }) {
+          return new Blob([new Uint8Array([137, 80, 78, 71])], { type })
+        }
+      }
+    )
+    let uploadedName = ''
+    let uploadedSize = 0
+    let uploadedType = ''
+    const webp = new Blob([new Uint8Array([82, 73, 70, 70])], { type: 'image/webp' })
+    port.fetch.mockImplementation(async (url: string, options?: RequestInit) => {
+      const path = new URL(url).pathname
+      if (path === '/article/new') return new Response(editorHtml)
+      if (path.endsWith('/getImageUploadUrl')) {
+        const body = JSON.parse(options!.body as string)
+        uploadedName = body.imageName
+        uploadedSize = body.imageSize
+        return json({
+          success: true,
+          data: {
+            uploadUrl: 'https://test-bucket.oss-cn-hangzhou.aliyuncs.com/test.png?signature=test',
+            imageUrl: 'https://ucc.alicdn.com/test.png',
+            header: { 'content-type': 'image/png', 'x-oss-meta-author': 'test-author' },
+          },
+        })
+      }
+      if (options?.method === 'PUT') {
+        uploadedType = (options.body as Blob).type
+        return new Response(null, { status: 200 })
+      }
+      throw new Error('Unexpected test request: ' + path)
+    })
+
+    await expect(adapter.uploadImage(webp, 'photo.webp')).resolves.toBe('https://ucc.alicdn.com/test.png')
+
+    expect(uploadedType).toBe('image/png')
+    expect(uploadedName).toBe('photo.png')
+    expect(uploadedSize).toBe(4)
+    expect(closeBitmap).toHaveBeenCalledTimes(1)
+    vi.unstubAllGlobals()
+  })
 })

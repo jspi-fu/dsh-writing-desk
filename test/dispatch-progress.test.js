@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { acceptDispatchGroup, beginDispatch, canQueueDispatch, dispatchGroups, observeDispatchReceipts } from '../client/dispatch-progress.js'
+import { MAX_DISPATCH_TARGETS } from '../src/platforms.js'
 
 const platforms = ['zhihu', 'weixin', 'cms_qa']
 const stages = rows => Object.fromEntries(rows.map(row => [row.platform, row.status]))
@@ -13,8 +14,8 @@ test('one HTML request for WeChat, one Markdown request for every other selected
   assert.deepEqual(dispatchGroups([]), [])
 })
 
-test('twenty distinct targets fit the history, counting unresolved earlier submissions', () => {
-  const ids = Array.from({length: 20}, (_, i) => `cms_${i}`)
+test('a whole batch of distinct targets fits the history, counting unresolved earlier submissions', () => {
+  const ids = Array.from({length: MAX_DISPATCH_TARGETS}, (_, i) => `cms_${i}`)
   assert.equal(canQueueDispatch([], [...ids, ids[0]]), true)
   assert.equal(canQueueDispatch([], [...ids, 'extra']), false)
   const prior = beginDispatch([], ['already'])

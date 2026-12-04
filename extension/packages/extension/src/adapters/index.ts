@@ -30,6 +30,7 @@ import {
   ZipDownloadAdapter,
   EastmoneyAdapter,
   AliyunAdapter,
+  SspaiAdapter,
 } from '@wechatsync/core'
 
 const privateModules = import.meta.glob<Record<string, unknown>>(
@@ -78,6 +79,7 @@ const ADAPTER_CLASSES: AdapterConstructor[] = [
   ZipDownloadAdapter,
   EastmoneyAdapter,
   AliyunAdapter,
+  SspaiAdapter,
   ...getPrivateAdapters(),
 ]
 

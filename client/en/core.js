@@ -231,6 +231,7 @@ export const CORE = {
   '博客园': 'Cnblogs',
   '东方财富': 'Eastmoney',
   '阿里云开发者社区': 'Alibaba Cloud Developer Community',
+  '少数派': 'SSPAI',
   '{n} 字': '{n} characters',
   '成稿': 'Produce',
   '保存作品': 'Save work',
