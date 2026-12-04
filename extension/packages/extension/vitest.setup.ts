@@ -1,13 +1,7 @@
-/**
- * Chrome API Mock
- * 用于在 Node.js 环境下测试 Chrome 扩展代码
- */
 import { vi, beforeEach } from 'vitest'
 
-// 内存存储，模拟 chrome.storage.local
 const mockStorage: Record<string, any> = {}
 
-// Mock chrome API
 const chromeMock = {
   runtime: {
     sendMessage: vi.fn(),
@@ -47,10 +41,8 @@ const chromeMock = {
   },
 }
 
-// 挂载到全局
 ;(global as any).chrome = chromeMock
 
-// Mock adapterRegistry（用于测试 adapters/index.ts）
 interface MockPlatformMeta {
   id: string
   name: string
@@ -71,7 +63,6 @@ const mockAdapterRegistry = {
   runtime: null as any,
 }
 
-// Mock @wechatsync/core 模块
 vi.mock('@wechatsync/core', () => ({
   adapterRegistry: {
     setRuntime: vi.fn((runtime: any) => {
@@ -93,7 +84,6 @@ vi.mock('@wechatsync/core', () => ({
   },
 }))
 
-// Mock runtime
 vi.mock('../src/runtime/extension', () => ({
   createExtensionRuntime: vi.fn(() => ({
     fetch: vi.fn(),
@@ -102,7 +92,6 @@ vi.mock('../src/runtime/extension', () => ({
   })),
 }))
 
-// Mock logger
 vi.mock('../src/lib/logger', () => ({
   createLogger: vi.fn(() => ({
     debug: vi.fn(),
@@ -112,12 +101,9 @@ vi.mock('../src/lib/logger', () => ({
   })),
 }))
 
-// 导出以便测试中使用
 export { chromeMock, mockStorage, mockAdapterRegistry }
 
-// 每个测试前重置
 beforeEach(() => {
   vi.clearAllMocks()
-  // 清空 mock storage
   Object.keys(mockStorage).forEach(key => delete mockStorage[key])
 })

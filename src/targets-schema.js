@@ -1,7 +1,3 @@
-// 投递目标快照的协议形状(ADR 0017):扩展写、本地助手落盘、宿主读。
-// 两侧共用这一份 id 白名单、长度上限与 CMS 协议清单,避免各写一遍再漂移。
-// 零依赖:helper.mjs 与 src/targets.js 都直接 import,不牵进任何一侧的模块图。
-
 export const CMS_PROTOCOLS = ['wordpress', 'typecho', 'metaweblog']
 
 const MAX_PLATFORMS = 50
@@ -21,11 +17,6 @@ function safeId(value) {
   return typeof value === 'string' && SAFE_ID.test(value) ? value : ''
 }
 
-/**
- * 把任意输入折算成只含白名单字段的快照。密码、cookie 与快照外的字段一律丢弃;
- * 不是对象时返回 null。
- * @returns {null|{at: string, platforms: Array, cms: Array, hidden: string[]}}
- */
 export function sanitizeTargetSnapshot(body) {
   if (!isRecord(body)) return null
 

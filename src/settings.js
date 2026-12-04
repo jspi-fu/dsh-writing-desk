@@ -1,12 +1,7 @@
-// 工作台设置。写作与生图都发生在创作会话侧(ADR 0006),插件只剩界面语言与导出位置。
-// 语言偏好独立存放,文件权限 600,也不会返回给浏览器之外的地方。
 import { chmod, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tr } from './i18n.js'
 
-// autoArchive：发布时是否自动进归档页（ADR 0023）。发布时固化到 publication.autoArchived，之后切开关不追溯移动作品。
-// defaultTheme：新作品默认用哪套模板（ADR 0024），空串表示用内置默认套。
-// accountName/accountAvatar：预览阅读视图头部的默认署名；作品自己填了 accountName 就用它。
 const DEFAULTS = { language: 'auto', exportDir: '', autoArchive: true, defaultTheme: '', accountName: '烨笙总Yes', accountAvatar: '' }
 
 export class Settings {
@@ -16,10 +11,8 @@ export class Settings {
   }
 
   async read() {
-    // 每次都读文件：桌面版和 Web 版可能同时运行
     try {
       const saved = JSON.parse(await readFile(this.file, 'utf8'))
-      // 旧设置里的生图/分镜等字段随流水线退役,读取时直接丢掉
       this.value = {
         language: ['auto', 'zh', 'en'].includes(saved.language) ? saved.language : 'auto',
         exportDir: typeof saved.exportDir === 'string' ? saved.exportDir : '',
@@ -55,7 +48,6 @@ export class Settings {
   }
 }
 
-/** 发给浏览器的版本。 */
 export function publicSettings(settings) {
   return {
     language: settings.language,

@@ -1,5 +1,3 @@
-// 浏览器侧的状态：Host 状态的本地镜像，加上只属于界面的选中、视图等。
-// 成稿发生在 DSH 创作会话(ADR 0006),这里只剩数据镜像、路由调用与界面状态。
 import React from 'react'
 import { lang, setLanguagePreference, t } from './i18n.js'
 import { deleteWorkDraft } from './work-save.js'
@@ -9,15 +7,11 @@ const BASE = 'writing-desk/'
 let snapshot = {
   state: null, canUndo: false, error: null,
   view: 'home', workId: null, query: '', kindFilter: 'all',
-  // 灵感墙自己的一行筛选:搜索、排序、标签抽屉,和内容页的 query 不共用
   wallQuery: '', wallSort: 'new', wallTagsOpen: false, capsuleAdd: null,
   capsuleId: null, tagFilter: null, selection: null, menu: null,
   settings: null, settingsOpen: false, toast: null, capture: null, dialog: null,
-  // 风格页的提炼面板:哪个页签打开着,以及从发布处带过来的作品(ADR 0028)
   distill: null, distillWorkIds: null,
 }
-// getSnapshot 稳定性:useDesk 选择器缺字段时回落到这同一个数组引用,
-// 每次返回新 [] 会让 useSyncExternalStore 认为快照一直在变,触发 React #185 无限渲染
 export const EMPTY_LIST = []
 const listeners = new Set()
 let workFlush = null
@@ -54,7 +48,6 @@ async function request(path, body) {
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    // 冲突(409)要靠 status 与 data.rev 区分「在别处更新过」,不能只留一句话
     const error = new Error(data.error || t('请求失败（{status}）', { status: res.status }))
     error.status = res.status
     error.data = data
@@ -82,7 +75,6 @@ export function report(err, options = {}) {
 
 export async function loadDesk() {
   try {
-    // 先读设置拿到语言偏好，示例数据按这个语言返回
     const settings = await request('settings')
     setLanguagePreference(settings.language)
     const data = await request('state')
@@ -92,11 +84,6 @@ export async function loadDesk() {
   }
 }
 
-/**
- * 只要最新状态、不动设置与界面状态。提醒横幅每 30 秒用它把别处的改动同步过来
- * (跨窗口 + 会话写回都靠这个 3 秒轮询之外的补拉),失败静默——提醒丢一次不致命,
- * 下一次 tick 会重来,不要用 toast 打断用户。
- */
 export async function refreshState() {
   try {
     const data = await request('state')
@@ -110,7 +97,6 @@ export async function refreshState() {
 export async function dispatchOps(ops, { label = t('操作'), undoable = true, silent = false, quiet = false, retry = null } = {}) {
   try {
     const data = await request('ops', { ops, label, undoable })
-    // 整批失败时没有产生撤销记录,canUndo 保持原值——否则 Ctrl+Z 撤的是上一条无关操作
     if (!Array.isArray(data?.receipts) || !Array.isArray(data?.errors)) throw new Error(t('未收到保存回执，请先核对再操作。'))
     if (data.state) setDesk({ state: data.state, canUndo: data.errors.length ? snapshot.canUndo : (undoable || snapshot.canUndo) })
     if (!quiet && data.errors?.length) toast(data.errors[0], { error: true, details: data.errors, retry })
@@ -140,11 +126,9 @@ export async function undo() {
 }
 
 export function openItem(id) {
-  // 点卡=编辑:所有素材都进统一编辑对话框(ADR 0007),没有第二种打开方式
   setDesk({ capture: { mode: 'edit', id } })
 }
 
-// 作品编辑器(ADR 0014/0015):作品的唯一人工入口。素材本身仍走统一编辑对话框(ADR 0007)。
 export function openWork(id) {
   setDesk(s => {
     markSeen(id, readWorkRev(s.state, id))
@@ -160,8 +144,6 @@ function readWorkRev(state, workId) {
   return (state?.works ?? []).find(work => work.id === workId)?.current?.rev ?? 0
 }
 
-// 已读水位:作品 id → 打开时看到的 rev。只服务作品页那个「会话又写回了一版」的细环,
-// 不再有签收动作(ADR 0023)。键名沿用旧称 writing-desk-intake——改名等于把所有人已读水位清零。
 function readSeen() {
   try {
     const raw = JSON.parse(localStorage.getItem('writing-desk-intake') ?? '{}')
@@ -180,10 +162,9 @@ function markSeen(id, rev) {
   const seen = readSeen()
   if ((seen[id] ?? 0) >= rev) return
   seen[id] = rev
-  try { localStorage.setItem('writing-desk-intake', JSON.stringify(seen)) } catch { /* 隐私模式等存不进就当作没看过 */ }
+  try { localStorage.setItem('writing-desk-intake', JSON.stringify(seen)) } catch {  }
 }
 
-// 胶囊对话框:重命名、看成员、解散
 export function openCapsule(id) {
   setDesk({ capsuleId: id })
 }
@@ -192,7 +173,6 @@ export function closeCapsule() {
   setDesk({ capsuleId: null })
 }
 
-// 右键菜单:一个全局实例,坐标相对 .md-root,避免被画布/浮层的容器裁掉
 export function openMenu(at, items) {
   setDesk({ menu: { x: at.x, y: at.y, anchor: at.anchor ?? null, align: at.align ?? 'end', items } })
 }
@@ -201,7 +181,6 @@ export function closeMenu() {
   setDesk({ menu: null })
 }
 
-// 画布多选:Shift+点选灵感或胶囊,凑一批引用到对话;清除后收回
 export function toggleSelect(kind, id) {
   setDesk(s => {
     const key = kind === 'capsule' ? 'capsules' : 'items'
@@ -247,7 +226,6 @@ export async function saveSettings(payload) {
   }
 }
 
-// 交接三件套:保存文件夹 / 打开文件夹 / 导出发布包,都落在 Host 的 work/* 路由上(ADR 0013)
 export async function pickFolder(initial = '') {
   try {
     return await request('pick-folder', { initial })
@@ -257,10 +235,7 @@ export async function pickFolder(initial = '') {
   }
 }
 
-// 发布交接(工单 #9):浏览器侧渲染 HTML 后写 outbox,回执由 host 消化成发布记录。
 
-// 投递目标(ADR 0017):扩展上报的登录态与自建站快照;读不到就返回 null,
-// 发布对话框退回静态平台表。只读,不写 Store。
 export async function fetchDispatchTargets() {
   try {
     const data = await request('bridge/targets')
@@ -270,16 +245,11 @@ export async function fetchDispatchTargets() {
   }
 }
 
-// 一键投递(ADR 0009/0012):发布包导出后把任务写进 outbox,本地助手(NM)分片下发浏览器扩展,
-// 扩展只到草稿箱;回执由 host 消化成 publication.dispatches,成功即发布(ADR 0023)。
-// html 与 snapshot 都由编辑器侧按同一份当前稿渲染/采集后送来(ADR 0024):宿主不渲染。
 export async function dispatchPublish(id, platforms, html, snapshot, extras) {
   try {
     const body = { id, platforms }
     if (typeof html === 'string' && html) body.html = html
     if (snapshot && typeof snapshot === 'object') body.snapshot = snapshot
-    // 封面/摘要这类不入作品字段的载荷走顶层 extras(ADR 0026):放进 snapshot 会被
-    // 宿主的字段白名单剥掉,根本到不了发布任务。
     if (extras && typeof extras === 'object') Object.assign(body, extras)
     const data = await request('work/dispatch', body)
     const state = data?.state
@@ -295,7 +265,6 @@ export async function dispatchPublish(id, platforms, html, snapshot, extras) {
   }
 }
 
-// 成稿(ADR 0013):点「成稿」当场建一篇空作品;同一批素材可反复成稿,旧作品都留着。
 export async function createWork(input) {
   try {
     const data = await request('ops', { ops: [{ op: 'create_work', ...input }], label: t('成稿') })
@@ -320,8 +289,6 @@ function workReceipt(data, id) {
     || typeof receipt.text !== 'string' || !receipt.text.trim() || !Array.isArray(data.state?.works)) throw new Error(t('提交未确认，请先核对'))
   return receipt
 }
-
-// 自动保存(ADR 0014):只写当前稿、静默;409 原样交给编辑器弹冲突横幅,绝不擅自覆盖。
 export async function saveWorkFields(workId, fields, { silent = true } = {}) {
   try {
     if (!Number.isSafeInteger(fields.rev) || fields.rev < 0 || !Number.isSafeInteger(fields.rev + 1)) throw new Error(t('提交未确认，请先核对'))
@@ -359,22 +326,18 @@ export function deleteWork(workId) {
   })
 }
 
-// 手动归档(ADR 0023):「这篇我不打算发了」。归档是派生视图,这一下只写 archivedAt,
-// 不碰当前稿、不动 rev,所以也不需要乐观锁。
 export async function archiveWork(workId) {
   const data = await dispatchOps([{ op: 'archive_work', id: workId }], { label: t('归档作品') })
   return Boolean(data && !data.errors?.length)
 }
 
-// 创作会话指针(ADR 0014):只存 ID;风格学习靠它回读转录。丢一次不致命,静默。
 export async function linkWorkSession(workId, sessionId) {
   if (!workId || !sessionId) return
   try {
     await request('ops', { ops: [{ op: 'link_work_session', id: workId, sessionId }], label: t('记录创作会话'), undoable: false })
-  } catch { /* 指针只是风格学习的线索,失败不打断创作 */ }
+  } catch {  }
 }
 
-// 设置页桥接区块:读 NM 配对状态与队列计数。
 export async function fetchBridgeStatus() {
   return request('bridge/status')
 }
@@ -417,8 +380,6 @@ export async function captureUrl(url, extra = {}) {
   }
 }
 
-// 粘链接时的预读:只取标题/简介/封面/站点名,不落库。
-// 用户可能还在打半个地址,失败就静默返回 null,不弹错。
 export async function previewUrl(url) {
   try {
     return await request('preview-url', { url })
@@ -428,7 +389,6 @@ export async function previewUrl(url) {
 }
 
 export async function uploadFile(file) {
-  // 文件名走请求头,Host 靠扩展名决定收不收(图片/视频之外的文档也能收)
   const res = await fetch(`${BASE}upload`, { method: 'POST', headers: { 'content-type': file.type || 'application/octet-stream', 'x-writing-desk-lang': lang(), 'x-writing-desk-name': encodeURIComponent(file.name) }, body: file })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw Object.assign(new Error(data?.error || t('上传失败')), { retryable: res.status === 413 || res.status === 415 })
@@ -436,9 +396,7 @@ export async function uploadFile(file) {
   return data
 }
 
-// 收下(粘贴/拖入)在 take-in.js:去重、批量落库与落点都在那边,desk.js 只留上传原语。
 
-/** 系统文件选择器挑一张图:设置页上传头像用;取消返回 null。 */
 export async function pickImageFile() {
   if (typeof showOpenFilePicker === 'function') {
     try {
@@ -449,7 +407,6 @@ export async function pickImageFile() {
       throw err
     }
   }
-  // 没有文件系统访问 API 的环境退回 <input type=file>:临时对象,选完即弃
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
@@ -459,7 +416,6 @@ export async function pickImageFile() {
   })
 }
 
-// 只抓正文不调模型(ADR 0006):风格提炼的文字由这里取,之后投给创作会话。
 export async function harvestText(urls) {
   return request('harvest-text', { urls })
 }

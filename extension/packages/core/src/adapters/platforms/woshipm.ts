@@ -1,6 +1,3 @@
-/**
- * 人人都是产品经理 (woshipm.com) 适配器
- */
 import { CodeAdapter, type ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 import type { PublishOptions } from '../types'
@@ -17,7 +14,6 @@ export class WoshipmAdapter extends CodeAdapter {
     capabilities: ['article', 'draft', 'image_upload'],
   }
 
-  /** 预处理配置: 人人都是产品经理使用 HTML 格式 */
   readonly preprocessConfig = {
     outputFormat: 'html' as const,
     removeEmptyLines: true,
@@ -25,7 +21,6 @@ export class WoshipmAdapter extends CodeAdapter {
 
   private jltoken: string = ''
 
-  /** 人人都是产品经理 API 需要的 Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: '*://woshipm.com/wp-admin/admin-ajax.php*',
@@ -46,7 +41,6 @@ export class WoshipmAdapter extends CodeAdapter {
 
   async checkAuth(): Promise<AuthResult> {
     try {
-      // 1. 先获取用户页面以获取 uid
       const pageResponse = await this.runtime.fetch('https://www.woshipm.com/writing', {
         method: 'GET',
         credentials: 'include',
@@ -54,14 +48,12 @@ export class WoshipmAdapter extends CodeAdapter {
 
       const pageText = await pageResponse.text()
 
-      // 从页面提取 jltoken: "jltoken":"xxx"
       const jltokenMatch = pageText.match(/"jltoken"\s*:\s*"([^"]+)"/)
       if (jltokenMatch) {
         this.jltoken = jltokenMatch[1]
         logger.debug('Found jltoken')
       }
 
-      // 从页面提取 uid: var userSettings = {"url":"\/","uid":"1585",...}
       const uidMatch = pageText.match(/var\s+userSettings\s*=\s*\{[^}]*"uid"\s*:\s*"(\d+)"/)
       if (!uidMatch) {
         return { isAuthenticated: false }
@@ -69,7 +61,6 @@ export class WoshipmAdapter extends CodeAdapter {
 
       const uid = uidMatch[1]
 
-      // 2. 调用 profile API 验证登录状态
       const response = await this.runtime.fetch(
         `https://www.woshipm.com/api2/user/profile?uid=${uid}`,
         {
@@ -87,7 +78,7 @@ export class WoshipmAdapter extends CodeAdapter {
           userInfoVo?: {
             uid?: number
             nickName?: string
-            avartar?: string  // API typo: avartar instead of avatar
+            avartar?: string
           }
         }
       }
@@ -112,8 +103,6 @@ export class WoshipmAdapter extends CodeAdapter {
     return this.withHeaderRules(this.HEADER_RULES, async () => {
       logger.info('Starting publish...')
 
-      // 1. 使用预处理好的 HTML（Content Script 已处理代码块、图片、特殊标签等）
-      // 人人都是产品经理使用 HTML 格式
       const images = await this.processImagesWithReport(
         article.html || '',
         (src) => this.uploadImageByUrl(src),
@@ -123,7 +112,6 @@ export class WoshipmAdapter extends CodeAdapter {
         }
       )
 
-      // 4. 创建草稿
       const createResponse = await this.runtime.fetch(
         'https://www.woshipm.com/wp-admin/admin-ajax.php',
         {
@@ -141,7 +129,6 @@ export class WoshipmAdapter extends CodeAdapter {
         }
       )
 
-      // 检查响应状态和内容
       const responseText = await createResponse.text()
       logger.debug('Create draft response:', createResponse.status, responseText.substring(0, 300))
 
@@ -171,16 +158,10 @@ export class WoshipmAdapter extends CodeAdapter {
     }))
   }
 
-  /**
-   * 通过 Blob 上传图片（覆盖基类方法）
-   */
   async uploadImage(file: Blob, filename?: string): Promise<string> {
     return this.uploadImageBinaryInternal(file, filename || 'image.png')
   }
 
-  /**
-   * 通过 URL 上传图片
-   */
   protected async uploadImageByUrl(src: string): Promise<ImageUploadResult> {
     const response = await fetch(src, { credentials: 'omit', signal: AbortSignal.timeout(30_000) })
     if (!response.ok) throw new Error(`图片读取失败：${response.status}`)
@@ -189,9 +170,6 @@ export class WoshipmAdapter extends CodeAdapter {
     return { url }
   }
 
-  /**
-   * 上传图片 (二进制方式) - 内部使用
-   */
   private async uploadImageBinaryInternal(file: Blob, filename: string): Promise<string> {
     const formData = new FormData()
     formData.append('action', 'wpuf_insert_image')
@@ -227,9 +205,6 @@ export class WoshipmAdapter extends CodeAdapter {
     throw new Error(data.error || 'Failed to upload image')
   }
 
-  /**
-   * 从 URL 提取文件名
-   */
   private getFilenameFromUrl(url: string): string {
     try {
       const pathname = new URL(url).pathname

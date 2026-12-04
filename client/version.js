@@ -1,4 +1,3 @@
-// 版本提示：问 Host 有没有新版本，有就在顶栏和设置里显出来。
 import React from 'react'
 
 const NPM_URL = 'https://www.npmjs.com/package/dsh-writing-desk'
@@ -20,7 +19,6 @@ async function fetchVersion() {
   return res.json()
 }
 
-/** 读一次版本信息：一小时内直接给缓存，失败的下次再来。 */
 export async function readVersionInfo() {
   if (fresh()) return cache
   if (!inflight) {
@@ -33,7 +31,6 @@ export async function readVersionInfo() {
   return cache
 }
 
-/** 订阅版本信息；失败时半分钟后再试，最多五次，之后安静下来。 */
 export function useVersionInfo() {
   const [info, setInfo] = React.useState(cache)
   React.useEffect(() => {
@@ -55,7 +52,6 @@ export function useVersionInfo() {
   return info
 }
 
-/** 有新版本时给 npm 页面，那儿写着升级命令；没有就返回 null。 */
 export function updateUrl(info) {
   return info?.updateAvailable ? NPM_URL : null
 }

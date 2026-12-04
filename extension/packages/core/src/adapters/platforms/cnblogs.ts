@@ -1,6 +1,3 @@
-/**
- * 博客园 (cnblogs.com) 适配器
- */
 import { CodeAdapter, type ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 import type { PublishOptions } from '../types'
@@ -17,14 +14,12 @@ export class CnblogsAdapter extends CodeAdapter {
     capabilities: ['article', 'draft', 'image_upload'],
   }
 
-  /** 预处理配置: 博客园使用 Markdown 格式 */
   readonly preprocessConfig = {
     outputFormat: 'markdown' as const,
   }
 
   private xsrfToken: string | null = null
 
-  /** 博客园 API 需要的 Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: '*://i.cnblogs.com/*',
@@ -44,26 +39,20 @@ export class CnblogsAdapter extends CodeAdapter {
     },
   ]
 
-  /**
-   * 从 cookie 中获取 XSRF-TOKEN
-   */
   private async getXsrfToken(): Promise<string | null> {
     if (this.xsrfToken) {
       return this.xsrfToken
     }
 
     try {
-      // 先访问页面以触发 cookie 设置
       await this.runtime.fetch('https://i.cnblogs.com/posts/edit', {
         method: 'GET',
         credentials: 'include',
       })
 
-      // 使用 cookies API 获取 XSRF-TOKEN
       if (this.runtime.getCookie) {
         logger.debug('Trying to get XSRF-TOKEN via getCookie API...')
 
-        // 尝试不同的域名格式
         const domains = ['i.cnblogs.com', '.cnblogs.com', 'cnblogs.com']
         for (const domain of domains) {
           const value = await this.runtime.getCookie(domain, 'XSRF-TOKEN')
@@ -95,8 +84,6 @@ export class CnblogsAdapter extends CodeAdapter {
 
       const text = await response.text()
 
-      // 解析 HTML 响应获取用户信息
-      // 页面结构: <a href="/u/xxx/"><img class="pfs" src="..."></a>
       const avatarMatch = text.match(/<img[^>]+class="pfs"[^>]+src="([^"]+)"/)
       const linkMatch = text.match(/href="\/u\/([^/]+)\/"/)
 
@@ -123,17 +110,14 @@ export class CnblogsAdapter extends CodeAdapter {
     return this.withHeaderRules(this.HEADER_RULES, async () => {
       logger.info('Starting publish to cnblogs...')
 
-      // 1. Get XSRF-TOKEN
       const xsrfToken = await this.getXsrfToken()
       logger.info('XSRF-TOKEN:', xsrfToken ? `${xsrfToken.substring(0, 20)}...` : 'null')
       if (!xsrfToken) {
         throw new Error('获取 XSRF-TOKEN 失败，请刷新页面后重试')
       }
 
-      // 保存 xsrfToken 供 uploadImageByUrl 使用
       this.xsrfToken = xsrfToken
 
-      // 2. 处理图片上传
       let markdown = article.markdown || ''
       logger.debug('Markdown before processImages:', markdown.substring(0, 200))
 
@@ -148,7 +132,6 @@ export class CnblogsAdapter extends CodeAdapter {
 
       logger.debug('Markdown after processImages:', markdown.substring(0, 200))
 
-      // 3. Build request headers
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         'x-xsrf-token': xsrfToken,
@@ -157,14 +140,13 @@ export class CnblogsAdapter extends CodeAdapter {
       logger.debug('Request headers:', JSON.stringify(headers))
       logger.debug('Markdown content length:', markdown.length)
 
-      // 4. 创建草稿
       const response = await this.runtime.fetch('https://i.cnblogs.com/api/posts', {
         method: 'POST',
         credentials: 'include',
         headers,
         body: JSON.stringify({
           id: null,
-          postType: 2, // 2 = 文章, 1 = 随笔
+          postType: 2,
           accessPermission: 0,
           title: article.title,
           url: null,
@@ -208,12 +190,10 @@ export class CnblogsAdapter extends CodeAdapter {
         }),
       })
 
-      // 检查响应
       const responseText = await response.text()
       logger.debug('Create post response:', response.status, responseText.substring(0, 300))
 
       if (!response.ok) {
-        // 检查是否是认证错误
         if (response.status === 401 || response.status === 403) {
           throw new Error('未登录或登录已过期，请重新登录博客园')
         }
@@ -246,29 +226,22 @@ export class CnblogsAdapter extends CodeAdapter {
     }))
   }
 
-  /**
-   * 上传图片到博客园
-   * 使用新版 CORS 上传接口
-   */
   protected async uploadImageByUrl(src: string): Promise<ImageUploadResult> {
     if (!this.xsrfToken) {
       throw new Error('XSRF-TOKEN 未获取')
     }
 
-    // 下载图片
     const imageResponse = await fetch(src)
     if (!imageResponse.ok) {
       throw new Error('图片下载失败: ' + src)
     }
     const imageBlob = await imageResponse.blob()
 
-    // 构建 FormData
     const formData = new FormData()
     formData.append('image', imageBlob, 'image.png')
     formData.append('app', 'blog')
     formData.append('uploadType', 'Select')
 
-    // 上传图片
     const uploadResponse = await this.runtime.fetch(
       'https://upload.cnblogs.com/v2/images/cors-upload',
       {
@@ -297,7 +270,6 @@ export class CnblogsAdapter extends CodeAdapter {
 
     logger.debug('Image upload parsed response:', JSON.stringify(res))
 
-    // 尝试不同的响应格式
     const imageUrl = res.data || res.url || res.imageUrl || res.src
     if (!imageUrl || typeof imageUrl !== 'string') {
       throw new Error(`图片上传失败: 无法获取图片 URL - ${JSON.stringify(res)}`)

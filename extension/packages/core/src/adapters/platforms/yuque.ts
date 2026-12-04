@@ -1,6 +1,3 @@
-/**
- * 语雀适配器
- */
 import { CodeAdapter, type ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 import type { PublishOptions } from '../types'
@@ -28,10 +25,8 @@ export class YuqueAdapter extends CodeAdapter {
     capabilities: ['article', 'draft', 'image_upload'],
   }
 
-  /** 预处理配置: 语雀使用 Markdown 格式 (转换为 lake) */
   readonly preprocessConfig = {
     outputFormat: 'markdown' as const,
-    // doPreFilter + processDocCode (旧版)
     removeSpecialTags: true,
     removeSpecialTagsWithParent: true,
     processCodeBlocks: true,
@@ -42,7 +37,6 @@ export class YuqueAdapter extends CodeAdapter {
   private csrfToken: string = ''
   private currentPostId: number | null = null
 
-  /** 语雀 API 需要的 Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: '*://www.yuque.com/api/*',
@@ -152,10 +146,8 @@ export class YuqueAdapter extends CodeAdapter {
       const postId = createRes.data.id
       this.currentPostId = postId
 
-      // Use pre-processed markdown content directly
       let markdown = article.markdown || ''
 
-      // Process images in markdown
       markdown = await this.processImages(
         markdown,
         (src) => this.uploadImageByUrl(src),

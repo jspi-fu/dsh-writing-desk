@@ -1,5 +1,3 @@
-// index.json 里版本条目的规则：从 npm registry 的单个包文档里取最新发布。
-// 结构不合格就在这里报错；格式是否合规由 scripts/build-index.mjs 用官方校验器兜底。
 export function latestMarketVersion(registry) {
   const version = registry?.['dist-tags']?.latest
   if (!version) throw new Error('npm registry 上没有 latest 标签')
@@ -20,7 +18,6 @@ export function latestMarketVersion(registry) {
   return { version, publishTimestamp, source: { type: 'npm' }, engines: { dsh: range } }
 }
 
-/** 让已写的 dist-tags 只指向列出的版本；指空了的标签丢掉并提示。 */
 export function reconcileDistTags(plugin, versions, warn = console.warn) {
   const tags = plugin['dist-tags']
   if (tags === undefined) return

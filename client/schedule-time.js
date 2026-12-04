@@ -1,4 +1,3 @@
-/** 统一排期默认时段:今天 20:00 还没过就今天,否则明天 09:00。 */
 export function nextSlot(now = new Date(), day = null) {
   const target = day ? new Date(day) : new Date(now)
   target.setHours(20, 0, 0, 0)

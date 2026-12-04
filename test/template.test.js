@@ -1,5 +1,3 @@
-// 渲染内核的边界(ADR 0026):markdown+令牌 → 全内联样式的自包含 HTML。
-// 断言只看外部行为:内联样式、无 <style>、!important、剥 class/id、协议拒绝、HTML 转义、相对引用不改写、六套回落。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { TEMPLATES, compileTokens, renderArticle, renderInline, renderPage, templateOf } from '../client/template.js'
@@ -9,7 +7,6 @@ test('七套模板 id 与名称一个不少,令牌词表闭合', () => {
   assert.deepEqual(TEMPLATES.map(t => t.name), ['素纸', '衬线', '便签', '杂志', '黑白', '专栏', '手帐拼贴'])
   for (const t of TEMPLATES) {
     assert.ok(t.tokens, `${t.id} 缺令牌`)
-    // 模板只能是令牌对象,不再有裸 CSS 字符串——越轨样式从源头产不出来
     assert.equal(t.css, undefined, `${t.id} 还带着裸 CSS`)
     for (const key of ['ink', 'inkSecondary', 'inkTertiary', 'inkCaption', 'accent', 'fontFamily']) {
       assert.ok(t.tokens[key], `${t.id} 缺令牌 ${key}`)
@@ -43,7 +40,6 @@ test('手帐拼贴:暖棕墨阶、荧光笔 h2、虚线引用、拍立得图卡�
   assert.match(out, /border: 8px solid #fffdf7 !important/, '拍立得白框')
   assert.match(out, /rotate\(-1\.2deg\) !important/, '图片微歪')
   assert.match(out, /border-top: 2px dotted #e0b97d !important/, '点状分割线')
-  // 胶带压图是伪元素,公众号不认——产物里不许出现 content:
   assert.ok(!out.includes('content:'), '伪元素混进了发布产物')
 })
 
@@ -181,10 +177,8 @@ test('renderPage 产出白底文档:doctype、viewport、无宿主变量、图�
   assert.match(page, /background:#ffffff/)
   assert.ok(!page.includes('--dsw-'), '预览文档不该引用宿主 CSS 变量')
   assert.ok(!page.includes('<link'), '预览文档不引外部样式表')
-  // 文档自带的唯一 <style> 只干一件事:藏滚动条(本项目的 UI 规矩)
   assert.match(page, /<style>html\{scrollbar-width:none\}/, 'srcdoc 文档内嵌滚动条隐藏')
   assert.match(page, /src="__HOST__images\/fig-1\.png"/)
-  // 没给 resolveImage 时相对引用原样保留——投递产物不带宿主地址
   const plain = renderPage('![配图](images/fig-1.png)', 'plain')
   assert.match(plain, /src="images\/fig-1\.png"/)
 })
@@ -198,10 +192,8 @@ test('阅读视图头只进预览文档:标题/头像/昵称/日期,发布产物
   assert.match(page, /id="wd-account" data-account="烨笙总"/)
   assert.match(page, /src="data:image\/jpeg;base64,AAA"/)
   assert.match(page, /2026-11-29 17:30/)
-  // 发布形态与无头形态都不带
   assert.ok(!renderInline('正文', 'plain').includes('wd-account'), '发布产物混进了阅读头')
   assert.ok(!renderPage('正文', 'plain').includes('wd-account'), '没给头部信息时不该渲染空头')
-  // 标题里的 HTML 要转义
   const escaped = renderPage('x', 'plain', { title: '<b>&', accountName: 'a"b', dateText: '', avatarUri: '' })
   assert.match(escaped, /&lt;b&gt;&amp;<\/h1>/)
   assert.match(escaped, /data-account="a&quot;b"/)

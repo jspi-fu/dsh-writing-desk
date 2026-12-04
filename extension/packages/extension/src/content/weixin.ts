@@ -1,14 +1,7 @@
-/**
- * 微信公众号文章页 Content Script(ADR 0017)
- *
- * 只保留提取与预处理:通用提取器明确把公众号页交给这里,所以不能连脚本一起删。
- * 页面上的同步 FAB 与 iframe 对话框已退役,收录入口在侧栏。
- */
 import { htmlToMarkdownNative, type PreprocessConfig } from '@wechatsync/core'
 import { preprocessContentDOM, preprocessForPlatform, cloneArticleContent } from '../lib/content-processor'
 
 ;(() => {
-// Respond to popup's article extraction request and preprocessing
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === 'EXTRACT_ARTICLE') {
     const article = extractWeixinArticle()
@@ -34,9 +27,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 })
 
-/**
- * Extract WeChat article from page DOM
- */
 function extractWeixinArticle() {
   const title = document.querySelector('#activity-name')?.textContent?.trim()
   const contentEl = document.querySelector('#js_content')
@@ -45,7 +35,6 @@ function extractWeixinArticle() {
 
   if (!title || !contentEl) return null
 
-  // 保存原始 HTML（微信到微信同步时直接使用，避免代码块格式丢失）
   const rawHtml = contentEl.innerHTML
 
   const clonedContent = cloneArticleContent(contentEl)

@@ -1,10 +1,3 @@
-/**
- * 小红书图文笔记适配器（页面自动化，仅存草稿）。
- *
- * 小红书没有公开的笔记发布 API；这里复用用户已登录的创作者中心页面：
- * 上传图片 → 填标题/正文（标签以 #tag# 文本附在正文）→ 点“暂存离开”。
- * 不点“发布”，也不读取或导出 cookie；签名由创作者页面自身完成。
- */
 import type { Article, AuthResult, PlatformMeta, SyncResult } from '../../../types'
 import type { PlatformAdapter, PublishOptions } from '../../types'
 import type { RuntimeInterface } from '../../../runtime/interface'
@@ -98,7 +91,6 @@ export class XiaohongshuAdapter implements PlatformAdapter {
       Math.max(120, BODY_LIMIT - tagBudget)
     )
 
-    // 产品红线：不自动发布。无论调用方是否要求 draftOnly，都只点“暂存离开”。
     const payload: XhsFillPayload = { title, body, tags, images }
 
     try {
@@ -162,7 +154,6 @@ export class XiaohongshuAdapter implements PlatformAdapter {
   }
 }
 
-/** 封面优先；正文 Markdown/HTML 里的图片依次跟上，去重后保留。 */
 export function collectImageSources(article: Article): string[] {
   const sources: string[] = []
   const cover = resolveImageUrl(article.cover, article.source?.url)
@@ -200,7 +191,6 @@ export function truncateText(text: string, max: number): string {
   return chars.length > max ? chars.slice(0, max).join('') : text
 }
 
-/** 工作台成稿常以 H1 开头；标题已单独填入，正文里同名的首行要剥掉。 */
 export function stripLeadingTitleLine(text: string, title: string): string {
   const lines = text.split('\n')
   let index = 0
@@ -210,7 +200,6 @@ export function stripLeadingTitleLine(text: string, title: string): string {
   return lines.join('\n').replace(/^\s*\n+/, '')
 }
 
-/** Markdown → 小红书正文纯文本。图片语法单独抽取，不进入正文。 */
 export function markdownToNoteText(markdown: string): string {
   if (!markdown) return ''
   return markdown
@@ -281,11 +270,6 @@ function base64FromBytes(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
-/**
- * 在创作者发布页的 MAIN world 执行：上传图片、填标题/正文、插入话题。
- * 必须是自包含函数（executeScript 会序列化其源码），不能引用模块级变量。
- * 发布按钮在 closed shadow root，另由 saveXhsDraft 在 isolated world 点击。
- */
 async function fillXhsNote(payload: XhsFillPayload): Promise<XhsFillResult> {
   const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
   const textOf = (element: Element | null) => (element?.textContent || '').trim()
@@ -324,8 +308,6 @@ async function fillXhsNote(payload: XhsFillPayload): Promise<XhsFillResult> {
 
   function pasteText(editor: HTMLElement, text: string): void {
     editor.focus()
-    // 选中全部后再粘贴：小红书会在标题输入后把标题镜像进编辑器，
-    // 直接追加会让正文重复一次标题。
     const range = document.createRange()
     range.selectNodeContents(editor)
     const selection = window.getSelection()
@@ -361,7 +343,6 @@ async function fillXhsNote(payload: XhsFillPayload): Promise<XhsFillResult> {
       item.click()
       await sleep(250)
     } else {
-      // 没有精确话题时保留可见的 #tag# 文本，不阻塞草稿保存。
       document.execCommand('insertText', false, '#')
       await sleep(100)
     }
@@ -440,7 +421,6 @@ async function fillXhsNote(payload: XhsFillPayload): Promise<XhsFillResult> {
   }
 }
 
-/** 在 isolated world 点击 <xhs-publish-btn> closed shadow root 里的“暂存离开”。 */
 async function saveXhsDraft(): Promise<XhsFillResult> {
   const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
   const textOf = (element: Element | null) => (element?.textContent || '').trim()

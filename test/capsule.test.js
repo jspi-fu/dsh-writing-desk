@@ -1,5 +1,3 @@
-// 胶囊实体与批量改标签的领域测试:与 host.test.js 同一层,直接调用 applyOps / Store,
-// 不启 HTTP、不渲染 UI。胶囊是持久化的命名灵感集合,成员灵感仍独立存在。
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -12,7 +10,6 @@ import { entryTagShelf, tagShelf } from '../client/tags.js'
 
 const NOW = new Date('2026-10-31T15:00:00+08:00')
 
-// 这些领域用例聚焦原始 seed_* 示例；完整 demo 的自动分发与统清在 demo.test.js 单独覆盖。
 function seed() {
   const state = buildSeed(NOW)
   state.items = state.items.filter(row => !row.demo)
@@ -30,10 +27,8 @@ test('拖到一起生成命名胶囊并持久化,成员灵感保持独立', asyn
   assert.deepEqual(capsule.itemIds, ['seed_1', 'seed_2'])
   assert.equal(capsule.id, receipts[0].target)
   assert.ok(capsule.createdAt, '胶囊记下创建时间')
-  // 成员灵感仍独立存在,没有被合并掉
   assert.ok(state.items.some(i => i.id === 'seed_1'))
   assert.ok(state.items.some(i => i.id === 'seed_2'))
-  // 下次打开仍在:落到 state.json,另一个 Store 实例(模拟重开)读得到
   const dir = await mkdtemp(join(tmpdir(), 'writing-desk-capsule-'))
   try {
     const saved = new Store(dir)
@@ -62,7 +57,6 @@ test('胶囊成员必须真实存在、去重、非空;空名字给默认名', (
 
 test('第一条成员既没有标题也没有正文时,胶囊退回默认名', () => {
   const state = seed()
-  // 导入的裸数据可能两个字段都是空的;add_item 自己会补标题,这里直接塞进去模拟
   state.items.push({ id: 'bare', kind: 'note', title: '', body: '', tags: [], createdAt: NOW.toISOString() })
   const { receipts } = applyOps(state, [{ op: 'add_capsule', itemIds: ['bare', 'seed_2'] }])
   const capsule = state.capsules.find(c => c.id === receipts[0].target)
@@ -81,11 +75,9 @@ test('改名与换成员;解散胶囊只删集合关系,成员灵感完整保留
   const { receipts: dissolved, errors } = applyOps(state, [{ op: 'delete_capsule', id }])
   assert.deepEqual(errors, [])
   assert.deepEqual(state.capsules, [], '胶囊整个消失')
-  // 成员原样还在:字段一个没动,可以单独打开
   assert.equal(state.items.find(i => i.id === 'seed_3')?.title, member.title)
   assert.equal(state.items.find(i => i.id === 'seed_3')?.status, member.status)
   assert.ok(dissolved[0].text.includes('周末选题'))
-  // 不存在的胶囊报错
   assert.equal(applyOps(state, [{ op: 'delete_capsule', id }]).errors.length, 1)
   assert.equal(applyOps(state, [{ op: 'update_capsule', id, name: '再改' }]).errors.length, 1)
 })
@@ -161,7 +153,6 @@ test('update_item 改标签同样前进版本,改别的字段不动版本', () =
   assert.equal(state.items.find(i => i.id === 'seed_1').revision, 1, '不动标签就不前进')
 })
 
-// 选题资料架:按标签取用灵感的检索面
 test('tagShelf:标签按使用次数排,同名去重', () => {
   const items = [
     { tags: ['选题', '周末'] },
@@ -208,7 +199,6 @@ test('收下时胶囊已经不在了:就当普通灵感收下,不报错', () => 
   assert.match(receipts[0].text, /记下灵感/)
 })
 
-// 胶囊是一张卡(ADR 0011):排期/状态/发布都按整体走,不含成员各改各的
 test('胶囊排期按整体走:排一张成员,整张胶囊一起排到那一天', () => {
   const state = seed()
   const capsule = applyOps(state, [{ op: 'add_capsule', name: '周末选题', itemIds: ['seed_1', 'seed_2'] }]).receipts.length ? state.capsules[0] : null
@@ -245,19 +235,15 @@ test('胶囊排期设置按整体走:提醒开关镜像到所有成员,「知道
   const members = () => state.items.filter(row => capsule.itemIds.includes(row.id))
   const when = '2026-11-05T09:00:00.000Z'
 
-  // 排期即默认绑定系统提示;用户没关过就有提醒
   applyOps(state, [{ op: 'schedule_item', id: 'seed_1', scheduledAt: when }])
   assert.deepEqual(members().map(row => row.reminder), [true, true])
 
-  // 手动关掉:改哪一行都整张一起关
   applyOps(state, [{ op: 'update_item', id: 'seed_2', reminder: false }])
   assert.deepEqual(members().map(row => row.reminder), [false, false])
 
-  // 自动成稿/自动投递已删除(ADR 0013 修订):排期只剩时间、系统提示与平台
   applyOps(state, [{ op: 'schedule_item', id: 'seed_1', scheduledAt: when, autoProduce: true, autoDispatch: true }])
   assert.deepEqual(members().map(row => [row.autoProduce, row.autoDispatch]), [[undefined, undefined], [undefined, undefined]])
 
-  // 「知道了」一次确认写齐所有成员(一张胶囊只响一条提醒),而且不改撤销栈:没有回执
   const ack = applyOps(state, [{ op: 'ack_reminder', id: 'seed_2' }])
   assert.deepEqual(ack.errors, [])
   assert.deepEqual(ack.receipts, [])
@@ -271,10 +257,8 @@ test('胶囊成稿一次落齐所有成员;不在胶囊里的灵感不被引用'
   const state = seed()
   applyOps(state, [{ op: 'add_capsule', name: '周末选题', itemIds: ['seed_1', 'seed_2'] }])
   const { receipts } = applyOps(state, [{ op: 'create_work', capsuleIds: [state.capsules[0].id] }])
-  // 整堆成稿:所有成员都进作品的来源(ADR 0013)
   const work = state.works.find(row => row.id === receipts[0].target)
   assert.deepEqual(work.sourceItemIds.sort(), ['seed_1', 'seed_2'].sort())
-  // 素材本身不再有成稿与发布状态
   assert.ok(state.items.filter(row => ['seed_1', 'seed_2'].includes(row.id)).every(row => !row.production && !row.publishedAt))
   assert.match(receipts[0].text, /开始成稿/)
   assert.equal(state.items.find(row => row.id === 'seed_3').status, 'idea', '单张灵感不受影响')
@@ -306,7 +290,6 @@ test('示例数据从灵感/待排期开始;迁移把存量示例退回待排期
   assert.equal(own.scheduledAt, '2026-11-03T12:00:00.000Z')
   assert.equal(state.sampleScheduleReset, true)
 
-  // 幂等:用户之后自己排了示例条目,再迁移不该被重新清掉
   sample.scheduledAt = '2026-12-01T12:00:00.000Z'
   sample.status = 'outline'
   migrateState(state)

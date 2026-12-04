@@ -4,9 +4,6 @@ export interface MarkdownImageMatch {
   src: string
 }
 
-/**
- * 解析 Markdown 图片语法，支持可选标题和括号 URL
- */
 export function parseMarkdownImages(markdown: string): MarkdownImageMatch[] {
   const results: MarkdownImageMatch[] = []
   const len = markdown.length

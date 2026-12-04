@@ -1,6 +1,4 @@
-// 英文词典（core）。key 是中文原文，value 是英文。
 export const CORE = {
-  // 侧栏和顶栏
   '图文创作台': 'Writing Desk',
   '工作台导航': 'Desk navigation',
   '灵感（导航）': 'Ideas',
@@ -15,10 +13,8 @@ export const CORE = {
   '重试': 'Retry',
   '正在铺开灵感…': 'Loading your ideas…',
 
-  // 示例数据
   '清空示例数据': 'Clear sample data',
 
-  // 记灵感
   '记下一个灵感': 'New idea',
   '记下灵感': 'Add idea',
   '笔记': 'Note',
@@ -34,7 +30,6 @@ export const CORE = {
   '保留原有': 'Keep the old one',
   '替换链接': 'Replace link',
 
-// 灵感墙（按参考项目的货架口径）
   '搜索灵感': 'Search ideas',
   '清空搜索': 'Clear search',
   '排序：{name}': 'Sort: {name}',
@@ -72,7 +67,6 @@ export const CORE = {
   '说明': 'Caption',
   '这条素材用在哪里、为什么值得留。': 'Where will you use it, and why is it worth keeping?',
 
-  // 胶囊与批量改标签
 
   '胶囊': 'Capsule',
   '胶囊 {name}（{n} 条灵感）': 'Capsule {name} ({n} ideas)',
@@ -97,7 +91,6 @@ export const CORE = {
   '已选 {n} 项': '{n} selected',
   '已选灵感': 'Selected ideas',
 
-  // 会话连接(ADR 0006):引用指针、去创作会话
   '引用素材': 'Reference material',
   '没有可引用的灵感': 'No ideas to reference',
   '没有可提炼的内容': 'Nothing to learn from',
@@ -114,11 +107,9 @@ export const CORE = {
   '已打开创作会话,引用放在了输入框': 'Writing session opened; the references are in the composer',
   '无标题': 'Untitled',
 
-  // 导入收藏弹层（对齐参考项目 StashDock）
   '选择文件，或把文件拖进来': 'Choose files, or drag them in',
   '图片、视频、文档都行；个数不限，单个上限 250MB': 'Images, videos and documents — any number, up to 250MB each',
   '{n} 项未完成': '{n} item(s) did not finish',
-  // 收下(粘贴/拖入,ADR 0011)
   '粘贴的截图 {time}': 'Pasted screenshot {time}',
   '这个已经在灵感里了': 'That one is already in your ideas',
   '收下 {n} 个灵感': 'Took in {n} idea(s)',
@@ -166,7 +157,6 @@ export const CORE = {
   '图文创作台上下文': 'Writing desk context',
   '素材': 'Material',
 
-  // 全局壳、对话框与反馈
   '内容（导航）': 'Content',
   '放弃未保存的修改？': 'Discard unsaved changes?',
   '这些内容还没有保存，关掉后不会保留。': 'These changes are not saved and will be lost if you close.',
@@ -179,7 +169,6 @@ export const CORE = {
   '未收到保存回执，请先核对再操作。': 'No save confirmation received. Check the result before submitting again.',
   '未能读取正文': 'Could not read the page text',
 
-  // 风格提炼与源文件
   '覆盖风格文件？': 'Overwrite the style file?',
   '覆盖规则文件？': 'Overwrite the rules file?',
   '覆盖保存': 'Overwrite and save',
@@ -190,11 +179,9 @@ export const CORE = {
   '日历': 'Calendar', '时间': 'Time', '地点': 'Place', '旅行': 'Travel', '夜色': 'Night',
   '热烈': 'Energy', '星标': 'Star', '图像': 'Image', '视频': 'Video', '生活': 'Life',
 
-  // 示例数据
   '清空示例数据（{n}）': 'Clear sample data ({n})',
   '删除 {n} 条': 'Delete {n}',
 
-  // 排期与提醒
   '今晚 20:00': 'Tonight 20:00',
   '明早 09:00': 'Tomorrow 09:00',
   '自定义': 'Custom',
@@ -208,7 +195,6 @@ export const CORE = {
   '到点会在应用内提醒，不需要每次再打开开关。': 'Reminders appear in the app when due; no switch to enable each time.',
   '{date} 的排期': 'Schedule for {date}',
 
-  // 设置与连接
   '默认排版风格': 'Default layout style',
   '跟随作品': 'Use the work’s style',
   'DSH创作助手': 'DSH Writing Assistant',
@@ -219,9 +205,7 @@ export const CORE = {
   '没连接时，重启 DeepSeek Harness 会自动修复注册。': 'If not connected, restart DeepSeek Harness to repair registration.',
   '迁移这 {n} 组': 'Migrate {n} group(s)',
 
-  // 设置 · 从自媒体工作台迁移
 
-  // 通用
   '取消': 'Cancel',
   '确定': 'Done',
   '保存': 'Save',
@@ -230,7 +214,6 @@ export const CORE = {
   '关闭': 'Close',
   '撤销': 'Undo',
 
-  // 桥接与投递(ADR 0009)
   '掘金': 'Juejin',
   '微博': 'Weibo',
   'B站': 'Bilibili',
@@ -248,7 +231,6 @@ export const CORE = {
   '博客园': 'Cnblogs',
   '东方财富': 'Eastmoney',
   '阿里云开发者社区': 'Alibaba Cloud Developer Community',
-  // 记创作会话与成稿(desk.js 的 op label);词典唯一来源,重复键已被清理
   '{n} 字': '{n} characters',
   '成稿': 'Produce',
   '保存作品': 'Save work',

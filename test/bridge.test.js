@@ -1,5 +1,3 @@
-// 桥接投递箱测试(ADR 0009):采集进灵感墙、发布回执成 dispatches、原子认领互斥、
-// 不可信输入的白名单校验。投递箱目录在临时 DSH_HOME 下,不碰真实用户数据。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
@@ -106,7 +104,6 @@ test('replaceItemId 命中已有灵感时走 update_item,不新增卡片,回执�
   assert.equal(receipt.itemId, before.id)
   assert.equal(receipt.replaced, true)
 
-  // 同一 operationId 原样重投:复用回执,不再改一次卡片
   await dropInbox(replace)
   assert.equal((await digestInbox(store, store.filesDir)).imported, 1)
   state = await store.read()
@@ -149,11 +146,9 @@ test('catalog 原子写出标签去重与 url 映射,结构未变跳过写', asy
     .map(row => [row.url, row.id]))
   assert.deepEqual(first.urls, expectedUrls)
 
-  // 同一结构再写:跳过,时间戳与内容都不变
   assert.equal(await writeCatalog(store), false)
   assert.equal(JSON.parse(await readFile(bridgePaths().catalog, 'utf8')).at, first.at)
 
-  // 新增带标签和链接的灵感后结构变化,必须重写
   await store.mutate('catalog fixture', (draft) => {
     draft.items.unshift({
       id: 'it_catalog', kind: 'web', title: 'catalog fixture', body: '正文',
@@ -215,7 +210,6 @@ test('发布任务写进 outbox,未知平台被过滤', async () => {
   assert.equal(raw.itemId, 'it_x')
   assert.deepEqual(raw.snapshot, snapshot)
 
-  // 封面与摘要(ADR 0026):可选字段,给多少带多少,不给就不出现
   const withCover = await writePublishTask({
     itemId: 'it_c',
     title: '带封面的稿',
@@ -229,9 +223,7 @@ test('发布任务写进 outbox,未知平台被过滤', async () => {
   const rawCover = JSON.parse(await readFile(withCover.file, 'utf8'))
   assert.equal(rawCover.cover, 'images/cover.jpg')
   assert.equal(rawCover.digest, '这是我认真写的摘要')
-  // 每种比例各一块框,矩形两端排序并夹在 0~1
   assert.deepEqual(rawCover.coverCrops, { head: { x1: 0.2, y1: 0.1, x2: 0.6, y2: 0.5 }, card: { x1: 0.1, y1: 0.1, x2: 0.9, y2: 0.9 } })
-  // 只给一块框等于没给:两块都合法才算取景
   const halfCrops = await writePublishTask({
     itemId: 'it_c1',
     title: '缺一块框的稿',
@@ -242,7 +234,6 @@ test('发布任务写进 outbox,未知平台被过滤', async () => {
     coverCrops: { head: { x1: 0.2, y1: 0.2, x2: 0.8, y2: 0.8 } },
   })
   assert.equal(JSON.parse(await readFile(halfCrops.file, 'utf8')).coverCrops, undefined, '缺一块框就整块省略(退回默认取景)')
-  // 没有封面时取景省略(没有裁剪对象)
   const noCover = await writePublishTask({
     itemId: 'it_c2',
     title: '无封面的稿',
@@ -282,7 +273,6 @@ test('发布任务正文在旧截断点和单片边界都能完整送达', async
 })
 
 test('发布回执落成作品 dispatches,投递成功即发布', async () => {
-  // 作品才是投递目标(ADR 0013):素材开一篇作品,回执按作品 id 落 publication.dispatches
   await store.mutate('建作品', (draft) => {
     const { receipts } = applyOps(draft, [{ op: 'add_item', title: '投递目标', body: '素材正文' }])
     const workId = applyOps(draft, [{ op: 'create_work', itemIds: [receipts[0].target] }]).receipts[0].target
@@ -315,14 +305,12 @@ test('发布回执落成作品 dispatches,投递成功即发布', async () => {
   assert.equal(work.publication.dispatches[1].error, '未登录')
   assert.equal(work.publication.dispatches[0].warning, '图'.repeat(200))
   assert.equal(work.publication.dispatches[1].warning, undefined)
-  // 投递即发布(ADR 0023):成功回执同时把状态推到已发布并冻结当时的当前稿
   assert.equal(work.publication.status, 'published')
   assert.ok(work.publication.publishedAt)
   assert.equal(work.published.title, '回执快照', '投递成功即冻结实际投递快照')
   assert.equal(work.published.article, '回执正文')
   const item = state.items.find(row => row.title === '投递目标')
   assert.equal(item.dispatches, undefined, '回执不再挂到素材上')
-  // 回执文件消化后消失
   assert.ok(!(await readdir(paths.receipts)).includes('dispatch-r1.json'))
 })
 
@@ -368,7 +356,6 @@ test('投递目标快照让自建站可投递,回执记下站点显示名', asyn
   const raw = JSON.parse(await readFile(task.file, 'utf8'))
   assert.deepEqual(raw.platforms, ['zhihu', 'cms_wordpress_12345678'])
 
-  // 回执里的自建站 id 按快照放行,并带上账户名供历史展示
   const state0 = await store.read()
   const work0 = state0.works.find(row => row.current.title === '投递目标')
   await writeFile(join(paths.receipts, 'dispatch-r-cms.json'), JSON.stringify({
@@ -387,7 +374,6 @@ test('投递目标快照让自建站可投递,回执记下站点显示名', asyn
   const work = state.works.find(row => row.id === work0.id)
   const row = work.publication.dispatches.find(dispatch => dispatch.platform === 'cms_wordpress_12345678')
   assert.equal(row.ok, true)
-  // 回执自带的显示名优先于快照,账户改名/删除后历史仍读得懂
   assert.equal(row.label, '改名后的博客')
   assert.equal(row.warning, undefined, '空白提示不写入投递历史')
 })
@@ -455,11 +441,9 @@ test('回执里的非 http(s) 草稿链接被剥掉', async () => {
 test('bridgeStatus 读 NM 配对结果并统计队列', async () => {
   const paths = bridgePaths()
   await mkdir(paths.root, { recursive: true })
-  // 还没注册过:未配对,不炸
   let status = await bridgeStatus()
   assert.equal(status.paired, false)
   assert.ok(status.pending.inbox >= 0)
-  // 注册器(ADR 0012)写出的 native.json:设置页据此显示配对状态
   await writeFile(join(paths.root, 'native.json'), JSON.stringify({
     v: 1, hostName: 'app.dswritesync.plugin', extensionId: 'hhkhkekbflmcnpbiiihpmgecpaicblbd',
     manifestPath: 'C:/plugin/native/app.dswritesync.plugin.json', supported: true,
@@ -530,7 +514,6 @@ test('适配器清单覆盖 20 个内容平台(排除 zip-download)', () => {
     'eastmoney', 'imooc', 'juejin', 'oschina', 'segmentfault', 'sohu', 'weibo',
     'weixin', 'woshipm', 'xiaohongshu', 'xueqiu', 'yuque', 'zhihu',
   ])
-  // 中文标签仍然齐全,扩展 / CLI 平台名映射不用另起一套英文 id
   assert.equal(BRIDGE_ADAPTERS['51cto'], '51CTO')
   assert.equal(BRIDGE_ADAPTERS.woshipm, '人人都是产品经理')
   assert.equal(BRIDGE_ADAPTERS.aliyun, '阿里云开发者社区')

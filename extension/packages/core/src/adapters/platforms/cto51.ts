@@ -1,12 +1,3 @@
-/**
- * 51CTO 适配器
- * https://blog.51cto.com
- *
- * 新版图片上传流程:
- * 1. getUploadSign - 获取上传签名
- * 2. getUploadConfig - 获取腾讯云 COS 上传凭证
- * 3. 上传到腾讯云 COS
- */
 import { CodeAdapter, ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 
@@ -47,14 +38,12 @@ export class Cto51Adapter extends CodeAdapter {
     capabilities: ['article', 'draft', 'image_upload'],
   }
 
-  /** 预处理配置: 51CTO 使用 Markdown 格式 */
   readonly preprocessConfig = {
     outputFormat: 'markdown' as const,
   }
 
   private csrf: string | null = null
 
-  /** 51CTO API 需要的 Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: '*://blog.51cto.com/*',
@@ -66,9 +55,6 @@ export class Cto51Adapter extends CodeAdapter {
     },
   ]
 
-  /**
-   * 检查登录状态
-   */
   async checkAuth(): Promise<AuthResult> {
     try {
       const response = await this.runtime.fetch('https://blog.51cto.com/blogger/publish', {
@@ -76,7 +62,6 @@ export class Cto51Adapter extends CodeAdapter {
       })
       const html = await response.text()
 
-      // 解析页面获取用户信息
       const imgMatch = html.match(/<li class="more user">\s*<a[^>]*href="([^"]+)"[^>]*>\s*<img[^>]*src="([^"]+)"/)
       if (!imgMatch) {
         return { isAuthenticated: false, error: '未登录' }
@@ -86,7 +71,6 @@ export class Cto51Adapter extends CodeAdapter {
       const avatar = imgMatch[2]
       const uid = userLink.split('/').filter(Boolean).pop() || ''
 
-      // 获取 csrf token
       const csrfMatch = html.match(/<meta\s+name="csrf-token"\s+content="([^"]+)"/)
       if (csrfMatch) {
         this.csrf = csrfMatch[1]
@@ -103,9 +87,6 @@ export class Cto51Adapter extends CodeAdapter {
     }
   }
 
-  /**
-   * 获取上传签名
-   */
   private async getUploadSign(): Promise<UploadSignResponse['data']> {
     const response = await this.runtime.fetch('https://blog.51cto.com/getUploadSign', {
       method: 'POST',
@@ -126,9 +107,6 @@ export class Cto51Adapter extends CodeAdapter {
     return res.data
   }
 
-  /**
-   * 获取上传配置 (腾讯云 COS 凭证)
-   */
   private async getUploadConfig(
     uploadSign: string,
     ext: string,
@@ -156,9 +134,6 @@ export class Cto51Adapter extends CodeAdapter {
     return res.data
   }
 
-  /**
-   * 上传图片到腾讯云 COS
-   */
   private async uploadToCOS(
     cosUrl: string,
     fields: UploadConfigResponse['data']['fields'],
@@ -166,7 +141,6 @@ export class Cto51Adapter extends CodeAdapter {
   ): Promise<string> {
     const formData = new FormData()
 
-    // 按顺序添加字段 (顺序很重要)
     formData.append('key', fields.key)
     formData.append('policy', fields.policy)
     formData.append('x-amz-algorithm', fields['x-amz-algorithm'])
@@ -185,43 +159,30 @@ export class Cto51Adapter extends CodeAdapter {
       throw new Error(`上传到 COS 失败: ${response.status}`)
     }
 
-    // 返回图片 URL (通过 51cto CDN)
     return `https://s2.51cto.com/${fields.key}`
   }
 
-  /**
-   * 上传图片
-   */
   async uploadImageByUrl(url: string): Promise<ImageUploadResult> {
-    // 下载图片
     const imageResponse = await this.runtime.fetch(url)
     const blob = await imageResponse.blob()
 
-    // 确定文件扩展名和 MIME 类型
     const mimeType = blob.type || 'image/jpeg'
     const ext = mimeType.split('/')[1] || 'jpeg'
     const filename = `${Date.now()}.${ext}`
     const file = new File([blob], filename, { type: mimeType })
 
-    // Step 1: 获取上传签名
     const signData = await this.getUploadSign()
 
-    // Step 2: 获取上传配置
     const configData = await this.getUploadConfig(signData.sign, mimeType, filename)
 
-    // Step 3: 上传到腾讯云 COS
     const imageUrl = await this.uploadToCOS(configData.url, configData.fields, file)
 
     return { url: imageUrl }
   }
 
-  /**
-   * 发布文章
-   */
   async publish(article: Article): Promise<SyncResult> {
     const now = Date.now()
     return this.withHeaderRules(this.HEADER_RULES, async () => {
-      // 确保已获取 csrf
       if (!this.csrf) {
         const auth = await this.checkAuth()
         if (!auth.isAuthenticated) {
@@ -229,12 +190,10 @@ export class Cto51Adapter extends CodeAdapter {
         }
       }
 
-      // 优先使用 markdown，处理图片
       const hasMarkdown = !!article.markdown
       let content = article.markdown || article.html || ''
       content = await this.processImages(content, (src) => this.uploadImageByUrl(src))
 
-      // 构建请求数据
       const postData: Record<string, string> = {
         title: article.title,
         content: content,

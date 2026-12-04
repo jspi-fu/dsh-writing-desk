@@ -1,7 +1,3 @@
-/**
- * 开源中国适配器
- * https://my.oschina.net
- */
 import { CodeAdapter, ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 export class OschinaAdapter extends CodeAdapter {
@@ -13,14 +9,12 @@ export class OschinaAdapter extends CodeAdapter {
     capabilities: ['article', 'draft', 'image_upload'],
   }
 
-  /** 预处理配置: 开源中国使用 Markdown 格式 */
   readonly preprocessConfig = {
     outputFormat: 'markdown' as const,
   }
 
   private userId: string | null = null
 
-  /** 开源中国 API 需要的 Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: '*://apiv1.oschina.net/oschinapi/*',
@@ -32,9 +26,6 @@ export class OschinaAdapter extends CodeAdapter {
     },
   ]
 
-  /**
-   * 检查登录状态
-   */
   async checkAuth(): Promise<AuthResult> {
     try {
       const response = await this.runtime.fetch('https://apiv1.oschina.net/oschinapi/user/myDetails', {
@@ -68,20 +59,15 @@ export class OschinaAdapter extends CodeAdapter {
     }
   }
 
-  /**
-   * 上传图片
-   */
   async uploadImageByUrl(url: string): Promise<ImageUploadResult> {
     if (!this.userId) {
       await this.checkAuth()
     }
 
-    // 下载图片
     const imageResponse = await this.runtime.fetch(url)
     const blob = await imageResponse.blob()
     const filename = this.getFilenameFromUrl(url) || 'image'
 
-    // 构建 FormData
     const formData = new FormData()
     formData.append('file', blob, filename)
 
@@ -117,14 +103,10 @@ export class OschinaAdapter extends CodeAdapter {
     }
   }
 
-  /**
-   * 发布文章
-   */
   async publish(article: Article): Promise<SyncResult> {
     const now = Date.now()
 
     return this.withHeaderRules(this.HEADER_RULES, async () => {
-      // 确保已获取用户 ID
       if (!this.userId) {
         const auth = await this.checkAuth()
         if (!auth.isAuthenticated) {
@@ -151,7 +133,7 @@ export class OschinaAdapter extends CodeAdapter {
             title: article.title,
             user: Number(this.userId),
             content,
-            contentType: useMarkdown ? 1 : 2, // 1=markdown, 2=html
+            contentType: useMarkdown ? 1 : 2,
             catalog: 0,
             originUrl: '',
             privacy: true,

@@ -1,5 +1,3 @@
-// 排期提醒:到点后在应用左下角显示一条细条,8 秒后收敛为今日计数。
-// 稍后 1 小时与知道了 3 秒撤销都只放浏览器临时状态,不把 remindedAt 当未来静音时间。
 import React from 'react'
 import { EMPTY_LIST, dispatchOps, openCapsule, openItem, refreshState, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
@@ -116,7 +114,7 @@ function ReminderBanner({ panelId, layout }) {
     setSnoozed(next)
     try {
       if (typeof window !== 'undefined') window.localStorage.setItem(SNOOZE_STORE, JSON.stringify(next))
-    } catch { /* 隐私模式下只收起当前会话 */ }
+    } catch {  }
   }
 
   return (

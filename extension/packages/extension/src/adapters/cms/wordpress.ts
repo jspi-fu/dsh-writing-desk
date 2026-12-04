@@ -1,6 +1,3 @@
-/**
- * WordPress XML-RPC 适配器
- */
 import { createLogger } from '../../lib/logger'
 import {
   escapeXml,
@@ -23,9 +20,6 @@ interface WordPressPost {
   post_type?: string
 }
 
-/**
- * 构建 XML-RPC 请求体
- */
 function buildXmlRpcRequest(method: string, params: unknown[]): string {
   const paramXml = params.map(param => {
     if (typeof param === 'string') {
@@ -65,9 +59,6 @@ function objectToXmlRpcStruct(obj: Record<string, unknown>): string {
   }).join('')
 }
 
-/**
- * 解析 XML-RPC 响应
- */
 function parseXmlRpcResponse(xml: string): { success: boolean; value?: unknown; error?: string } {
   if (xml.includes('<fault>')) {
     const faultMatch = xml.match(/<string>([^<]+)<\/string>/)
@@ -86,9 +77,6 @@ function parseXmlRpcResponse(xml: string): { success: boolean; value?: unknown; 
   return { success: true }
 }
 
-/**
- * 测试 WordPress 连接
- */
 export async function testConnection(credentials: WordPressCredentials): Promise<{ success: boolean; error?: string }> {
   const xmlrpcUrl = credentials.url.replace(/\/$/, '') + '/xmlrpc.php'
 
@@ -123,9 +111,6 @@ export async function testConnection(credentials: WordPressCredentials): Promise
   }
 }
 
-/**
- * 上传图片到 WordPress
- */
 export async function uploadImage(
   credentials: WordPressCredentials,
   imageData: Uint8Array,
@@ -143,7 +128,7 @@ export async function uploadImage(
     }
 
     const body = buildXmlRpcRequest('wp.uploadFile', [
-      0, // blog_id
+      0,
       credentials.username,
       credentials.password,
       fileData,
@@ -168,9 +153,6 @@ export async function uploadImage(
   }
 }
 
-/**
- * 从 URL 下载图片并上传到 WordPress（带重试机制）
- */
 export async function uploadImageByUrl(
   credentials: WordPressCredentials,
   imageUrl: string,
@@ -179,9 +161,6 @@ export async function uploadImageByUrl(
   return sharedUploadImageByUrl(logger, uploadImage, credentials, imageUrl, signal)
 }
 
-/**
- * 处理文章中的图片，上传到 WordPress 并替换 URL
- */
 export async function processArticleImages(
   credentials: WordPressCredentials,
   content: string,
@@ -191,9 +170,6 @@ export async function processArticleImages(
   return sharedProcessArticleImages(logger, uploadImage, credentials, content, onProgress, signal)
 }
 
-/**
- * 发布文章到 WordPress
- */
 export async function publish(
   credentials: WordPressCredentials,
   article: { title: string; content: string },
@@ -227,7 +203,7 @@ export async function publish(
     }
 
     const body = buildXmlRpcRequest('wp.newPost', [
-      0, // blog_id
+      0,
       credentials.username,
       credentials.password,
       post,

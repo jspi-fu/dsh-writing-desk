@@ -1,10 +1,3 @@
-/**
- * Platform id -> localized display name.
- *
- * Adapter `meta.name` stays Chinese upstream; the side panel maps the shared
- * platform id set to zh/en names instead.
- */
-
 import { currentLang, type Lang } from './i18n'
 
 type PlatformNames = Record<Lang, string>

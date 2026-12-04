@@ -4,11 +4,6 @@ import remarkGfm from 'remark-gfm'
 import { visit } from 'unist-util-visit'
 import { parseHTML } from 'linkedom/worker'
 
-/**
- * 只替换 Markdown 中真实的图片节点，保留代码、公式和其他原文。
- * 使用源位置而非重新序列化整篇文章，避免改写技术文章格式。
- * 上传异常直接向上传递，调用方只有在全部图片成功后才能保存。
- */
 export async function uploadMarkdownImages(
   markdown: string,
   uploadImage: (src: string) => Promise<string>,
@@ -50,12 +45,10 @@ export async function uploadMarkdownImages(
           const url = (await upload(image.url)).replace(/[()<>\s]/g, encodeURIComponent)
           const alt = (node.alt || '').replace(/[\\[\]]/g, '\\$&')
           const title = image.title ? ` ${JSON.stringify(image.title)}` : ''
-          // 引用式图片转为行内图片，避免改动与普通链接共用的定义。
           return `![${alt}](${url}${title})`
         },
       })
     } else if (node.type === 'html') {
-      // HTML 解析器正确区分注释与 img，并支持单引号、无引号属性。
       const { document } = parseHTML(node.value)
       const images = Array.from(document.querySelectorAll('img'))
       if (!images.length) return

@@ -1,11 +1,5 @@
-// 创作模式的「图文写作法」skill 内容(ADR 0006):消化 Wechatwriting-skills 的设计,
-// 从公众号泛化到小红书/公众号/知乎三个平台。静态正文,改动走本文件的版本演进。
-// 与 writing-desk-rules(实时规则)互补:这里是怎么写的手艺,那边是这个作者要遵守的约定。
-
 export const CRAFT_NAME = 'writing-desk-craft'
 
-// 顶层 context pointer:一个触发词「写或改图文」,「手艺」与 rules skill 的「腔调」分工,
-// 描述里只写读者能触发的分支,平台名留在正文按需查。
 export const CRAFT_DESCRIPTION = '图文写作手艺:写或改小红书、公众号、知乎的图文时,按意图单、声纹、审读、润色推进,每阶段过人工闸门。作者的腔调与已确认规则用 writing-desk-rules。'
 
 const INTENT_FIELDS = [

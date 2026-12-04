@@ -52,7 +52,6 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     return unsubscribe
   }, [])
 
-  // Keep the preference state in sync when another panel window changes it.
   useEffect(() => {
     if (typeof chrome === 'undefined' || !chrome.storage?.onChanged) return
     const listener = (
@@ -80,7 +79,6 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
         payload: { preference: next, lang: nextLang },
       }).catch(() => {})
     } catch {
-      // Extension contexts that cannot reach the service worker still render.
     }
   }, [])
 

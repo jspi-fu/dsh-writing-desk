@@ -1,6 +1,3 @@
-/**
- * Turndown HTML→Markdown 转换测试
- */
 import { describe, it, expect, vi } from 'vitest'
 import { parseHTML } from 'linkedom'
 import JSZip from 'jszip'
@@ -79,7 +76,6 @@ describe('htmlToMarkdown', () => {
     })
 
     it('should convert table without th using first row as header (fallback)', () => {
-      // 没有表头的表格使用第一行作为表头（降级处理）
       const html = `
         <table>
           <tr>
@@ -93,7 +89,6 @@ describe('htmlToMarkdown', () => {
         </table>
       `
       const markdown = htmlToMarkdown(html)
-      // 第一行作为表头，后续行作为数据
       expect(markdown).toContain('| Cell 1 |')
       expect(markdown).toContain('| Cell 2 |')
       expect(markdown).toContain('| --- |')
@@ -124,10 +119,9 @@ describe('htmlToMarkdown', () => {
       expect(markdown).toContain('| Left |')
       expect(markdown).toContain('| Center |')
       expect(markdown).toContain('| Right |')
-      // 验证对齐标记
-      expect(markdown).toContain(':---')   // left
-      expect(markdown).toContain(':---:')  // center
-      expect(markdown).toContain('---:')   // right
+      expect(markdown).toContain(':---')
+      expect(markdown).toContain(':---:')
+      expect(markdown).toContain('---:')
     })
 
     it('should escape pipe characters in table cells', () => {
@@ -142,11 +136,10 @@ describe('htmlToMarkdown', () => {
         </table>
       `
       const markdown = htmlToMarkdown(html)
-      expect(markdown).toContain('a \\| b')  // 管道符被转义
+      expect(markdown).toContain('a \\| b')
     })
 
     it('should convert table wrapped in figure element', () => {
-      // WeChat articles often wrap tables in <figure>
       const html = `
         <figure>
           <table>
@@ -308,7 +301,6 @@ describe('htmlToMarkdown', () => {
     it('should convert unordered lists', () => {
       const html = '<ul><li>Item 1</li><li>Item 2</li></ul>'
       const markdown = htmlToMarkdown(html)
-      // turndown 使用标准格式：- 后可能有多个空格
       expect(markdown).toMatch(/-\s+Item 1/)
       expect(markdown).toMatch(/-\s+Item 2/)
     })

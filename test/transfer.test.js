@@ -1,4 +1,3 @@
-// 数据导入的领域测试：按 id 合并、默认排除示例行、清理胶囊里的悬空引用。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { importData, DATA_COLLECTIONS } from '../src/transfer.js'

@@ -1,7 +1,3 @@
-// 本地助手与 NM 注册器的函数级测试(ADR 0012,缝 2):输入 {method, body} +
-// 注入投递箱目录/命令执行器，断言响应与文件副作用；并发回执另由一个短进程真实交付。
-// 测试不依赖浏览器或 .bat。收进写 inbox 原子落盘、任务分片边界、origin 白名单、
-// 回执幂等、stale 认领恢复、注册器幂等与单 vendor 失败隔离都在这里。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fsp, { mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
@@ -46,7 +42,6 @@ test('origin 白名单:固定扩展 ID 之外的调用方一律拒绝', () => {
   assert.equal(originFromArgv([good[0]]), good[0])
   assert.equal(originFromArgv(['chrome-extension://anotherid/']), null)
   assert.equal(originFromArgv([]), null)
-  // 白名单第二道之外,协议层拒绝:
   assert.equal(safeOperationId('../../etc/passwd'), null)
   assert.equal(safeOperationId('ok-operation_1'), 'ok-operation_1')
 })
@@ -77,7 +72,6 @@ test('capture 原子写 inbox,DSH 未运行时 dshActive=false,照样成功', as
   const saved = JSON.parse(await readFile(join(paths.inbox, 'import-cap-1.json'), 'utf8'))
   assert.equal(saved.operationId, 'cap-1')
   assert.equal(saved.title, '标题')
-  // 没有临时残留:原子写不留 .tmp
   assert.deepEqual((await readdir(paths.inbox)), ['import-cap-1.json'])
 })
 
@@ -141,7 +135,6 @@ test('tasks 列元数据,claim 原子认领,回执后清理认领文件', async 
   assert.ok(meta.article.shards >= 1)
   assert.deepEqual(meta.images.map(image => image.ref), ['images/cover.png'])
   assert.equal(meta.images[0].mime, 'image/png')
-  // 封面引用与摘要(ADR 0026):元数据白名单原样带给扩展
   assert.equal(meta.cover, 'images/cover.png')
   assert.equal(meta.digest, '认真写的摘要')
   assert.deepEqual(meta.coverCrops, { head: { x1: 0.1, y1: 0.1, x2: 0.7, y2: 0.7 }, card: { x1: 0.05, y1: 0.05, x2: 0.95, y2: 0.95 } }, '封面两块取景框随封面进元数据')
@@ -149,20 +142,18 @@ test('tasks 列元数据,claim 原子认领,回执后清理认领文件', async 
   const claimed = await core.handlers.claim({ operationId: 'task-1' })
   assert.equal(claimed.ok, true)
   assert.equal(claimed.task.operationId, 'task-1')
-  // 认领后 tasks 不再列出,但 claim 幂等(重连续传)
   assert.deepEqual((await core.handlers.tasks()).tasks, [])
   const resumed = await core.handlers.claim({ operationId: 'task-1' })
   assert.equal(resumed.ok, true)
   assert.equal((await readdir(paths.outbox)).filter(name => name.startsWith('publish-task-1.')).length, 1)
   assert.equal((await newCore().handlers.content({ operationId: 'task-1', name: 'article', shard: 0 })).ok, true)
 
-  // 未知任务拒绝
   assert.equal((await core.handlers.claim({ operationId: 'nope' })).ok, false)
 })
 
 test('content 分片:边界一致、拼回原文,单分片可重拉,越界与陌生名字拒绝', async () => {
   const core = newCore()
-  const articleMd = '正文'.repeat(600_000) // 3.6MB UTF-8,跨多片
+  const articleMd = '正文'.repeat(600_000)
   await dropTask('task-shard', { articleMd, images: { 'images/cover.png': join(root, 'cover.png') } })
   const { task } = await core.handlers.claim({ operationId: 'task-shard' })
 
@@ -176,7 +167,6 @@ test('content 分片:边界一致、拼回原文,单分片可重拉,越界与陌
   const rebuilt = Buffer.from(parts.join(''), 'base64').toString('utf8')
   assert.equal(rebuilt, articleMd)
 
-  // 图片:按元数据分片拉全,拼回原始字节
   for (const image of task.images) {
     const chunks = []
     for (let shard = 0; shard < image.shards; shard += 1) {
@@ -186,7 +176,6 @@ test('content 分片:边界一致、拼回原文,单分片可重拉,越界与陌
       chunks.push(response.data)
     }
     assert.deepEqual(Buffer.from(chunks.join(''), 'base64'), PNG)
-    // 单分片失败重拉:同一分片重复取,结果一致
     const again = await core.handlers.content({ operationId: 'task-shard', name: image.ref, shard: 0 })
     assert.equal(again.ok, true)
   }
@@ -209,16 +198,13 @@ test('receipt 写 dispatch 回执并清任务;同一 operationId 不同内容被
   assert.deepEqual(saved.snapshot, snapshot, '助手把认领任务里的投递快照随回执带回宿主')
   assert.ok(!(await readdir(paths.outbox)).some(name => name.startsWith('publish-task-receipt')))
 
-  // 同一 operationId 重写同样内容:幂等
   assert.equal((await core.handlers.receipt({ payload: { operationId: 'task-receipt', itemId: 'it_x', results } })).ok, true)
-  // 不同内容:拒绝,保护宿主「同一编号不写不同结果」的约定
   assert.equal((await core.handlers.receipt({ payload: { operationId: 'task-receipt', itemId: 'it_x', results: [] } })).ok, false)
 })
 
 test('stale 认领恢复:超时无回执写失败回执,有回执只清理', async () => {
   const core = newCore({ now: () => Date.now() })
   const { utimes } = await import('node:fs/promises')
-  // 超时认领:写 ok:false 回执
   await dropTask('task-stale')
   // 升级前残留的单文件认领，按它原有的 mtime 判超时。
   const claimedFile = join(paths.outbox, 'publish-task-stale.json.claiming')
@@ -230,7 +216,6 @@ test('stale 认领恢复:超时无回执写失败回执,有回执只清理', asy
   assert.equal(receipt.ok, false)
   assert.deepEqual(receipt.results.map(row => row.platform), ['zhihu', 'juejin'])
   assert.ok(!(await readdir(paths.outbox)).some(name => name.startsWith('publish-task-stale')))
-  // 新鲜认领不动
   await dropTask('task-fresh')
   await core.handlers.claim({ operationId: 'task-fresh' })
   await core.recoverStaleClaims()
@@ -420,7 +405,6 @@ test('环形日志落到投递箱目录,超限轮转', async () => {
   const core = newCore({ log: entry => appended.push(entry) })
   await core.handlers.capture({ operationId: 'log-1', url: 'https://example.com', title: 't', body: '' })
   assert.ok(appended.some(entry => String(entry.message ?? '').includes('captured log-1') || entry.message === undefined))
-  // 真实 ringLog:超大日志在下一次写入前轮转成 .1
   await core.ringLog('line-1')
   await core.ringLog({ message: 'line-2' })
   const logFile = await readFile(paths.log, 'utf8')
@@ -461,7 +445,6 @@ test('注册器:host manifest 内容正确,vendor 逐键注册,幂等重写,单 
   assert.equal(record.hostName, HOST_NAME)
   assert.equal(record.extensionId, EXTENSION_ID)
 
-  // 幂等重写 + 单 vendor 失败隔离:第二个 vendor 键坏了,其余照常,结果标 failed
   const failing = async (cmd, args) => {
     if (args[1].includes(PAIRING_VENDORS[1])) throw new Error('access denied')
     await run(cmd, args)
@@ -471,7 +454,6 @@ test('注册器:host manifest 内容正确,vendor 逐键注册,幂等重写,单 
   assert.deepEqual(second.failedVendors, [PAIRING_VENDORS[1]])
   assert.equal(second.paired, true)
 
-  // 全部失败:未配对,但 manifest 与记录照常落盘
   const none = await applyPairing({ run: async () => { throw new Error('no reg') }, paths, home, vendors: PAIRING_VENDORS })
   assert.equal(none.paired, false)
   assert.equal(none.browsers.length, 0)

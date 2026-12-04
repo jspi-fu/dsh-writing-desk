@@ -1,6 +1,3 @@
-/**
- * 豆瓣适配器
- */
 import { CodeAdapter } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 import type { PublishOptions } from '../types'

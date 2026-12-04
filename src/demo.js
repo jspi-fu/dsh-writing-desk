@@ -1,4 +1,3 @@
-// 首次安装自动分发的完整演示，与灵感示例共用 sample 标记和统一清理入口。
 import { currentLang, normalizeLang } from './i18n.js'
 import { makeWork as workFrom } from './work.js'
 
@@ -16,12 +15,6 @@ function snapshot(items, ids) {
   })
 }
 
-/**
- * 生成一批结构完整的演示实体。所有相对时间都锚定首次建库的 now。
- * @param {Date|string} now - 首次建库的基准时间。
- * @param {'zh'|'en'} [lang] - 演示文字语言。
- * @returns {{items: object[], capsules: object[], works: object[]}}
- */
 export function buildDemo(now, lang = currentLang()) {
   const base = now instanceof Date ? now : new Date(now)
   const en = normalizeLang(lang) === 'en'
@@ -176,7 +169,6 @@ export function buildDemo(now, lang = currentLang()) {
     demo: true,
   })
 
-  // 发布稿 = 发布那一刻 current 的冻结副本(ADR 0023);rev 属于当前稿,不跟着冻结。
   const freeze = work => {
     work.published = { ...work.current, publishedAt: work.publication.publishedAt }
     delete work.published.rev
@@ -207,7 +199,6 @@ export function buildDemo(now, lang = currentLang()) {
         article: text('推门进去时，店主先叫出了客人的名字。\n\n菜单不长，灯光也不耀眼，但每个细节都在说：我记得你。\n\n熟客愿意回来，不是因为一张折扣券，而是因为这段关系被认真维护。', 'The owner greeted a customer by name before they reached the counter.\n\nThe menu is short and the lighting understated, but every detail says: I remember you.\n\nRegulars return for a relationship that is carefully maintained, not for another coupon.'),
         cover: { src: A('facade.jpg'), w: 720, h: 940 },
       },
-      // 投递即发布(ADR 0023):这篇投进了公众号草稿箱,所以它在归档页,卡片上还留着「去草稿箱」。
       {
         status: 'published',
         publishedAt: at(base, -20),

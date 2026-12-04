@@ -1,9 +1,3 @@
-/**
- * 投递目标快照(ADR 0017):扩展把「哪些平台已登录、哪些自建站已连接」
- * 经本地助手上报给工作台,发布对话框据此渲染菜单。只含目标元数据,
- * 密码与 cookie 永远不出扩展。
- */
-
 import { CMS_PROTOCOLS } from './cms-id'
 
 export interface DispatchTargetPlatform {
@@ -59,7 +53,6 @@ export function buildTargetSnapshot(input: {
   for (const row of Array.isArray(input.platforms) ? input.platforms : []) {
     if (!row || typeof row !== 'object') continue
     const record = row as Record<string, unknown>
-    // CHECK_ALL_AUTH 会把 CMS 账户混进平台列表;自建站单独上报。
     if (record.sourceType === 'cms') continue
     const id = safeId(record.id)
     if (!id || seenPlatforms.has(id)) continue
@@ -81,7 +74,6 @@ export function buildTargetSnapshot(input: {
     const type = typeof record.type === 'string' && CMS_TYPES.has(record.type) ? record.type : ''
     if (!id || !type || seenSites.has(id)) continue
     seenSites.add(id)
-    // 只挑白名单字段:密码在 cms_pwd_* 独立键里,不会被带进来。
     cms.push({
       id,
       type,

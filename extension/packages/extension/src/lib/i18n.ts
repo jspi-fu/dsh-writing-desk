@@ -1,11 +1,3 @@
-/**
- * Side-panel i18n: Chinese source strings, English lookup table.
- *
- * The dictionary is keyed by the exact Chinese copy so pages can call t() with
- * the source text directly. When a key is missing English falls back to the
- * source, which keeps untranslated strings visible instead of blank.
- */
-
 export type Lang = 'zh' | 'en'
 export type LanguagePreference = 'system' | Lang
 
@@ -16,7 +8,6 @@ export interface TranslationVars {
 }
 
 const EN: Record<string, string> = {
-  // AppShell
   '收录': 'Save',
   '投递': 'Dispatch',
   '账号': 'Accounts',
@@ -27,7 +18,6 @@ const EN: Record<string, string> = {
   'DSH创作助手 本地助手连接状态': 'DSH Writing Assistant local helper status',
   '设置': 'Settings',
 
-  // Stash page
   '收录当前页': 'Save current page',
   '正在读取当前标签页…': 'Reading the current tab…',
   '尚未读取页面': 'No page read yet',
@@ -98,7 +88,6 @@ const EN: Record<string, string> = {
   '任务没有可投递的平台': 'The task has no platforms to dispatch to',
   '工作台投递': 'Desk dispatch',
 
-  // Settings page
   '通用': 'General',
   '语言': 'Language',
   '跟随系统': 'Follow system',
@@ -121,7 +110,6 @@ const EN: Record<string, string> = {
   '全选': 'Show all',
   '全不选': 'Hide all',
 
-  // Accounts page
   '支持 XML-RPC 或 REST API': 'Supports XML-RPC or REST API',
   '支持 XML-RPC 接口': 'Supports XML-RPC',
   '通用博客接口协议（博客园等）': 'Generic blog API protocol (Cnblogs and others)',
@@ -164,7 +152,6 @@ const EN: Record<string, string> = {
   '密码未找到，请重新添加账户': 'Password not found; add the account again',
   '连接失败': 'Connection failed',
 
-  // Dispatch page
   '来自工作台投递：{title}': 'From your desk: {title}',
   '还没有投递任务。在工作台发布对话框点「投递」，任务会出现在这里。': 'No dispatch tasks yet. Click "Dispatch" in the workbench publish dialog and the task will show up here.',
   '投递中': 'Dispatching',
@@ -173,7 +160,6 @@ const EN: Record<string, string> = {
   '投递失败': 'Dispatch failed',
   '清除': 'Clear',
 
-  // Dispatch progress list
   '已取消': 'Cancelled',
   '完成': 'Done',
   '取消': 'Cancel',
@@ -190,12 +176,10 @@ const EN: Record<string, string> = {
   '无法连接当前页提取脚本': "Couldn't reach the page extraction script",
   '提取失败': 'Extraction failed',
 
-  // Background / bridge client
   'CMS 账户不存在': 'CMS account not found',
   '密码未找到': 'Password not found',
   '工作台拒绝了收录请求': 'The desk rejected the capture request',
 
-  // Adapter error mapping
   '登录已失效，请重新登录': 'Your session expired. Sign in again.',
   '登录超时，请重试': 'Sign-in timed out. Try again.',
   '网络错误，请检查网络连接': 'Network error. Check your connection and try again.',
@@ -228,10 +212,6 @@ export function currentLang(): Lang {
   return activeLang
 }
 
-/**
- * Content scripts run inside the host page; changing that page's <html lang>
- * would misrepresent it. Only extension pages own their document language.
- */
 function ownsDocumentLanguage(): boolean {
   return typeof document !== 'undefined'
     && (typeof location === 'undefined' || location.protocol === 'chrome-extension:')
@@ -254,23 +234,13 @@ function interpolate(template: string, vars?: TranslationVars): string {
   )
 }
 
-/**
- * Translate a Chinese source string (plus optional {var} interpolation).
- * Missing English entries fall back to the Chinese source.
- */
 export function t(text: string, vars?: TranslationVars): string {
   const template = activeLang === 'zh' ? text : EN[text] ?? text
   return interpolate(template, vars)
 }
 
-/**
- * Adapter errors come from upstream in mixed Chinese/English. Map the common
- * user-facing failure modes to localized copy; anything else falls back to the
- * original message so real diagnostic detail is never hidden.
- */
 const ADAPTER_ERROR_RULES: ReadonlyArray<{ pattern: RegExp; message: string }> = [
   {
-    // Chrome 通道错误(收录页最常见):内容脚本没注入或通道断了,英文原文直出最伤观感
     pattern: /receiving\s+end\s+does\s+not\s+exist|could\s+not\s+establish\s+connection|message\s+port\s+closed/i,
     message: '无法连接页面的读取脚本，请刷新页面后重试',
   },
@@ -310,8 +280,6 @@ const ADAPTER_ERROR_RULES: ReadonlyArray<{ pattern: RegExp; message: string }> =
 
 export function translateAdapterError(error: string | null | undefined): string {
   if (!error) return ''
-  // 规则对两种语言都生效:平台错误中英混杂,zh 模式同样需要映射到可读文案;
-  // 未命中的消息保持原文——真实的诊断细节永远不藏
   for (const rule of ADAPTER_ERROR_RULES) {
     if (rule.pattern.test(error)) return t(rule.message)
   }
@@ -340,7 +308,6 @@ export async function writeLanguagePreference(preference: LanguagePreference): P
   try {
     await chrome.storage.local.set({ [LANGUAGE_STORAGE_KEY]: preference })
   } catch {
-    // Storage may be unavailable in a torn-down extension context.
   }
 }
 
@@ -353,9 +320,6 @@ function handleStorageChange(
   setActiveLang(preferenceToLang(preference))
 }
 
-/**
- * Apply the stored preference and keep following it. Safe to call repeatedly.
- */
 export function initI18n(): void {
   if (initialized) return
   initialized = true

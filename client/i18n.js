@@ -1,4 +1,3 @@
-// 界面语言：中文写在代码里，英文按中文原文查表。跟随 DeepSeek Harness 的语言，设置里也能固定成中文或 English。
 import React from 'react'
 import { EN } from './en/index.js'
 
@@ -28,12 +27,10 @@ if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') 
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] })
 }
 
-/** 当前生效的语言：'zh' 或 'en'。 */
 export function lang() {
   return preference === 'auto' ? hostLang : preference
 }
 
-/** 设置里的语言偏好：'auto'、'zh' 或 'en'。 */
 export function setLanguagePreference(value) {
   const next = value === 'zh' || value === 'en' ? value : 'auto'
   if (next === preference) return
@@ -43,7 +40,6 @@ export function setLanguagePreference(value) {
   if (lang() !== before) notify()
 }
 
-/** 接入宿主 Client locale 服务；词典与语言切换都由宿主统一持有。 */
 export function setHostLocaleBridge({ translate = null, setLocale = null } = {}) {
   hostTranslate = translate
   hostSetLocale = setLocale
@@ -73,7 +69,6 @@ export function t(zh, vars) {
   return vars && !hostTranslate ? text.replace(/\{(\w+)\}/g, (match, key) => (vars[key] === undefined ? match : String(vars[key]))) : text
 }
 
-/** 英文要加空格和复数的地方用这个：n 为 1 时取 one，否则取 other。 */
 export function plural(n, one, other) {
   return n === 1 ? one : other
 }

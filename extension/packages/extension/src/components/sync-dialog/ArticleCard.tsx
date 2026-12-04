@@ -1,7 +1,3 @@
-/**
- * 投递任务卡(ADR 0017):只呈现工作台任务的标题与封面。
- * 空态由投递页负责,不再保留「当前页文章」文案。
- */
 import type { Article } from './types'
 
 export function ArticleCard({ article }: { article: Article }) {

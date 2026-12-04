@@ -1,7 +1,3 @@
-// client 词典的一致性守卫:
-// 1) 代码里每个 t('…') 字面量都要有词条——否则英文界面回落中文;
-// 2) 词典里每个 key 都要能从代码字面量或共享常量到达——否则是退役功能留下的死词条;
-// 3) core/pages/studio 三个词典不允许重复 key——展开顺序会悄悄改变生效译文。
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -17,7 +13,6 @@ import { PUBLICATION_LABEL } from '../src/work.js'
 
 const CJK = /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/
 const unescape = s => s.replaceAll("\\'", "'").replaceAll('\\"', '"').replaceAll('\\n', '\n')
-// 这些中文常量经共享纯模块动态拼成 t() key,不会以字面量出现在 client 源码里
 const whitelist = new Set([...PLATFORMS, ...Object.values(BRIDGE_ADAPTERS), ...Object.values(STATUS_LABEL), ...Object.values(PUBLICATION_LABEL), ...STYLE_CATEGORIES])
 
 function clientFiles() {

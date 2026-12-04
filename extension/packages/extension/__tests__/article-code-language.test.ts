@@ -7,7 +7,6 @@ import { extractArticle } from '../src/lib/reader'
 import { cloneArticleContent, preprocessContentDOM, preprocessForPlatform } from '../src/lib/content-processor'
 
 vi.unmock('@wechatsync/core')
-// Readability 会清理 class；保留这一真实边界行为，验证语言信息能穿过提取链。
 vi.mock('defuddle', () => ({
   default: class {
     parse() {
@@ -21,7 +20,6 @@ vi.mock('../src/lib/logger', () => ({
 
 const requireCore = createRequire(resolve(__dirname, '../../core/package.json'))
 const workerEntry = resolve(requireCore.resolve('linkedom/package.json'), '../worker.js')
-// 中文路径经 Vite 的 URL 编码后会找不到文件；用 data URL 绕开 Vite 的模块解析。
 const workerSource = await readFile(workerEntry, 'utf8')
 const { parseHTML } = await import(
   `data:text/javascript;base64,${Buffer.from(workerSource).toString('base64')}`

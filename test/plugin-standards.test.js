@@ -1,4 +1,3 @@
-// 当前版本插件标准的接线防复发：硬依赖按参考项目声明、槽位唯一注册、样式随组件所在渲染树注入。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'

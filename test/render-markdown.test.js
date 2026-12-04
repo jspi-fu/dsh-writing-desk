@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { renderInline, renderPage } from '../client/template.js'
-
-// 同一篇 Markdown 的投递正文，应该原样出现在阅读预览里。
 function article(markdown) {
   const html = renderInline(markdown, 'plain')
   assert.ok(renderPage(markdown, 'plain').includes(html), '预览与投递正文不一致')

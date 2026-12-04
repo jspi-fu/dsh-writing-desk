@@ -71,8 +71,6 @@ export const useCMSStore = create<CMSState>((set) => ({
   },
 
   removeAccount: async id => {
-    // A previous migration or cleanup may have failed. Don't report deletion
-    // while the v1 copy still exists (or could resurrect this account).
     await checkAndMigrate()
     await withCmsAccountLock(async () => {
       const accounts = await readAccounts()
@@ -90,8 +88,6 @@ export const useCMSStore = create<CMSState>((set) => ({
       if (!account) return { success: false, error: '账户不存在' }
       const result = await probe(account, storage[key])
       return await withCmsAccountLock(async () => {
-        // Re-read after network I/O: a test must not resurrect a deleted account
-        // or overwrite a concurrently added site or rotated password.
         const latest = await chrome.storage.local.get(['cmsAccounts', key])
         const accounts = storedCmsAccounts(latest.cmsAccounts)
         if (!accounts.some(a => a.id === id) || latest[key] !== storage[key]) return { success: false, error: '账户不存在' }

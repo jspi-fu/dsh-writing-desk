@@ -1,7 +1,3 @@
-/**
- * 平台适配器导出 (公开)
- * 私有适配器位于 private/ 子目录，通过 import.meta.glob 动态加载
- */
 export { DoubanAdapter } from './douban'
 export { XueqiuAdapter } from './xueqiu'
 export { SohuAdapter } from './sohu'

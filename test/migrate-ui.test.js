@@ -1,5 +1,3 @@
-// 迁移步骤的渲染回归：把组件真打包再渲染成 HTML，确认
-// ① 新 Host 给出逐条清单时能逐条勾选；② 旧 Host 没有清单时整组开关照样可点。
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'

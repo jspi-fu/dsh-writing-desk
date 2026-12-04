@@ -1,12 +1,3 @@
-/**
- * Desk protocol v1 helpers for the capture page.
- *
- * The background service worker owns the WebSocket and the desk.capture /
- * desk.catalog-request events. The page only sends STASH_* messages and
- * normalizes whatever comes back so the form never has to know about the
- * wire format.
- */
-
 import { t } from '../../lib/i18n'
 
 export interface StashEntry {
@@ -45,7 +36,6 @@ export interface StashSaveResponse {
   itemId?: string
   duplicate?: boolean
   replaced?: boolean
-  /** 助手判定 DSH 是否在运行:关着时收录已落盘,启动后出现在灵感墙。 */
   dshActive?: boolean
   error?: string
   markdown?: string

@@ -1,10 +1,4 @@
-// DSwritesync 本地助手(ADR 0012):浏览器扩展经 Native Messaging 拉起的 NM host,
-// 取代 dswritesync serve(WS/token 已退役)。零依赖,node 内置模块。
-// 职责:投递箱三向读写(inbox/outbox/receipts)、argv origin 白名单复核(浏览器
-// 校验之外的第二道)、outbox 任务分片下发(host→Chrome 单消息 ≤1MB)、环形日志。
 // 消息面与扩展侧 GPL 代码按协议事实对齐,不拷贝;许可 MIT(主仓库)。
-// 生命周期:短进程按请求(sendNativeMessage,处理完即退)+ 面板/对话框打开期间的
-// 长端口(connectNative,fs.watch outbox/receipts 近实时推 + 1s 轮询兜底)。
 import { randomBytes, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
@@ -13,25 +7,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import os from 'node:os'
 import { sanitizeTargetSnapshot } from '../src/targets-schema.js'
 
-/** NM host 名:注册表与扩展 connectNative/sendNativeMessage 共用的锚点。 */
 export const HOST_NAME = 'app.dswritesync.plugin'
-/** 固定扩展 ID(manifest key 派生);origin 白名单与 allowed_origins 同源。 */
 export const EXTENSION_ID = 'hhkhkekbflmcnpbiiihpmgecpaicblbd'
 export const PROTOCOL_VERSION = 1
 
-// host→Chrome 单消息 ≤1MB:分片按 base64 字符切 80 万(≈600KB 原始字节),
-// 加上 JSON 信封远在 1MB 之下;Chrome→host 上限 4GB,收进负载无需分片。
 export const CHUNK_B64 = 800_000
-// 收进请求体上限:正文 2 万字 + 封面,4MB 已远超实际需要,只挡异常投递。
 const CAPTURE_BODY_LIMIT = 4_000_000
-// 已认领任务超过这个时长且没有回执,视为扩展中途死掉,写失败回执并放行清理。
 const STALE_CLAIM_MS = 30 * 60 * 1000
 const LEASE_NAME = /^publish-([\w-]+)\.json\.claiming\.([0-9a-z]+)\.[\w-]{16}$/
 const DONE_NAME = /^publish-([\w-]+)\.done\.([\w-]{16})$/
 const TRANSITION_ATTEMPTS = 4
 const nonce = () => randomBytes(12).toString('base64url')
-// DSH 活跃判定:宿主在 bridge/heartbeat 上低频 touch(10s 一拍),45s 窗口容忍 3 拍抖动;
-// 旧宿主不写心跳,退回 catalog.json 新鲜度兜底(它结构不变就跳写,只能当弱信号)。
 const DSH_FRESH_MS = 15_000
 const HEARTBEAT_FRESH_MS = 45_000
 const LOG_MAX = 256_000
@@ -41,7 +27,6 @@ const MIME_TYPES = {
   '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp',
 }
 
-/** 投递箱目录:与宿主 src/bridge.js 的 bridgePaths 同一布局。 */
 export function mailboxPaths(env = process.env) {
   const root = path.join(env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'writing-desk', 'bridge')
   return {
@@ -60,7 +45,6 @@ function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** 封面取景的两块框:每种比例一块锁定比例的矩形,两块都合法才带出,缺一块就当没有。 */
 function coverCropsOf(value) {
   const rectOf = rect => (isPlainObject(rect) && ['x1', 'y1', 'x2', 'y2'].every(key => Number.isFinite(rect[key]))
     ? { x1: rect.x1, y1: rect.y1, x2: rect.x2, y2: rect.y2 }
@@ -71,7 +55,6 @@ function coverCropsOf(value) {
   return head && card ? { head, card } : null
 }
 
-/** 临时文件和目标同目录；仅 rename 成功才替换旧版本。 */
 export async function writeJsonAtomic(file, value) {
   await fsp.mkdir(path.dirname(file), { recursive: true })
   const tmp = `${file}.${randomUUID()}.tmp`
@@ -89,18 +72,15 @@ export async function writeJsonAtomic(file, value) {
   }
 }
 
-/** 只允许安全字符进文件名,防止把 operationId 拼出目录穿越。 */
 export function safeOperationId(value) {
   return typeof value === 'string' && /^[\w-]{1,200}$/.test(value) ? value : null
 }
 
-/** argv 里扫 origin(Windows 上 --parent-window 在前,顺序不作假设)。 */
 export function originFromArgv(argv) {
   const marker = `chrome-extension://${EXTENSION_ID}/`
   return argv.find(arg => arg === marker) || null
 }
 
-/** NM 帧:4 字节小端长度 + UTF-8 JSON;管道可能部分写,循环写满。 */
 export function writeMessage(value, fd = 1) {
   const body = Buffer.from(JSON.stringify(value), 'utf8')
   const frame = Buffer.concat([Buffer.from(new Uint32Array([body.length]).buffer), body])
@@ -110,12 +90,8 @@ export function writeMessage(value, fd = 1) {
   }
 }
 
-/**
- * 核心处理器:全部副作用落在注入的投递箱目录里,测试直接函数调用
- * {path, body},断言响应与文件副作用,不起真进程(缝 2)。
- */
 export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt = Date.now(), log = () => {} } = {}) {
-  const blobCache = new Map() // operationId → {article, images: Map(ref → {mime, b64})}
+  const blobCache = new Map()
 
   async function ensureDirs() {
     for (const dir of [paths.root, paths.inbox, paths.outbox, paths.receipts]) {
@@ -138,13 +114,11 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
     }
   }
 
-  /** DSH 是否在跑:优先看心跳(宿主 10s 一拍);没有心跳文件再退回 catalog 新鲜度。 */
   async function dshActive() {
     try {
       const info = await fsp.stat(paths.heartbeat)
       return now() - info.mtimeMs < HEARTBEAT_FRESH_MS
     } catch {
-      // 心跳文件不存在:旧宿主或从未启动,用 catalog mtime 兜底
     }
     try {
       const info = await fsp.stat(paths.catalog)
@@ -154,7 +128,6 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
     }
   }
 
-  /** 环形日志:追加一行;超过上限就轮成 helper.log.1(只留一代)。 */
   async function ringLog(entry) {
     try {
       await ensureDirs()
@@ -164,9 +137,9 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
           await fsp.rm(`${paths.log}.1`, { force: true })
           await fsp.rename(paths.log, `${paths.log}.1`)
         }
-      } catch { /* 还没有日志文件 */ }
+      } catch {}
       await fsp.appendFile(paths.log, JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n')
-    } catch { /* 日志失败不碰协议 */ }
+    } catch {}
   }
 
   function base64Shards(b64) {
@@ -261,14 +234,12 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
     return true
   }
 
-  /** 任务内容缓存:articleMd / articleHtml 串 + 各图片文件的 base64,回执后清掉。 */
   async function blobsFor(operationId) {
     const cached = blobCache.get(operationId)
     if (cached) return cached
     const { task } = await loadTask(operationId)
     if (!task) throw new Error('task not found')
     const article = Buffer.from(String(task.articleMd ?? ''), 'utf8').toString('base64')
-    // 模板化 HTML 是可选内容:旧宿主不写这个字段,留空即可,扩展也不会来拉
     const articleHtml = typeof task.articleHtml === 'string' ? Buffer.from(task.articleHtml, 'utf8').toString('base64') : ''
     const images = new Map()
     if (isPlainObject(task.images)) {
@@ -285,12 +256,10 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
     }
     const blobs = { task, article, articleHtml, images }
     blobCache.set(operationId, blobs)
-    // 长端口常驻下缓存只进不出会慢慢变大;回执一到就清,这里再给个条数上限兜底
     for (const key of [...blobCache.keys()].slice(0, Math.max(0, blobCache.size - 8))) blobCache.delete(key)
     return blobs
   }
 
-  /** outbox 里未认领任务的元数据列表;内容本体走 content 分片拉取。 */
   async function listTasks() {
     let names = []
     try {
@@ -335,12 +304,9 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       title: String(task.title ?? ''),
       platforms: Array.isArray(task.platforms) ? task.platforms.filter(row => typeof row === 'string') : [],
       article: { shards: article.shards },
-      // 浏览器渲染过的 HTML(ADR 0024)存在才声明分片,旧任务元数据形状不变
       ...(articleHtml ? { articleHtml } : {}),
-      // 封面引用与摘要(公众号 digest0 用,截 120 字)随元数据原样下发,扩展按需消费
       ...(typeof task.cover === 'string' && task.cover ? { cover: task.cover } : {}),
       ...(typeof task.digest === 'string' && task.digest ? { digest: task.digest } : {}),
-      // 封面取景(每种比例一块锁定比例的框)随元数据原样下发,扩展按各自矩形裁图
       ...(coverCrops ? { coverCrops } : {}),
       images,
     }
@@ -364,7 +330,6 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       return { ok: true, at: typeof raw.at === 'string' ? raw.at : new Date().toISOString(), tags, urls }
     },
 
-    /** 收进:原子写 inbox,即刻持久化;DSH 关着也成功,宿主下次启动消化。 */
     async capture(body) {
       if (!isPlainObject(body)) return { ok: false, error: 'payload required' }
       const operationId = safeOperationId(body.operationId)
@@ -381,7 +346,6 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       return { ok: true, tasks: await listTasks() }
     },
 
-    /** 投递目标快照:只写 targets.json,工作台读它渲染发布菜单。 */
     async targets(body) {
       const snapshot = sanitizeTargetSnapshot(body)
       if (!snapshot) return { ok: false, error: 'payload required' }
@@ -390,7 +354,6 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       return { ok: true }
     },
 
-    /** 原子 rename 认领;已在处理中的任务原样返回元数据(重连续传)。 */
     async claim(body) {
       const operationId = safeOperationId(body?.operationId)
       if (!operationId) return { ok: false, error: 'operationId required' }
@@ -402,7 +365,6 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       return { ok: true, task: await taskMeta(operationId, task) }
     },
 
-    /** 分片拉取:name 是 article / article-html 或 images/<ref>(只放行任务 images 映射里列出的文件)。 */
     async content(body) {
       const operationId = safeOperationId(body?.operationId)
       if (!operationId) return { ok: false, error: 'operationId required' }
@@ -437,7 +399,6 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       return { ok: true, name: body.name, shard, shards, mime, data: b64.slice(shard * CHUNK_B64, (shard + 1) * CHUNK_B64) }
     },
 
-    /** 投递回执:落 receipts,清掉已认领任务;同一 operationId 不写不同结果。 */
     async receipt(body) {
       const payload = isPlainObject(body?.payload) ? body.payload : null
       const operationId = safeOperationId(payload?.operationId)
@@ -465,7 +426,6 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
     },
   }
 
-  /** 已认领任务的超时清理:写失败回执(宿主记进 dispatches),不再重试。 */
   async function recoverStaleClaims() {
     let names = []
     try {
@@ -494,7 +454,6 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
     }
   }
 
-  /** 新 import 回执 → capture-result 事件(长端口期间近实时回给扩展)。 */
   async function pollCaptureResults(seen, send) {
     let names = []
     try {
@@ -512,8 +471,6 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
         continue
       }
       seen.add(name)
-      // 助手启动前留下的旧回执不补推,避免扩展重启后收到一串过期通知;
-      // 收进本体早已上墙,回执只是通知,删掉免得 pending 计数只涨不清
       if (info.mtimeMs < startedAt - 2000) {
         await fsp.rm(file, { force: true }).catch(() => {})
         continue
@@ -531,7 +488,6 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
         ...(body.duplicate === true || body.replay === true ? { duplicate: true } : {}),
         ...(body.replaced === true ? { replaced: true } : {}),
       } })
-      // 推送即删:回执的唯一消费者是扩展,留着只会让设置页的 pending 计数虚涨
       await fsp.rm(file, { force: true }).catch(() => {})
     }
   }
@@ -539,11 +495,6 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
   return { handlers, ensureDirs, readJson, dshActive, ringLog, listTasks, taskMeta, recoverStaleClaims, pollCaptureResults, blobsFor, loadTask }
 }
 
-/**
- * 主入口:短请求模式(sendNativeMessage)只回响应,绝不推事件帧——Chrome 把
- * 首帧当响应,事件混进来会把收进误判成别的结果。长端口(connectNative)必须
- * 先发 {method:'connect'} 握手,之后才挂 outbox/receipts 监听与心跳。
- */
 export async function main({ argv = process.argv, env = process.env, input = process.stdin, write = writeMessage } = {}) {
   const origin = originFromArgv(argv)
   if (!origin) {
@@ -554,7 +505,6 @@ export async function main({ argv = process.argv, env = process.env, input = pro
   const core = createCore({ paths, startedAt: Date.now() })
   const log = entry => core.ringLog({ dir: 'in', ...entry }).catch(() => {})
 
-  // 环形日志要等投递箱目录就绪;目录建不起来时协议照常工作
   await core.ensureDirs().catch(() => {})
   log({ message: `helper started (origin ok, pid ${process.pid})` })
 
@@ -572,7 +522,7 @@ export async function main({ argv = process.argv, env = process.env, input = pro
       outboxSeen = fingerprint
       await core.recoverStaleClaims()
       await core.pollCaptureResults(receiptsSeen, send)
-    } catch { /* 扫描失败不影响下一轮 */ } finally { scanning = false }
+    } catch {} finally { scanning = false }
   }
 
   let stopLongMode = null
@@ -581,10 +531,8 @@ export async function main({ argv = process.argv, env = process.env, input = pro
     let watcher = null
     try {
       watcher = fs.watch(paths.outbox, () => { void scan() })
-    } catch { /* 目录不存在时靠轮询兜底 */ }
+    } catch {}
     const pollTimer = setInterval(() => { void scan() }, 1000)
-    // 心跳顺带保活 MV3 SW(端口消息重置 SW 空闲计时),并携带 dshActive:
-    // 端口打开期间扩展的 getStatus 走短路,靠这帧把宿主活性喂给设置页
     const heartbeatTimer = setInterval(() => {
       void core.dshActive().then(active => send({ event: 'heartbeat', dshActive: active }))
     }, 20_000)
@@ -644,7 +592,6 @@ export async function main({ argv = process.argv, env = process.env, input = pro
   }
 }
 
-// 直接执行才进主循环;被测试 import 时只取导出的纯函数
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   await main()
 }

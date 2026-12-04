@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest'
 import { build, loadConfigFromFile } from 'vite'
 import { resolve } from 'node:path'
 
-/** Node 直接导入会选到非 browser 入口，必须检查浏览器构建产物。 */
 describe('AliyunAdapter Service Worker compatibility', () => {
   it('浏览器产物在没有 document/window 的环境中可加载并同步 Markdown', async () => {
     const config = await loadConfigFromFile(
@@ -14,7 +13,6 @@ describe('AliyunAdapter Service Worker compatibility', () => {
       configFile: false,
       logLevel: 'silent',
       resolve: config.config.resolve,
-      // 使用扩展实际的依赖解析规则；这个测试入口不需要 CRX/UI 插件。
       plugins: config.config.plugins?.filter(
         (plugin) => plugin && 'name' in plugin && plugin.name === 'worker-markdown-entities'
       ),
@@ -35,10 +33,8 @@ describe('AliyunAdapter Service Worker compatibility', () => {
     if (!chunk || chunk.type !== 'chunk') throw new Error('Worker bundle not found')
     expect(typeof document).toBe('undefined')
     expect(typeof window).toBe('undefined')
-    // 使用原生 ESM 加载已构建的浏览器代码，避免 Vitest 再解析源码的 Node 入口。
     const bundleUrl = `data:text/javascript;base64,${Buffer.from(chunk.code).toString('base64')}`
     const { AliyunAdapter } = await import(/* @vite-ignore */ bundleUrl).catch((error) => {
-      // 避免加载异常的堆栈展开整段 base64 构建产物。
       throw new Error(`浏览器构建产物加载失败：${error.message}`)
     })
     const adapter = new AliyunAdapter()

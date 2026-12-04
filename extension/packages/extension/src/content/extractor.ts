@@ -1,17 +1,3 @@
-/**
- * 文章提取器 Content Script
- * 从当前页面提取文章内容
- *
- * 提取策略:
- * 1. 特定平台提取器 (微信公众号等)
- * 2. Safari ReaderArticleFinder + Defuddle 并行竞争 (通用，择优)
- * 3. <article> 标签 (最后手段)
- *
- * 内容格式:
- * - 在页面端使用 Turndown + 原生 DOM 将 HTML 转为 Markdown
- * - Service Worker 只需处理 Markdown，无需 DOM 解析
- */
-
 import { extractArticle as extractWithReader, ReaderResult } from '../lib/reader'
 import { htmlToMarkdownNative, type PreprocessConfig } from '@wechatsync/core'
 import { createLogger } from '../lib/logger'
@@ -24,8 +10,8 @@ const logger = createLogger('Extractor')
 
 interface ExtractedArticle {
   title: string
-  markdown: string   // Markdown 格式（主要）
-  html?: string      // 原始 HTML（可选，用于某些平台）
+  markdown: string
+  html?: string
   summary?: string
   cover?: string
   source: {
@@ -35,9 +21,6 @@ interface ExtractedArticle {
   captureMethod?: 'selection'
 }
 
-/**
- * 页面级封面兜底：通用 Reader 的 winner 常不带 og:image，优先用页面 meta。
- */
 function resolveCoverUrl(value: string): string | undefined {
   try {
     return new URL(value, window.location.href).href
@@ -55,9 +38,6 @@ function pageCover(): string | undefined {
   return link ? resolveCoverUrl(link) : undefined
 }
 
-/**
- * 提取文章内容
- */
 async function extractArticle(): Promise<ExtractedArticle | null> {
   const article = await extractArticleContent()
   if (article && !article.cover) {
@@ -70,35 +50,26 @@ async function extractArticle(): Promise<ExtractedArticle | null> {
 async function extractArticleContent(): Promise<ExtractedArticle | null> {
   const url = window.location.href
 
-  // 微信公众号
   if (url.includes('mp.weixin.qq.com')) {
     return extractWeixinArticle()
   }
 
-  // 飞书文档（fetch HTML 解析 script 中的 clientVars）
   if (window.location.hostname.endsWith('.feishu.cn') || window.location.hostname.endsWith('.larksuite.com')) {
     const result = await extractFeishuArticle()
     if (result) return result
   }
 
-  // 按域名匹配的站点特定提取
   const siteConfig = findSiteConfig(window.location.hostname)
   if (siteConfig) {
     const result = extractWithSiteConfig(siteConfig)
     if (result) return result
   }
 
-  // 通用提取 (使用 Safari Reader / Readability)
   return extractGenericArticle()
 }
 
-// ========== 用户选区提取 ==========
-
 const SELECTION_HEADING_SELECTOR = 'h1,h2,h3,h4,h5,h6'
 
-/**
- * 选区标题优先取最近的标题：选区内的标题 → 选区起点所在标题 → 选区前最近的标题 → 页面 title。
- */
 function findSelectionTitle(range: Range, fragment: HTMLElement): string {
   const insideHeading = fragment.querySelector(SELECTION_HEADING_SELECTOR)?.textContent?.trim()
   if (insideHeading) return insideHeading.slice(0, 500)
@@ -128,9 +99,6 @@ function findSelectionTitle(range: Range, fragment: HTMLElement): string {
   return pageTitle.slice(0, 500)
 }
 
-/**
- * 提取当前非折叠选区。返回 null 表示没有选区，由调用方回退到整页提取。
- */
 function extractSelectionArticle(): ExtractedArticle | null {
   const selection = window.getSelection()
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null
@@ -164,9 +132,6 @@ function extractSelectionArticle(): ExtractedArticle | null {
   }
 }
 
-/**
- * 提取微信公众号文章
- */
 function extractWeixinArticle(): ExtractedArticle | null {
   const title = document.querySelector('#activity-name')?.textContent?.trim()
   const contentEl = document.querySelector('#js_content')
@@ -193,13 +158,6 @@ function extractWeixinArticle(): ExtractedArticle | null {
   }
 }
 
-// ========== 飞书文档提取 ==========
-
-/**
- * fetch 当前页面 HTML，从 <script> 标签中解析 clientVars。
- * 飞书在 HTML 中通过 inline script 设置 window.DATA = Object.assign({}, window.DATA, { clientVars: ... })
- * 直接用正则从 HTML 文本中提取 clientVars JSON，不受 CSP 限制。
- */
 async function extractFeishuArticle(): Promise<ExtractedArticle | null> {
   try {
     const resp = await fetch(window.location.href, { credentials: 'include' })
@@ -207,7 +165,6 @@ async function extractFeishuArticle(): Promise<ExtractedArticle | null> {
 
     const html = await resp.text()
 
-    // 从 HTML 中找到 clientVars: Object({...}) 并提取 JSON
     const marker = 'clientVars: Object('
     const start = html.indexOf(marker)
     if (start === -1) return null
@@ -215,7 +172,6 @@ async function extractFeishuArticle(): Promise<ExtractedArticle | null> {
     const jsonStart = html.indexOf('{', start + marker.length)
     if (jsonStart === -1) return null
 
-    // 用大括号计数找到匹配的闭合 }（跳过字符串内的大括号）
     let depth = 0
     let inString = false
     let escape = false
@@ -234,12 +190,10 @@ async function extractFeishuArticle(): Promise<ExtractedArticle | null> {
     const clientVars = JSON.parse(html.slice(jsonStart, jsonEnd + 1))
     if (!clientVars?.data) return null
 
-    // 新版 docx: block_map
     if (clientVars.data.block_map) {
       return extractFeishuDocx(clientVars.data.block_map)
     }
 
-    // 旧版 doc: collab_client_vars
     if (clientVars.data.collab_client_vars) {
       return extractFeishuDoc(clientVars.data.collab_client_vars)
     }
@@ -251,15 +205,10 @@ async function extractFeishuArticle(): Promise<ExtractedArticle | null> {
   }
 }
 
-/**
- * 从 block_map 提取飞书 docx 内容
- * 支持递归嵌套结构、富文本属性、图片、表格、多列布局等
- */
 function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | null {
   const pageBlock = Object.values(blockMap).find((b: any) => b.data.type === 'page')
   if (!pageBlock) return null
 
-  // 页面标题可能在 data.title 或 data.text 中
   const titleTextData = pageBlock.data.title?.initialAttributedTexts?.text
   const title = (typeof titleTextData === 'string' ? titleTextData : titleTextData?.['0'])
     || getBlockText(pageBlock) || document.title
@@ -267,11 +216,6 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
 
   const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-  /**
-   * 解析富文本属性，将纯文本转换为带格式的 HTML
-   * attribs 格式如 "*0+1*1+2*2*3+4" 表示应用哪些属性到哪些字符
-   * numToAttrib 映射属性编号到 [key, value] 对
-   */
   function renderRichText(block: any): string {
     const textData = block.data.text
     if (!textData) return ''
@@ -282,7 +226,6 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
     const apool = textData.apool
     if (!apool?.numToAttrib) return escapeHtml(rawText)
 
-    // attribs 可能是字符串 "*0*1+5..." 或对象 { '0': "*0*1+5..." }
     const rawAttribs = textData.initialAttributedTexts?.attribs
     let attribs = ''
     if (typeof rawAttribs === 'string') {
@@ -292,32 +235,27 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
     }
     if (!attribs) return escapeHtml(rawText)
 
-    // 逐字符解析 attribs（Etherpad 格式，数字为 base-36 编码）:
-    // *N 启用属性 N, +M 插入 M 个字符, |N+M 插入含 N 个换行的 M 个字符, =N 保持
     const b36 = /[0-9a-z]/i
     const ops: { attrs: number[]; len: number }[] = []
     let parsePos = 0
     while (parsePos < attribs.length) {
       const ch = attribs[parsePos]
       if (ch === '*') {
-        // 收集所有连续的 *N 属性
         const currentAttrs: number[] = []
         while (parsePos < attribs.length && attribs[parsePos] === '*') {
-          parsePos++ // skip *
+          parsePos++
           let numStr = ''
           while (parsePos < attribs.length && b36.test(attribs[parsePos])) {
             numStr += attribs[parsePos++]
           }
           if (numStr) currentAttrs.push(parseInt(numStr, 36))
         }
-        // 跳过可选的 |N（换行计数修饰符）
         if (parsePos < attribs.length && attribs[parsePos] === '|') {
           parsePos++
           while (parsePos < attribs.length && b36.test(attribs[parsePos])) parsePos++
         }
-        // 期望 + 或 =
         if (parsePos < attribs.length && (attribs[parsePos] === '+' || attribs[parsePos] === '=')) {
-          parsePos++ // skip + or =
+          parsePos++
           let lenStr = ''
           while (parsePos < attribs.length && b36.test(attribs[parsePos])) {
             lenStr += attribs[parsePos++]
@@ -326,7 +264,6 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
           if (len > 0) ops.push({ attrs: currentAttrs, len })
         }
       } else if (ch === '|') {
-        // |N+M 无属性的换行操作
         parsePos++
         while (parsePos < attribs.length && b36.test(attribs[parsePos])) parsePos++
         if (parsePos < attribs.length && (attribs[parsePos] === '+' || attribs[parsePos] === '=')) {
@@ -339,7 +276,6 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
           if (len > 0) ops.push({ attrs: [], len })
         }
       } else if (ch === '+' || ch === '=') {
-        // 无属性的插入/保持操作
         parsePos++
         let lenStr = ''
         while (parsePos < attribs.length && b36.test(attribs[parsePos])) {
@@ -348,11 +284,10 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
         const len = parseInt(lenStr, 36) || 0
         if (len > 0) ops.push({ attrs: [], len })
       } else {
-        parsePos++ // 跳过未知字符
+        parsePos++
       }
     }
 
-    // 收集 link 定义（link-id -> url 映射）
     const linkMap: Record<string, string> = {}
     if (textData.links) {
       for (const [linkId, linkData] of Object.entries(textData.links as Record<string, any>)) {
@@ -360,7 +295,6 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
       }
     }
 
-    // 逐段应用属性
     let pos = 0
     const htmlFragments: string[] = []
     for (const op of ops) {
@@ -370,7 +304,6 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
 
       let html = escapeHtml(segment)
 
-      // 收集当前段需要的样式和标签
       let isBold = false
       let isItalic = false
       let isInlineCode = false
@@ -396,7 +329,6 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
         }
       }
 
-      // 应用格式（内层先应用）
       if (isInlineCode) {
         html = `<code>${html}</code>`
       } else {
@@ -406,19 +338,16 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
         if (isUnderline) html = `<u>${html}</u>`
       }
 
-      // 颜色/高亮用 span
       const styles: string[] = []
       if (color) styles.push(`color:${color}`)
       if (bgColor) styles.push(`background-color:${bgColor}`)
       if (styles.length) html = `<span style="${styles.join(';')}">${html}</span>`
 
-      // 链接包裹在最外层
       if (linkUrl) html = `<a href="${escapeHtml(linkUrl)}">${html}</a>`
 
       htmlFragments.push(html)
     }
 
-    // 如果还有剩余文本未被 attribs 覆盖
     if (pos < rawText.length) {
       htmlFragments.push(escapeHtml(rawText.slice(pos)))
     }
@@ -426,9 +355,6 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
     return htmlFragments.join('')
   }
 
-  /**
-   * 递归渲染一个 block 为 HTML
-   */
   function renderBlock(blockId: string): string {
     const block = blockMap[blockId]
     if (!block) return ''
@@ -503,14 +429,12 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
       }
 
       case 'table_cell': {
-        // table_cell 的内容在 children 中
         if (children.length) return renderChildren(children)
         if (richText) return richText
         return ''
       }
 
       case 'grid': {
-        // 多列布局: 渲染每个 grid_column 的内容
         if (children.length) {
           return `<div style="display:flex;gap:16px;">${children.map((cid: string) => renderBlock(cid)).join('')}</div>`
         }
@@ -526,13 +450,11 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
 
       case 'view':
       case 'file': {
-        // 附件/文件块：显示文件名
         const fileName = block.data.file_name || block.data.name || '附件'
         return `<p>[${escapeHtml(String(fileName))}]</p>`
       }
 
       default:
-        // 未知类型：尝试渲染文本和子块
         if (richText || children.length) {
           const parts: string[] = []
           if (richText) parts.push(`<p>${richText}</p>`)
@@ -543,18 +465,13 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
     }
   }
 
-  /**
-   * 渲染一组子 block，并合并连续的列表项到同一个 <ul>/<ol> 中
-   */
   function renderChildren(childIds: string[]): string {
     const rendered = childIds.map(id => renderBlock(id)).filter(Boolean)
-    // 合并连续的列表标记：<!--list:ul-->...<li>...</li>...<!--/list:ul-->
     const merged: string[] = []
     let i = 0
     while (i < rendered.length) {
       const item = rendered[i]
       if (item.startsWith('<!--list:ul-->')) {
-        // 收集连续的 ul 项
         const lis: string[] = []
         while (i < rendered.length && rendered[i].startsWith('<!--list:ul-->')) {
           lis.push(rendered[i].replace('<!--list:ul-->', '').replace('<!--/list:ul-->', ''))
@@ -562,7 +479,6 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
         }
         merged.push(`<ul>${lis.join('\n')}</ul>`)
       } else if (item.startsWith('<!--list:ol-->')) {
-        // 收集连续的 ol 项
         const lis: string[] = []
         while (i < rendered.length && rendered[i].startsWith('<!--list:ol-->')) {
           lis.push(rendered[i].replace('<!--list:ol-->', '').replace('<!--/list:ol-->', ''))
@@ -577,10 +493,6 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
     return merged.join('\n')
   }
 
-  /**
-   * 渲染表格 block
-   * table block 有 columns_id, rows_id, cell_set 结构
-   */
   function renderTable(block: any): string {
     const data = block.data
     const columnsId: string[] = data.columns_id || []
@@ -593,29 +505,22 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
       return ''
     }
 
-    // 尝试找到 cell 的函数：支持多种 key 格式和数据结构
     function getCellContent(rowId: string, colId: string): string {
-      // 尝试多种 cell_set key 格式
       const cell = cellSet[`${rowId}:${colId}`] || cellSet[`${rowId}${colId}`]
 
       if (cell) {
-        // 格式1: cell 是字符串（直接就是 block ID）
         if (typeof cell === 'string' && blockMap[cell]) {
           return renderBlock(cell)
         }
-        // 格式2: cell.block_id 指向 blockMap 中的 block
         if (cell.block_id && blockMap[cell.block_id]) {
           return renderBlock(cell.block_id)
         }
-        // 格式3: cell.id 指向 blockMap 中的 block
         if (cell.id && blockMap[cell.id]) {
           return renderBlock(cell.id)
         }
-        // 格式4: cell 自身有 children
         if (cell.children?.length) {
           return renderChildren(cell.children)
         }
-        // 格式5: cell 自身有 text 数据
         if (cell.text) {
           return renderRichText({ data: cell })
         }
@@ -624,7 +529,6 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
       return ''
     }
 
-    // 如果 cell_set 完全为空，尝试从 children（table_cell blocks）按行列顺序构建
     const cellSetEmpty = Object.keys(cellSet).length === 0
     if (cellSetEmpty && children.length) {
       const numCols = columnsId.length
@@ -654,7 +558,6 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
     return `<table border="1" cellpadding="4" cellspacing="0">${rows.join('\n')}</table>`
   }
 
-  // 渲染页面子块
   const children = pageBlock.data.children || []
   const html = renderChildren(children)
   if (!html.trim()) return null
@@ -672,11 +575,6 @@ function extractFeishuDocx(blockMap: Record<string, any>): ExtractedArticle | nu
   }
 }
 
-/**
- * 旧版 doc: 从 collab_client_vars 提取
- * texts["0"] 是主文档正文，其中 "*" 独占一行是 zone 占位符（代码块等）
- * 其他 texts key 是 zone 内容，按 apool 中 zoneId 出现顺序对应正文中的 * 位置
- */
 function extractFeishuDoc(vars: {
   title?: string
   initialAttributedTexts?: { texts?: Record<string, string> }
@@ -688,7 +586,6 @@ function extractFeishuDoc(vars: {
   const mainText = texts?.['0'] || vars.initialAttributedText?.text
   if (!mainText) return null
 
-  // 从 apool 按 index 顺序收集 zoneId，保持出现顺序
   const zoneIds: string[] = []
   if (vars.apool?.numToAttrib) {
     const entries = Object.entries(vars.apool.numToAttrib)
@@ -702,12 +599,10 @@ function extractFeishuDoc(vars: {
 
   const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-  // 按行处理正文，遇到 * 占位符行就插入对应的 zone 内容
   const htmlParts: string[] = []
   let zoneIndex = 0
   for (const line of mainText.split('\n')) {
     if (line.trim() === '*') {
-      // zone 占位符，插入对应代码块
       if (texts && zoneIndex < zoneIds.length) {
         const zoneContent = texts[zoneIds[zoneIndex]]
         if (zoneContent?.trim()) {
@@ -743,20 +638,12 @@ function getBlockText(block: any): string | undefined {
   return typeof t === 'string' ? t : t['0']
 }
 
-// ========== 站点特定提取配置 ==========
-
 interface SiteExtractConfig {
-  /** 匹配的域名（支持后缀匹配，如 'feishu.cn' 匹配 xxx.feishu.cn） */
   domains: string[]
-  /** 平台标识 */
   platform: string
-  /** 正文容器选择器 */
   contentSelector: string
-  /** 标题选择器（按优先级排列，可选，回退到 h1 / og:title / document.title） */
   titleSelectors?: string[]
-  /** 需要删除的元素选择器 */
   removeSelectors?: string[]
-  /** 需要解包的元素选择器（将内部的 heading 提升出来替换外层容器） */
   unwrapHeadingSelectors?: string[]
 }
 
@@ -769,7 +656,6 @@ const SITE_CONFIGS: SiteExtractConfig[] = [
     removeSelectors: ['.anchor', 'a[aria-hidden="true"]', '[data-testid]', '.octicon', '.zeroclipboard-container', '.btn-octicon'],
     unwrapHeadingSelectors: ['.markdown-heading'],
   },
-  // 飞书/Lark 使用虚拟滚动，由 extractFeishuArticle() 通过 fetch + clientVars 解析提取
 ]
 
 function findSiteConfig(hostname: string): SiteExtractConfig | undefined {
@@ -780,14 +666,10 @@ function findSiteConfig(hostname: string): SiteExtractConfig | undefined {
   )
 }
 
-/**
- * 基于站点配置提取文章
- */
 function extractWithSiteConfig(config: SiteExtractConfig): ExtractedArticle | null {
   const contentEl = document.querySelector(config.contentSelector) as HTMLElement
   if (!contentEl) return null
 
-  // 提取标题
   let title: string | undefined
   if (config.titleSelectors) {
     for (const sel of config.titleSelectors) {
@@ -833,39 +715,28 @@ function extractWithSiteConfig(config: SiteExtractConfig): ExtractedArticle | nu
   }
 }
 
-/**
- * 通用文章提取
- * 使用 Safari ReaderArticleFinder / Defuddle 并行竞争
- */
 function extractGenericArticle(): ExtractedArticle | null {
-  // 使用统一的 Reader 提取器
   const result = extractWithReader()
 
   if (result) {
     return readerResultToArticle(result)
   }
 
-  // 如果 Reader 提取失败，尝试简单的选择器
   return extractWithSelectors()
 }
 
-/**
- * 将 ReaderResult 转换为 ExtractedArticle
- */
 function readerResultToArticle(result: ReaderResult): ExtractedArticle {
-  // 创建临时 DOM 进行预处理
   const tempDiv = document.createElement('div')
   tempDiv.innerHTML = result.content
   preprocessContentDOM(tempDiv)
   const processedHtml = tempDiv.innerHTML
 
-  // 转换为 Markdown
   const markdown = htmlToMarkdownNative(processedHtml)
 
   return {
     title: result.title,
     markdown,
-    html: processedHtml, // 预处理后的 HTML
+    html: processedHtml,
     summary: result.excerpt,
     cover: result.leadingImage || result.mainImage,
     source: {
@@ -875,11 +746,7 @@ function readerResultToArticle(result: ReaderResult): ExtractedArticle {
   }
 }
 
-/**
- * 使用 CSS 选择器提取 (最后手段)
- */
 function extractWithSelectors(): ExtractedArticle | null {
-  // 尝试常见的文章选择器
   const selectors = {
     title: [
       'h1',
@@ -918,7 +785,6 @@ function extractWithSelectors(): ExtractedArticle | null {
     }
   }
 
-  // 回退到 meta 标签
   if (!title) {
     title = document.querySelector('meta[property="og:title"]')?.getAttribute('content')
       || document.title
@@ -928,7 +794,6 @@ function extractWithSelectors(): ExtractedArticle | null {
     return null
   }
 
-  // 转换为 Markdown
   const markdown = htmlToMarkdownNative(html)
 
   const cover = document.querySelector('meta[property="og:image"]')?.getAttribute('content')
@@ -937,7 +802,7 @@ function extractWithSelectors(): ExtractedArticle | null {
   return {
     title,
     markdown,
-    html, // 保留原始 HTML
+    html,
     summary: summary || undefined,
     cover: cover || undefined,
     source: {
@@ -946,8 +811,6 @@ function extractWithSelectors(): ExtractedArticle | null {
     },
   }
 }
-
-// ========== Loading 提示 ==========
 
 function showLoading(): { remove: () => void } {
   const overlay = document.createElement('div')
@@ -968,13 +831,6 @@ function showLoading(): { remove: () => void } {
   return { remove: () => overlay.remove() }
 }
 
-/**
- * 为多个平台预处理内容
- * @param rawHtml 原始 HTML
- * @param platformIds 平台 ID 列表
- * @param configs 各平台的预处理配置
- * @returns 各平台的预处理结果
- */
 function preprocessForMultiplePlatformsLocal(
   rawHtml: string,
   platformIds: string[],
@@ -987,7 +843,6 @@ function preprocessForMultiplePlatformsLocal(
     if (config) {
       results[platformId] = preprocessForPlatform(rawHtml, config)
     } else {
-      // 没有配置的平台使用默认处理
       const tempDiv = document.createElement('div')
       tempDiv.innerHTML = rawHtml
       preprocessContentDOM(tempDiv)
@@ -1002,9 +857,6 @@ function preprocessForMultiplePlatformsLocal(
   return results
 }
 
-/**
- * 监听 background 消息：文章提取与多平台预处理
- */
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === 'EXTRACT_SELECTION') {
     try {
@@ -1017,10 +869,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'EXTRACT_ARTICLE') {
-    // 微信页面有专用 content script 处理提取，避免竞争
     const url = window.location.href
     if (url.includes('mp.weixin.qq.com/cgi-bin/appmsg') || url.includes('mp.weixin.qq.com/s')) {
-      return false // 不处理，交给 weixin-editor.ts 或 weixin.ts
+      return false
     }
     const loading = showLoading()
     ;(async () => {
@@ -1037,7 +888,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message.type === 'PREPROCESS_FOR_PLATFORMS') {
-    // 为多个平台预处理内容（由 background 调用）
     const { rawHtml, platforms, configs } = message.payload as {
       rawHtml: string
       platforms: string[]

@@ -1,11 +1,3 @@
-// 创作模式的 harness 工具(ADR 0006):读素材、写回产物、规则提案、风格卡。
-// 成稿发生在 DSH 会话里,插件只提供数据与落库通道——本模块没有任何模型调用。
-// 本模块是 Cordis 插件,只被 cordis.patch.yml 里 preset-writing 的 plugins 子项挂载:
-// 注册落在该 preset 的 scope 层,其他模式看不到;绝不进全局 composition(工单 #55)。
-// 所有写路径都走 ops/state 同一条链(applyOps + reducer),与会话外的 UI 操作同一份裁决。
-// 参数与输出是 JSON Schema(dsh-tools ToolSchema/ToolOutputDefinition 的登记形态),
-// 不经 defineTool(本包不依赖 dsh-tools,运行时全靠 ctx 服务鸭子类型)。
-
 import { applyOps } from './ops.js'
 import { resolveProduceInput } from './produce-input.js'
 import { buildStyleMaterial, collectStyleReadings } from './style-material.js'
@@ -31,7 +23,6 @@ function stringList(value, field) {
 
 const clip = (text, limit) => (typeof text === 'string' && text.length > limit ? { text: text.slice(0, limit), truncated: true } : { text: text ?? '', truncated: false })
 
-/** 作品概要:write 能写的字段都给回当前值(正文只给预览),会话拿它取 rev、续跑意图单(ADR 0013/0014)。 */
 function summarizeWork(work) {
   const current = work.current ?? {}
   const cover = current.cover
@@ -54,7 +45,6 @@ function summarizeWork(work) {
 
 function summarizeItem(state, item) {
   const body = clip(item.body, BODY_LIMIT)
-  // 素材已用后正文在作品上(ADR 0013):这里只给指针,会话要写回就按 works[].id + rev 调 write
   const works = worksOfItem(state, item.id).map(work => ({ id: work.id, title: workTitle(work), state: workState(work), rev: work.current?.rev ?? 0 }))
   return {
     id: item.id,
@@ -71,7 +61,6 @@ function summarizeItem(state, item) {
   }
 }
 
-/** 读素材:按 ID 取全文,或按一句话找相关灵感。输出有界,正文超长带截断标记。 */
 function readTool(desk) {
   return {
     name: 'writing_desk_read',
@@ -135,7 +124,6 @@ function readTool(desk) {
   }
 }
 
-/** 写回:分阶段粗粒度、按字段落回;rev 基线不符即拦下暂存,绝不静默覆盖人工修改。 */
 function writeTool(desk) {
   return {
     name: 'writing_desk_write',
@@ -201,7 +189,6 @@ function writeTool(desk) {
   }
 }
 
-/** 规则提案:以 proposed 落库,风格页人工启用后才进入 rules skill。观察先于规则,证据只进账本。 */
 function addRuleTool(desk) {
   return {
     name: 'writing_desk_add_rule',
@@ -234,7 +221,6 @@ function addRuleTool(desk) {
       const fields = { op: 'add_skill', name: args.name.slice(0, 20), rule: args.rule.slice(0, 500), origin: 'distilled', status: 'proposed' }
       if (typeof args.observation === 'string') fields.observation = args.observation.slice(0, 200)
       if (typeof args.evidence === 'string') fields.evidence = args.evidence.slice(0, 1000)
-      // support 只做排序:夹成非负整数,别让负数或小数混进账本
       if (typeof args.support === 'number' && Number.isFinite(args.support)) {
         fields.support = Math.max(0, Math.floor(args.support))
       }
@@ -248,10 +234,6 @@ function addRuleTool(desk) {
   }
 }
 
-/**
- * 风格卡写回:提炼后的落点。给 styleId 就是在这张卡上迭代(ADR 0029),
- * 不给就是新建一张;两种都只写本次材料能支撑的字段。
- */
 function addStyleTool(desk) {
   return {
     name: 'writing_desk_add_style',
@@ -302,7 +284,6 @@ function addStyleTool(desk) {
       if (styleId && !existing) throw invalid(`找不到风格卡 ${styleId}`)
       const name = typeof args.name === 'string' ? args.name.trim().slice(0, 20) : ''
       if (!existing && !name) throw invalid('风格需要名字')
-      // 迭代时默认不动当前风格:用户只是让这张卡更准,不是要切过去。
       const activate = args.activate === undefined ? !existing : args.activate === true
       const fields = existing ? { op: 'update_style', id: existing.id } : { op: 'add_style', name, source: '创作会话' }
       if (existing && name) fields.name = name
@@ -328,7 +309,6 @@ function addStyleTool(desk) {
   }
 }
 
-/** 读风格提炼材料:按作品现读创作对话与发布稿;材料预算与缺失标注都留在宿主这一侧。 */
 function styleMaterialTool(desk, sessionQueryOf) {
   return {
     name: 'writing_desk_style_material',
@@ -366,9 +346,6 @@ function styleMaterialTool(desk, sessionQueryOf) {
       if (works.some(work => !workHasText(work))) throw invalid('所选作品还没有正文')
       const readings = await collectStyleReadings(works, sessionQueryOf())
       const { material, missing } = buildStyleMaterial(state, works, readings)
-      // 材料读进会话就是「提炼过」的那一刻(ADR 0029):标记与材料同一笔成功,读失败不标,
-      // 勾选列表据此把这几篇移出新样本;要重读得在「已提炼」里手动展开。
-      // 这不是用户的编辑:不占撤销位,免得 Ctrl+Z 把「读过」这条事实撤销掉。
       await desk.store.mutate('登记提炼过的作品', (draft) => {
         applyOps(draft, works.map(work => ({ op: 'mark_work_distilled', id: work.id })))
         return draft
@@ -378,7 +355,6 @@ function styleMaterialTool(desk, sessionQueryOf) {
   }
 }
 
-/** 注册进挂载 scope(preset 层)的工具注册表。 */
 export function apply(ctx) {
   const desk = ctx.get('writingDesk')
   if (!desk) throw new Error('writingDesk 服务不可用:创作模式工具需要宿主工作台提供 Store')

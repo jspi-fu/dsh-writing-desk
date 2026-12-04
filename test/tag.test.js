@@ -1,4 +1,3 @@
-// 标签是挂在灵感上的字符串：改名与删除只动 tags，不删灵感。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyOps } from '../src/ops.js'

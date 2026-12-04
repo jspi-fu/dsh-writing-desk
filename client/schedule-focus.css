@@ -1,4 +1,3 @@
-/* 常驻「下一条」卡片：固定黑底杂志卡片；图片与文字等高，所有宽度都保持左图右字。 */
 .md-schedule {
   grid-template-columns: minmax(0, 1fr) clamp(360px, 30vw, 480px);
 }
@@ -9,7 +8,6 @@
 }
 
 .md-schedule-focus {
-  /* 用户指定的影院式深色是独立表面，不随宿主明暗主题反白。 */
   --focus-surface: #111112;
   --focus-text: #f7f7f5;
   --focus-muted: rgb(247 247 245 / .68);
@@ -17,7 +15,6 @@
   --focus-line: rgb(247 247 245 / .14);
   --focus-fill: rgb(247 247 245 / .09);
   min-width: 0;
-  /* 现在位于纵向 flex 右栏中：横向要撑满整行，不能再按内容收缩。 */
   align-self: stretch;
   color-scheme: dark;
 }
@@ -50,7 +47,6 @@
   transition: transform 180ms var(--ease), box-shadow 180ms var(--ease), border-color 180ms var(--ease);
 }
 
-/* 低对比刊线、纸面光与真实日期构成背景，不增加新的信息层级。 */
 .md-schedule-focus-card::before {
   content: '';
   position: absolute;
@@ -78,7 +74,6 @@
   -webkit-text-stroke: 0.5px rgb(247 247 245 / .1);
 }
 
-/* 流光溢彩背景：幻彩同心环 + 缓慢漂移的柔光，只做 transform，默认暂停，进入视口后启动。 */
 .md-schedule-focus-ripple {
   position: absolute;
   z-index: 0;
@@ -90,7 +85,6 @@
   mask-image: linear-gradient(90deg, transparent 0%, #000 34%, #000 100%);
 }
 
-/* 三色柔光缓慢漂移，给黑底杂志卡一层会呼吸的纸上光泽。 */
 .md-schedule-focus-ripple::before {
   content: '';
   position: absolute;
@@ -105,7 +99,6 @@
   animation-play-state: paused;
 }
 
-/* 细环用色纸色调的 conic 渐变上色，环与环之间色相错开，读起来是流光而非色块。 */
 .md-schedule-focus-ripple > span {
   position: absolute;
   top: 56%;
@@ -211,7 +204,6 @@
   min-height: 0;
 }
 
-/* 绝对填充让图片不参与网格行高计算，右侧文字自然高度就是图片高度。 */
 .md-schedule-focus-art {
   position: absolute;
   inset: 0;

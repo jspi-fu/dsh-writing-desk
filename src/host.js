@@ -1,5 +1,3 @@
-// dsh-writing-desk host 半片：/writing-desk/* 接口、文件服务。
-// 成稿在 DSH 创作会话里发生(ADR 0006),这里只剩数据、看板与人工介入的服务面,没有任何模型调用。
 import { createReadStream, existsSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { copyFile, lstat, mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
@@ -19,7 +17,6 @@ import { dshHome, Store } from './store.js'
 import { currentLang, tr, withLang } from './i18n.js'
 import { localizeSamples, samplesNeedLocale } from './seed.js'
 import { createVersionCheck } from './version.js'
-// 封面取景的规整与客户端共用同一份纯函数(与 publish.js 复用 client/publish-check.js 同例)
 import { normalizeCrops } from '../client/cover-crop.js'
 import { currentSnapshot, workDoc, workHasText, workOfId, workTitle } from './work.js'
 
@@ -28,7 +25,6 @@ const MAX_JSON = 4_000_000
 const MAX_UPLOAD = 250_000_000
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.pdf': 'application/pdf' }
 const UPLOAD_EXT = Object.fromEntries(Object.entries(MIME).filter(([ext]) => ext !== '.jpeg').map(([ext, type]) => [type, ext]))
-// 文件页也收文档:上传按文件名取扩展名,落盘后统一用 octet-stream 下载回去。
 const FILE_EXT = new Set([
   ...Object.keys(MIME), '.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.csv', '.txt', '.md', '.json',
   '.zip', '.epub', '.rtf', '.pages', '.key', '.numbers', '.mp3', '.aac', '.ogg',
@@ -63,13 +59,10 @@ async function readJson(req) {
   }
 }
 
-// 让用户在系统原生的文件夹选择器里挑成稿目录。
-// 三个平台各用系统自带的对话框，不引入依赖；用户取消时返回 null。
 function runExec(file, args, options = {}) {
   return new Promise((resolve, reject) => {
     execFile(file, args, { windowsHide: true, timeout: 10 * 60 * 1000, maxBuffer: 1024 * 1024, ...options }, (error, stdout, stderr) => {
       if (error) {
-        // 取消在几个平台上都表现为非零退出；这里只把明确的取消当取消。
         if (/cancel/i.test(String(stderr || error.message || ''))) return resolve('')
         if (file === 'zenity' && error.code === 1) return resolve('')
         return reject(Object.assign(new Error(tr('无法打开文件夹选择器')), { status: 500, cause: error }))
@@ -114,9 +107,7 @@ async function pickFolder(initial = '') {
   return chosen(await runExec('zenity', args))
 }
 
-/** 支持 Range，视频才能正常拖动和循环。 */
 async function sendFile(req, res, file, { anyType = false } = {}) {
-  // 素材文件允许任意已知扩展名:浏览器里当附件下载/打开,不猜 content-type
   const type = MIME[extname(file).toLowerCase()] ?? (anyType ? 'application/octet-stream' : null)
   if (!type) return json(res, 404, { error: tr('不支持的文件类型') })
   let info
@@ -151,13 +142,6 @@ async function sendFile(req, res, file, { anyType = false } = {}) {
   return createReadStream(file).pipe(res)
 }
 
-/**
- * 粘贴链接时的预读:把页面元信息整理成对话框能直接填的形状,不写 Store。
- * 只允许 http(s) 公网地址(harvest 内部已拦内网与跳转)。
- * @param {string} url - 用户粘进来的链接。
- * @param {typeof fetch} [fetchImpl] - 便于测试替换。
- * @returns {Promise<{url: string, title: string, description: string, image: string, siteName: string}>} 预填字段。
- */
 export async function previewUrl(url, fetchImpl = fetch) {
   const info = await harvest(url, fetchImpl)
   return {
@@ -193,7 +177,6 @@ async function handleUpload(req, store, res) {
   const buffer = await readBuffer(req, MAX_UPLOAD)
   await store.read()
   const name = `${newId('f')}${ext}`
-  // 与全仓其他写路径一样走 tmp + rename:同名请求不至于读到半截文件
   const tmp = join(store.filesDir, `${name}.${process.pid}.tmp`)
   await writeFile(tmp, buffer)
   await rename(tmp, join(store.filesDir, name))
@@ -201,7 +184,6 @@ async function handleUpload(req, store, res) {
   return json(res, 200, { src: `writing-desk/files/${name}`, kind, name: declared || name, size: buffer.length })
 }
 
-/** 自媒体工作台的数据目录与素材搜索路径:插件资源可能装在任一 profile 下。 */
 function mediaDeskPaths() {
   const home = dshHome()
   return {
@@ -228,7 +210,6 @@ function safeBase(src) {
   return /^[\w.-]+$/.test(base) ? base : ''
 }
 
-/** 在已知目录与 profile 插件目录里找一个素材文件。 */
 async function findAsset(paths, src) {
   const base = safeBase(src)
   if (!base) return null
@@ -238,11 +219,11 @@ async function findAsset(paths, src) {
       candidates.push(join(paths.home, 'profiles', name, 'node_modules', 'dsh-media-desk', 'assets', base))
       candidates.push(join(paths.home, 'profiles', name, 'node_modules', 'dsh-media-desk', 'files', base))
     }
-  } catch { /* 没有 profiles 目录就只用 media-desk 自己的目录 */ }
+  } catch {}
   for (const file of candidates) {
     try {
       if ((await stat(file)).isFile()) return file
-    } catch { /* 继续找下一个 */ }
+    } catch {}
   }
   return null
 }
@@ -263,9 +244,6 @@ async function copyMigrationMedia(raw, paths, filesDir) {
   return map
 }
 
-// 投递箱消化(ADR 0009):浏览器采集进灵感墙、发布回执成 dispatches。
-// 桌面与网页两个宿主进程可能同时跑,消化靠桥模块里的原子 rename 认领互斥,重复调度无害。
-// 进程内不重入(promise 锁),间隔 3 秒兜底 + 读 state 前顺手消化一次保证即时性。
 let digesting = null
 function digestBridge(store, desk) {
   if (digesting) return digesting
@@ -274,20 +252,17 @@ function digestBridge(store, desk) {
       await digestInbox(store, store.filesDir)
       const settings = await desk.settings.read()
       await digestReceipts(store, { autoArchive: settings.autoArchive !== false })
-      // 另一宿主进程改了 state 也不会通知这里,3 秒轮询顺手把 catalog 对齐
       await writeCatalog(store)
-    } catch { /* 投递箱损坏不应打断页面路由,下轮再试 */ }
+    } catch {}
   })().finally(() => { digesting = null })
   return digesting
 }
 
-/** work/export 与 work/dispatch 的公共体:导出发布包并把落盘记录写回作品。 */
 async function exportWorkPackage(store, desk, workId, snapshot) {
   const settings = await desk.settings.read()
   const state = await store.read()
   const work = workOfId(state, workId)
   if (!work) throw Object.assign(new Error(tr('找不到这篇作品')), { status: 400 })
-  // 发布走浏览器渲染的同一份快照;旧客户端没带快照时才退回服务端当前稿。
   if (snapshot && !String(snapshot.title ?? '').trim()) snapshot.title = workTitle(work)
   const source = snapshot ? { ...workDoc(work), ...snapshot } : workDoc(work)
   if (typeof source.article !== 'string' || !source.article.trim()) {
@@ -325,16 +300,12 @@ async function route(ctx, store, desk, req, res) {
     if (path === 'state') {
       await digestBridge(store, desk)
       let state = await store.read()
-      // 示例数据跟着界面语言走；用户自己的内容不动
       if (samplesNeedLocale(state, currentLang())) state = await store.mutate('', draft => (localizeSamples(draft, currentLang()), draft), { undoable: false })
       return json(res, 200, { state, canUndo: store.undo.length > 0 })
     }
     if (path === 'settings') return json(res, 200, { ...publicSettings(await desk.settings.read()), defaultExportDir: defaultExportDir() })
-    // 设置页的桥接区块(ADR 0012):NM 配对状态由注册器写进 bridge/native.json,这里只读。
     if (path === 'bridge/status') return json(res, 200, await bridgeStatus())
-    // 发布对话框的投递目标(ADR 0017):扩展上报的登录态/自建站快照,缺失时返回 null。
     if (path === 'bridge/targets') return json(res, 200, { targets: await readDispatchTargets() })
-    // 设置页的迁移入口:只读概览,不落库。迁移本身走下面的 POST migrate。
     if (path === 'migrate/preview') {
       try {
         const { raw } = await readMediaDesk()
@@ -350,13 +321,11 @@ async function route(ctx, store, desk, req, res) {
   }
   if (method !== 'POST') return json(res, 405, { error: tr('不支持的方法') })
 
-  // 所有写操作都拒绝跨站请求
   const site = req.headers['sec-fetch-site']
   if (site && site !== 'same-origin' && site !== 'none') return json(res, 403, { error: tr('拒绝跨站请求') })
 
   if (path === 'upload') return handleUpload(req, store, res)
   if (path === 'migrate') {
-    // 先读勾选再读旧工作台:请求体只能读一次。
     const body = await readJson(req)
     const { raw, paths } = await readMediaDesk()
     const media = await copyMigrationMedia(raw, paths, store.filesDir)
@@ -387,18 +356,14 @@ async function route(ctx, store, desk, req, res) {
       return json(res, 200, { label, state: await store.read(), canUndo: store.undo.length > 0 })
     }
 case 'pick-folder': {
-      // 只负责弹系统选择器,不写状态;选完由调用方自己决定用它做什么。
       const path = await pickFolder(typeof body.initial === 'string' ? body.initial : '')
       return json(res, 200, path ? { path } : { canceled: true })
     }
-    // 作品的保存(ADR 0015):落盘记录(savedPath/savedHashes/savedAt)挂在 Work 根上,
-    // current 只放内容。路由参数 body.id 的语义是作品 id——素材不再有自己的稿。
     case 'work/save': {
       const settings = await desk.settings.read()
       const state = await store.read()
       const work = workOfId(state, body.id)
       if (!workHasText(work)) return json(res, 400, { error: tr('这份作品还没有正文') })
-      // 首次保存先让用户选文件夹;取消就什么都不写。
       let target
       if (body.pick) {
         const picked = await pickFolder(work.savedPath || resolveExportDir(settings.exportDir))
@@ -418,7 +383,6 @@ case 'pick-folder': {
       return json(res, 200, { ...saved, state: next })
     }
     case 'work/reveal': {
-      // 路径只取自保存记录，不接受请求里传来的路径
       const state = await store.read()
       const path = workOfId(state, body.id)?.savedPath
       if (!path) return json(res, 400, { error: tr('还没有保存过') })
@@ -431,10 +395,7 @@ case 'pick-folder': {
       return json(res, 200, { ...publicSettings(updated), defaultExportDir: defaultExportDir() })
     }
     case 'capture-url': return json(res, 200, await addFromUrl(ctx, store, body))
-    // 粘贴链接时的预读:只把页面元信息回给对话框(标题/简介/封面/站点名),不落库。
-    // 参考项目导入收藏时粘链接 650ms 后自动补字段,这里同一套动作。
     case 'preview-url': return json(res, 200, await previewUrl(String(body.url || '').trim()))
-    // 只抓正文不调模型(ADR 0006):风格页把抓到的文字交给创作会话提炼,模型调用在会话侧。
     case 'harvest-text': {
       const urls = (Array.isArray(body.urls) ? body.urls : []).map(row => String(row).trim()).filter(Boolean).slice(0, 5)
       const failures = []
@@ -455,8 +416,6 @@ case 'pick-folder': {
       const { exported, next } = await exportWorkPackage(store, desk, body.id)
       return json(res, 200, { ...exported, state: next })
     }
-    // 一键投递(ADR 0009/0012):发布包导出后把任务写进 outbox,本地助手分片下发浏览器扩展。
-    // 平台只放行静态适配器清单与当前快照里的自建站;投递本身不改状态,回执经 digestReceipts 落 publication.dispatches。
     case 'work/dispatch': {
       const targets = await readDispatchTargets()
       const platforms = (Array.isArray(body.platforms) ? body.platforms : []).filter(p => isDispatchTarget(p, targets))
@@ -464,18 +423,11 @@ case 'pick-folder': {
       const snapshot = currentSnapshot(body.snapshot)
       const { exported, next, work } = await exportWorkPackage(store, desk, body.id, snapshot)
       const articleMd = await readFile(exported.articlePath, 'utf8')
-      // 模板 HTML 由浏览器侧渲染并内联后随请求体 POST(ADR 0024),宿主不渲染;空串/非字符串当没有
       const articleHtml = typeof body.html === 'string' && body.html ? body.html : undefined
-      // 任务里的图片键与正文里的相对引用一致(images/xxx),桥读文件转 data URI 后才下发扩展
       const images = Object.fromEntries(exported.imageFiles.map(ref => [ref, join(exported.dir, ref)]))
-      // 桥协议的 itemId 字段沿用旧名,值是作品 id(扩展侧读的是同一字段,不用跟着改)
-      // 编辑器送来的封面引用指向资产库(writing-desk/files/…),而任务 images 映射
-      // 的键是发布包引用(images/cover.<ext>):趁导出包还热着在这里翻译过去,
-      // 扩展侧才能沿与正文图同一条通道取到封面字节(ADR 0026)。
       const coverRef = exported.imageFiles.find(ref => /^images\/cover\./.test(ref))
       const cover = typeof body.cover === 'string' && body.cover && coverRef ? coverRef : undefined
       const digestText = typeof body.digest === 'string' ? body.digest.trim().slice(0, 120) : ''
-      // 封面取景(每种比例一块锁定比例的框):两块都合法才收,否则回落适配器的默认取景
       const coverCrops = normalizeCrops(body.coverCrops) ?? undefined
       const task = await writePublishTask({
         itemId: work.id,
@@ -491,19 +443,10 @@ case 'pick-folder': {
       })
       return json(res, 200, { operationId: task.operationId, platforms: task.platforms, dir: exported.dir, state: next })
     }
-    // 风格学习(ADR 0014):把选中作品的创作会话转录 + 发布稿拼成一段材料,
-    // 返回给客户端预填到新开的风格会话里。这里不写 Store,也不调模型。
     default: return json(res, 404, { error: tr('接口不存在') })
   }
 }
 
-/**
- * Web 服务不会替插件路由鉴权，所以每个请求都要自己走一遍 Host/Origin 和登录凭证检查。
- * 拿不到鉴权服务时一律拒绝。
- * @param {object} ctx - Cordis 上下文。
- * @param {{headers: object}} req - HTTP 请求。
- * @returns {number|undefined} 拒绝时的状态码；可以继续时为 undefined。
- */
 export function requestRejection(ctx, req) {
   const connection = ctx.get('connection')
   if (typeof connection?.requestRejection !== 'function') return 403
@@ -518,14 +461,12 @@ export default {
     const store = new Store()
     const settings = new Settings(store.root)
     const desk = { settings, versionCheck: createVersionCheck(), store }
-    // catalog 与 state 同源:每次写状态落盘后刷一次再回响应;结构未变时 writeCatalog 自行跳过。
     const mutateState = store.mutate.bind(store)
     store.mutate = async (...args) => {
       const result = await mutateState(...args)
       await writeCatalog(store).catch(() => {})
       return result
     }
-    // 注册先于路由与定时器：创作模式必须能拿到页面正在使用的 Store 和 Settings。
     if (typeof ctx.provide !== 'function') throw new TypeError('writingDesk requires ctx.provide')
     ctx.provide('writingDesk', desk)
   ctx.effect(() => ctx.webServer.register({
@@ -548,13 +489,10 @@ export default {
       }
     },
   }), 'dsh-writing-desk: /writing-desk routes')
-  // 投递箱轮询(ADR 0009):桥写进 inbox 的采集件不必等用户刷新页面,3 秒内自动上墙。
-  // unref:定时器不挡进程退出,宿主关掉时它不叫住;清理仍走 effect disposer。
   ctx.effect(() => {
     let lastBeat = 0
     const timer = setInterval(() => {
       digestBridge(store, desk)
-      // 心跳(ADR 0012):helper 靠它判活,10s 一拍足够,不必跟 3s 消化节奏走
       if (Date.now() - lastBeat >= 10_000) {
         lastBeat = Date.now()
         touchHeartbeat().catch(() => {})
@@ -563,8 +501,6 @@ export default {
     timer.unref?.()
     return () => clearInterval(timer)
   }, 'dsh-writing-desk: bridge digest timer')
-  // NM 自动配对(ADR 0012):每次启动幂等重写 host manifest 与各浏览器 vendor 键,
-  // 换安装路径后扩展无需重装即自愈;失败不打断插件加载,设置页可见未配对状态。
   ctx.effect(() => {
     applyPairing().catch(error => console.error('[writing-desk] NM 配对失败:', error?.message ?? error))
   }, 'dsh-writing-desk: nm pairing')

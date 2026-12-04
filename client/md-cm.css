@@ -1,4 +1,3 @@
-/* 编辑区是一张纸：无边框、无灰底、无靛蓝 outline，颜色只用宿主 token。 */
 .md-cm-pane { display: flex; flex-direction: column; min-width: 0; background: transparent; }
 .md-cm-host { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 
@@ -15,10 +14,8 @@
 .md-cm-host .cm-editor .cm-scroller .cm-selectionLayer .cm-selectionBackground { background: var(--active); }
 .md-cm-host .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--dsw-alias-interactive-bg-active, var(--hover)); }
 
-/* 占位符叠在编辑区下方，不拦截事件；文档非空时整个节点不渲染 */
 .md-cm-placeholder { position: absolute; z-index: 0; top: 2px; left: 6px; right: 6px; pointer-events: none; color: var(--ink3); font-size: 14px; line-height: 25px; white-space: pre-wrap; overflow: hidden; font-family: var(--dsw-font-family, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif); }
 
-/* 标题：宋体 + 固定字号，行高 1.45 */
 .md-cm-host .cm-md-h1,
 .md-cm-host .cm-md-h2,
 .md-cm-host .cm-md-h3,
@@ -41,7 +38,6 @@
 
 .md-cm-host .cm-md-frontmatter { color: var(--ink3); opacity: 0.6; font-family: ui-monospace, SFMono-Regular, "SF Mono", Consolas, "Courier New", monospace; font-size: 12px; line-height: 20px; }
 
-/* 无序列表：标记字符被隐去，圆点画在同一缩进处；露出原文时不画 */
 .md-cm-host .cm-md-li { position: relative; }
 .md-cm-host .cm-md-li-ul::before { content: "·"; position: absolute; left: calc(6px + var(--md-li-indent, 0ch)); color: var(--ink3); line-height: 25px; }
 .md-cm-host .cm-md-li-ul.cm-md-raw::before { display: none; }

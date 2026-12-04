@@ -1,6 +1,3 @@
-/**
- * 搜狐号适配器
- */
 import { CodeAdapter, type ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 import type { PublishOptions } from '../types'
@@ -24,12 +21,10 @@ export class SohuAdapter extends CodeAdapter {
     capabilities: ['article', 'draft', 'image_upload'],
   }
 
-  /** 预处理配置: 搜狐号使用 HTML 格式 */
   readonly preprocessConfig = {
     outputFormat: 'html' as const,
   }
 
-  /** 搜狐号 API 需要的 Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: '*://mp.sohu.com/*',
@@ -63,7 +58,6 @@ export class SohuAdapter extends CodeAdapter {
       return unreadable
     }
   }
-
   async checkAuth(): Promise<AuthResult> {
     const state = await this.readReadiness()
     if (!state.ready) return { isAuthenticated: false, error: state.error }
@@ -90,7 +84,6 @@ export class SohuAdapter extends CodeAdapter {
         }
       )
 
-      // 4. 保存草稿 (v2 API - JSON 格式)
       const postData = {
         title: article.title,
         brief: '',
@@ -140,9 +133,6 @@ export class SohuAdapter extends CodeAdapter {
     }))
   }
 
-  /**
-   * 通过 URL 上传图片
-   */
   protected async uploadImageByUrl(src: string): Promise<ImageUploadResult> {
     const state = await this.readReadiness()
     if (!state.ready) throw new Error(state.error)

@@ -1,7 +1,4 @@
-/* 风格页：左侧墨纸回答「现在按谁写」，右侧卡片墙让人先听见腔调再点用。
-   深色材质只给 hero；版式按面板自己的宽度切换，而不是按窗口宽度。 */
 
-/* ---------- 骨架 ---------- */
 .md-style-page { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; min-height: 100%; }
 .md-style-layout { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .md-style-main { display: flex; flex-direction: column; gap: 30px; min-width: 0; }
@@ -10,7 +7,6 @@
   .md-style-layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; align-items: start; }
 }
 
-/* ---------- 墨脉：哑光墨纸、细密经纬与不规则同心刻线 ---------- */
 .md-style-cover {
   position: relative;
   isolation: isolate;
@@ -34,18 +30,15 @@
 .md-style-cover > .md-style-cover-grain,
 .md-style-cover > .md-style-ripple-field { position: absolute; z-index: 0; }
 
-/* 纸的织理：只有竖向的帘痕，没有方格。 */
 .md-style-cover-grain {
   inset: 0;
   pointer-events: none;
   opacity: .5;
-  /* 帘纹：不是网格，是一组疏密不均的竖线，像手工纸的帘痕。 */
   background-image:
     repeating-linear-gradient(90deg, rgba(230, 238, 231, .05) 0 1px, transparent 1px 4px),
     repeating-linear-gradient(90deg, rgba(0, 0, 0, .16) 0 .5px, transparent .5px 9px);
 }
 
-/* 刻线是纸面下角的一族等高线：同一圆心、等距、手抖的浅弧，在动作行之前收干净。 */
 .md-style-ripple-field {
   inset: 34% 0 0 0;
   overflow: hidden;
@@ -86,7 +79,6 @@
   background: rgba(188, 207, 196, .5);
   transition: background .4s, box-shadow .4s;
 }
-/* 雾金只报一种状态：刻线正在呼吸。 */
 .md-style-cover.is-lit .md-style-kicker > i {
   background: #c4b28a;
   box-shadow: 0 0 0 3px rgba(196, 178, 138, .1);
@@ -108,7 +100,6 @@
 }
 .md-style-cover-rule:hover { background: rgba(237, 236, 228, .06); color: #edece4; box-shadow: inset 0 0 0 .5px rgba(190, 207, 198, .42); }
 .md-style-cover-rule-count { color: rgba(237, 236, 228, .6); font-variant-numeric: tabular-nums; }
-/* 待确认的规则只在页顶留一颗雾金点：右栏的整条候选带才是处理它的地方。 */
 .md-style-cover-rule-pending {
   width: 5px; height: 5px;
   margin-left: 1px;
@@ -117,7 +108,6 @@
   box-shadow: 0 0 0 3px rgba(196, 178, 138, .12);
 }
 
-/* 名字与试音句占据真正的视觉中心，刻线退到文字之后。 */
 .md-style-cover-hero {
   display: flex;
   flex-direction: column;
@@ -235,7 +225,6 @@
 .md-style-cover-foot > span:first-child { flex: 1; min-width: 0; }
 .md-style-cover-seal { flex: none; display: flex; align-items: center; justify-content: center; color: rgba(188, 207, 196, .6); }
 
-/* 宽档：hero 通高并跟随滚动，右侧卡片墙自己流。 */
 @container (min-width: 860px) {
   .md-style-layout { grid-template-columns: clamp(300px, 27cqw, 348px) minmax(0, 1fr); gap: 28px; align-items: start; }
   .md-style-cover {
@@ -262,7 +251,6 @@
   }
 }
 
-/* 默认静止；仅在不偏好减少动态时启用。 */
 @keyframes md-style-imprint {
   from { opacity: .38; transform: scale(.985); }
   to { opacity: 1; transform: scale(1); }
@@ -302,11 +290,9 @@
   .md-style-card:hover,
   .md-style-swap:active,
   .md-style-swap:hover { transform: none; }
-  /* 减少动态时不点金：状态点只在动效真的在跑时才亮。 */
   .md-style-cover.is-lit .md-style-kicker > i { background: rgba(188, 207, 196, .5); box-shadow: none; }
 }
 
-/* ---------- 待确认：两态，一行一条 ---------- */
 .md-style-band {
   display: flex;
   flex-direction: column;
@@ -340,10 +326,8 @@
 .md-style-band-act.is-primary { background: var(--primary); color: var(--on-primary); }
 .md-style-band-act.is-primary:hover { background: var(--primary); }
 
-/* 没有分类的卡（提炼出来的）排在最前，不带分组标题，只留卡片自己的呼吸。 */
 .md-style-loose { margin-bottom: 6px; }
 
-/* ---------- 小节标题与卡片墙 ---------- */
 .md-style-section > h2 {
   display: flex;
   align-items: center;
@@ -387,7 +371,6 @@
   justify-content: center;
   width: 28px; height: 28px;
   border-radius: 8px;
-  /* 图标用身份色的深色版：同色相、压到可读，底是同一张色纸的 55%。 */
   color: color-mix(in srgb, var(--style-tone) 34%, var(--ink));
   background: color-mix(in srgb, var(--style-tone) 62%, var(--card));
 }
@@ -424,7 +407,6 @@
 
 .md-style-foot-note { margin: 0; color: var(--ink2); font-size: 11px; line-height: 16px; }
 
-/* 卡头右侧的那一枚动作：平时只有发丝描边，hover 反白成墨。 */
 .md-style-use {
   flex: none;
   display: inline-flex;
@@ -452,12 +434,10 @@
   .md-style-card:hover { transform: none; }
 }
 
-/* ---------- 源文件编辑对话框 ---------- */
 .md-source-dialog { max-width: 920px; }
 .md-style-remove { color: var(--ink3); font-size: 12px; }
 .md-style-remove:hover { color: var(--danger, #c0392b); }
 .md-source-hint { margin: 2px 0 8px; color: var(--ink3); font-size: 12px; line-height: 18px; }
-/* 身份区：名字与颜色并排（色本来就少，不占一整行），图标另起一行、可横滑。 */
 .md-identity { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 10px; }
 .md-identity-row { display: flex; align-items: flex-end; gap: 12px; }
 .md-identity-name { flex: 1; min-width: 0; }
@@ -516,7 +496,6 @@
 }
 .md-source-pane:focus-within { border-color: var(--ink3); }
 
-/* 编辑与提炼用同一块浮窗：600 宽、最高 720，只有窗口放不下时才收。 */
 .md-dialog.md-source-dialog,
 .md-dialog.md-distill {
   width: min(600px, calc(100vw - 32px));
@@ -527,8 +506,6 @@
 .md-dialog.md-distill .md-dialog-head { margin-bottom: 8px; }
 .md-dialog-mask:has(.md-source-dialog),
 .md-dialog-mask:has(.md-distill) {
-  /* 钉在视口上：底下的纸再滚动，浮窗也不跟着跑（它原来是 absolute，会随内容滚走）。
-     顶部让开 64px 给导航栏，浮窗不再被最上层 tab 卡住。 */
   position: fixed;
   inset: 64px 0 0 0;
   align-items: flex-start;
@@ -539,7 +516,6 @@
   backdrop-filter: blur(10px) saturate(1.05);
   -webkit-backdrop-filter: blur(10px) saturate(1.05);
 }
-/* 浮窗开着的时候，后面的纸不再滚：滚轮只作用于浮窗自己。 */
 .md-root:has(.md-dialog-mask) .md-page { overflow: hidden; }
 .md-distill .md-seg { margin: 2px 0 12px; }
 .md-distill .md-dropzone { margin-top: 10px; }
@@ -560,7 +536,6 @@
 }
 .md-source-pane:focus-within { border-color: var(--ink3); }
 
-/* ---------- 涂抹与笔划：浅色面是马克笔，深色面是同一支笔划过的一道 ---------- */
 .md-style-wash {
   padding: 0 2px;
   background-image: linear-gradient(to bottom, transparent 20%, color-mix(in srgb, var(--style-tone) 90%, #fff) 20%, color-mix(in srgb, var(--style-tone) 90%, #fff) 92%, transparent 92%);
@@ -574,12 +549,10 @@
   -webkit-box-decoration-break: clone;
 }
 
-/* ---------- 窄面板：hero 压成一张通行证，卡片一列 ---------- */
 @container (max-width: 859px) {
   .md-style-cover { min-height: 0; padding: 14px 16px 12px; border-radius: 16px; }
   .md-style-cover-top { gap: 8px; }
   .md-style-cover-rule { min-height: 32px; padding: 0 9px; }
-  /* 名字与类别并排：图标在左，类别一行、名字一行，不再各占一块 */
   .md-style-cover-hero { gap: 10px; padding: 12px 0 0; margin: 0; }
   .md-style-now { flex-direction: row; align-items: center; gap: 10px; }
   .md-style-now-icon { width: 28px; height: 28px; }

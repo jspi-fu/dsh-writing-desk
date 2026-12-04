@@ -1,6 +1,3 @@
-/**
- * 微博适配器
- */
 import { CodeAdapter, type ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 import type { PublishOptions } from '../types'
@@ -24,14 +21,12 @@ export class WeiboAdapter extends CodeAdapter {
     capabilities: ['article', 'draft', 'image_upload', 'cover'],
   }
 
-  /** 预处理配置: 微博使用 HTML 格式 */
   readonly preprocessConfig = {
     outputFormat: 'html' as const,
   }
 
   private userConfig: WeiboUserConfig | null = null
 
-  /** 微博 API 需要的 Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: '*://card.weibo.com/*',
@@ -71,9 +66,6 @@ export class WeiboAdapter extends CodeAdapter {
     }
   }
 
-  /**
-   * 获取用户配置 (从编辑器页面解析)
-   */
   private async getUserConfig(): Promise<WeiboUserConfig | null> {
     if (this.userConfig) {
       return this.userConfig
@@ -86,8 +78,6 @@ export class WeiboAdapter extends CodeAdapter {
 
     const configMatch = html.match(/config:\s*JSON\.parse\('(.+?)'\)/)
     if (!configMatch) {
-      // 未登录或页面改版时编辑器页没有该配置，属于 checkAuth 的预期分支，
-      // 调用方会据此返回「未登录」，不作为错误上报。
       logger.debug('Failed to find config in HTML (not logged in or page changed)')
       return null
     }
@@ -123,7 +113,6 @@ export class WeiboAdapter extends CodeAdapter {
         throw new Error('请先登录微博')
       }
 
-      // Use pre-processed HTML content directly
       let content = article.html || ''
 
       content = content.replace(/>\s+</g, '><')
@@ -354,7 +343,6 @@ export class WeiboAdapter extends CodeAdapter {
     content: string,
     onProgress?: (current: number, total: number) => void
   ): Promise<string> {
-    // Content is pre-processed, use directly
     const processedContent = content
 
     const figureImgRegex = /<figure[^>]*>[\s\S]*?<img[^>]+src="([^"]+)"[^>]*>[\s\S]*?<\/figure>/gi
@@ -472,7 +460,6 @@ export class WeiboAdapter extends CodeAdapter {
       }
 
       if (statusCode === 2) {
-        // task_status_code === 2 表示失败，不要继续轮询
         throw new Error('图片上传失败')
       }
 

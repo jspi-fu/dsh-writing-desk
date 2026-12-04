@@ -1,7 +1,3 @@
-/**
- * NM 协议事实层单测(缝 3,ADR 0012):分片拼装、图片引用内联、投递结果映射。
- * 纯函数,不起 chrome,不连助手。
- */
 import { describe, expect, it } from 'vitest'
 import {
   NM_CHUNK_B64,

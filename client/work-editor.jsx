@@ -1,7 +1,3 @@
-// 作品编辑器(ADR 0024):摊开的书桌——左边写草稿,右边看样刊。
-// 写的地方只放写的工具(文章信息、格式工具条、源码),看的地方只放看的工具
-// (手机/桌面形态、样刊);顶栏管「这是哪篇、什么排版、发出去」,动作集中在右上角。
-// 保存仍然自动(停笔约 700ms 落一次),带 rev 乐观锁;模板只改 themeId,不重写正文。
 import React from 'react'
 import { BRIDGE_ADAPTERS, MAX_DISPATCH_TARGETS } from '../src/platforms.js'
 import { workTitle } from '../src/work.js'
@@ -20,17 +16,12 @@ import { checkPublishImages, inspectPublish, publishImageKey } from './publish-c
 import { acceptDispatchGroup, beginDispatch, canQueueDispatch, dispatchGroups, isOutstanding, observeDispatchReceipts } from './dispatch-progress.js'
 import { openExistingSession, openWritingSession } from './session-link.js'
 
-// 按编辑器自身宽度切两栏:侧栏拉宽才变双栏,窗口再宽也不硬塞(ADR 0024)。
 const WIDE_AT = 900
 const SAVE_LABEL = { saved: '已保存', saving: '保存中…', dirty: '未保存', conflict: '有冲突', error: '未保存，重试' }
 
-// 投递平台从 src/platforms.js 的 BRIDGE_ADAPTERS 派生(唯一来源),不再手工镜像。
-// 自建站是动态目标,来自扩展上报的 targets 快照(ADR 0017)。
 const DSL_TARGETS = Object.entries(BRIDGE_ADAPTERS).map(([id, label]) => ({ id, label, kind: 'dsl' }))
 
 const HEADING_STRIP = /^#{1,6}\s+/
-// 格式工具条:每一项只发一条 CM 命令,回声走 onChange,与打字同一条路。
-// 图标即语义(lucide 线形),不用字母/汉字当字形;完整名称进 title 与 aria-label。
 const FORMAT_TOOLS = [
   { id: 'bold', label: '加粗', icon: 'bold', cls: 'is-b', run: api => api.wrap('**', '**', '加粗文字') },
   { id: 'italic', label: '斜体', icon: 'italic', cls: 'is-i', run: api => api.wrap('*', '*', '斜体文字') },
@@ -53,7 +44,6 @@ function fieldsOf(work, themeId, settings) {
     article: current.article ?? '',
     cover: current.cover ?? null,
     themeId: current.themeId || themeId,
-    // 昵称回落设置里的默认署名:老作品没存过 accountName,不能显示成空
     accountName: current.accountName ?? settings?.accountName ?? '',
   }
 }
@@ -63,7 +53,6 @@ const saveNotices = new WeakMap()
 function clearSaveNotice(id) {
   if (saveNotices.get(getDesk().toast) === id) setDesk({ toast: null })
 }
-
 async function writeDraft(id, fields) {
   const result = await saveWorkFields(id, fields)
   const desk = getDesk()
@@ -76,7 +65,6 @@ async function writeDraft(id, fields) {
   return result
 }
 
-/** 作品的模板:自己的 themeId 优先,其次设置里的默认套,最后落第一套。 */
 function themeOf(work, settings) {
   return templateOf(work?.current?.themeId || settings?.defaultTheme || TEMPLATES[0].id).id
 }
@@ -119,17 +107,11 @@ function DispatchList({ progress, dispatches, labelOf, onRetry, busy }) {
   </>
 }
 
-/**
- * 发布:选平台 → 浏览器扩展投递,回执成功即发布(ADR 0023),没有第二个确认步骤。
- * 投递前先刷稿,再把同一份正文按当前模板内联成自包含 HTML 一起送出去——
- * 预览看到的就是公众号收到的。
- */
 function PublishDialog({ work, draft, flush, busy, setBusy, progress, setProgress, onClose, onDistill }) {
   const [picks, setPicks] = React.useState([])
   const [targets, setTargets] = React.useState(null)
   const [showMore, setShowMore] = React.useState(false)
   const dispatches = work.publication?.dispatches ?? EMPTY_LIST
-  // 只有「草稿 → 已发布」这一次给去提炼的路口:重复发布不打扰(ADR 0028)。
   const firstPublish = React.useRef(work.publication?.status !== 'published')
   const publishedNow = work.publication?.status === 'published'
 
@@ -176,14 +158,10 @@ function PublishDialog({ work, draft, flush, busy, setBusy, progress, setProgres
       toast(failure.text, { error: true })
       return
     }
-    // 模板只服务公众号；其它平台让扩展按 Markdown 自行转换，避免同一套排版污染所有目标。
     const groups = dispatchGroups(platforms)
-    // 封面/摘要不入作品字段,走请求体顶层 extras(ADR 0026):塞进 snapshot 会被宿主
-    // 字段白名单剥掉。摘要在宿主侧再截一次 120,这里只管把原文送上去。
     const extras = {
       cover: fields.cover?.src ?? null,
       digest: (fields.coverText ?? '').trim(),
-      // 每个封面比例各自的取景框(0~1 归一化);不传则由适配器整图居中裁
       coverCrops: fields.cover?.crops ?? null,
     }
     setProgress(rows => beginDispatch(rows, platforms, retrying))
@@ -206,7 +184,6 @@ function PublishDialog({ work, draft, flush, busy, setBusy, progress, setProgres
   const atLimit = outstanding.size + picks.length >= MAX_DISPATCH_TARGETS
   const labelOf = id => BRIDGE_ADAPTERS[id] ?? targets?.cms?.find(site => site.id === id)?.name ?? id
 
-  // 快照缺失时退回静态表(扩展没连过/还没上报):仍然能发布到 DSL 平台。
   const hidden = new Set(targets?.hidden ?? [])
   const authed = new Map((targets?.platforms ?? []).map(row => [row.id, row.authenticated === true]))
   const dslStatus = (id) => !targets ? 'ready' : authed.get(id) ? 'ready' : 'login'
@@ -299,7 +276,6 @@ function PublishDialog({ work, draft, flush, busy, setBusy, progress, setProgres
   )
 }
 
-/** 顶栏:整条留给工具——返回、保存态、排版风格、来源、删除、继续创作、发布(≤3 个操作不收菜单)。 */
 function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, onSources, onDelete, onTheme, onContinue, onPublish }) {
   return (
     <header className="md-work-editor-head">
@@ -324,7 +300,6 @@ function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, 
   )
 }
 
-/** 文章信息行:标题顶格,右侧只留封面钮——文案与图都进弹窗收齐(参照公众号「封面和摘要」卡)。 */
 function ArticleInfo({ draft, onTitle, onCoverOpen, onCoverPick }) {
   const cover = draft.cover?.src
   return (
@@ -342,7 +317,6 @@ function ArticleInfo({ draft, onTitle, onCoverOpen, onCoverPick }) {
   )
 }
 
-/** 取景舞台的最大高度:框的宽度按图片真实比例算出来,舞台尺寸永远等于画出来的图。 */
 const STAGE_MAX_HEIGHT = 340
 const HANDLES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 
@@ -351,7 +325,6 @@ const rectStyle = rect => ({
   width: `${(rect.x2 - rect.x1) * 100}%`, height: `${(rect.y2 - rect.y1) * 100}%`,
 })
 
-/** 比例预览卡:把这块取景框精确放大到整帧(不靠 object-fit 猜,框内即所见),点它即切到该比例取景。 */
 function CoverCropPreview({ src, ratio, label, crop, active, onPick }) {
   const w = crop.x2 - crop.x1
   const h = crop.y2 - crop.y1
@@ -372,11 +345,6 @@ function CoverCropPreview({ src, ratio, label, crop, active, onPick }) {
   )
 }
 
-/**
- * 封面弹窗:两个真实比例各有自己一块取景框(框锁在自己的比例上),右侧预览卡
- * 点哪张就编辑哪张——框可整体拖动,八个把手拉大小。文案、取景、换图都在弹窗里
- * 攒着,「确定」一次写回作品,「取消」整份丢掉。
- */
 function CoverDialog({ cover, coverText, onUpload, onClose, onCommit }) {
   const [src, setSrc] = React.useState(cover?.src ?? '')
   const [text, setText] = React.useState(coverText ?? '')
@@ -527,7 +495,6 @@ function CoverDialog({ cover, coverText, onUpload, onClose, onCommit }) {
   )
 }
 
-/** 格式工具条:只放写的工具,右侧留一段位置给窄屏的写作/预览切换。onMouseDown 挡住默认行为,点按钮不抢编辑器的选区。 */
 function FormatBar({ editorRef, children }) {
   return (
     <div className="md-work-formatbar" role="toolbar" aria-label={t('格式工具')}>
@@ -547,33 +514,22 @@ function FormatBar({ editorRef, children }) {
   )
 }
 
-/**
- * 预览栏(ADR 0026):一个渲染内核产出的全内联 HTML 进 iframe srcdoc——
- * 预览与投递共用同一份产物,宿主的深浅主题渗透不进来,iframe 里自己滚自己的。
- * 手机档是公众号文章页阅读视图(390px),桌面档是公众号正文真实全宽(677px);
- * 头部(标题/头像/昵称/日期)在预览文档内部,随正文滚走,像真文章页。
- */
 function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, onDocumentReady, title, accountName, onAccountName, avatar }) {
-  // 头像:设置里传来的素材库引用转成宿主可加载地址;没设置就回落内置的那张。
   const avatarUri = avatar
     ? (/^images\//.test(avatar)
         ? absoluteUrl(`writing-desk/files/${avatar.slice('images/'.length)}`)
         : absoluteUrl(avatar))
     : AVATAR_URI
-  // 预览跟打字走 150ms 防抖(ADR 0026):逐键重挂 iframe 会闪而且贵,停一拍再换内容
   const [deferred, setDeferred] = React.useState(markdown)
   React.useEffect(() => {
     const timer = setTimeout(() => setDeferred(markdown), 150)
     return () => clearTimeout(timer)
   }, [markdown])
-  // 头部信息也走防抖:昵称打字时 iframe 不重挂,编辑焦点落在宿主输入框上不受打扰
   const [headInfo, setHeadInfo] = React.useState(() => ({ title, accountName }))
   React.useEffect(() => {
     const timer = setTimeout(() => setHeadInfo({ title, accountName }), 150)
     return () => clearTimeout(timer)
   }, [title, accountName])
-  // 头部日期(进预览那一刻定死,像公众号的发表时间):模块加载时算一次。
-  // 必须先于 srcDoc 声明——srcDoc 的 useMemo 回调在渲染期读它,后声明就是 TDZ。
   const dateLabel = React.useMemo(
     () => {
       const now = new Date()
@@ -644,7 +600,6 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, 
   )
 }
 
-/** 底栏:只答「写了多少」;发布、模板、切换各归各位,这里不再堆。 */
 function WorkFoot({ words }) {
   return (
     <footer className="md-work-editor-foot">
@@ -655,7 +610,6 @@ function WorkFoot({ words }) {
   )
 }
 
-/** 排版风格:顶栏按钮唤起,六套即点即换;换套只动 themeId,正文不动。 */
 function TemplateDialog({ value, onPick, onClose }) {
   return (
     <Dialog title={t('模板')} onClose={onClose}>
@@ -685,7 +639,6 @@ function WorkPane({ work }) {
   const { draft, dirty, saving, conflict, error } = React.useSyncExternalStore(session.subscribe, session.getSnapshot)
   const { edit: update, save } = session
   const [wide, setWide] = React.useState(true)
-  // 窄屏才有意义:编辑与预览互斥;宽屏两栏同时在,这个值不参与渲染
   const [stage, setStage] = React.useState('edit')
   const [shape, setShape] = React.useState('phone')
   const [modal, setModal] = React.useState(null)
@@ -700,7 +653,6 @@ function WorkPane({ work }) {
   const editorRef = React.useRef(null)
   const coverFileRef = React.useRef(null)
 
-  // 按编辑器自身宽度切两栏:侧栏拉宽才变双栏,窗口再宽也不硬塞
   React.useLayoutEffect(() => {
     const el = rootRef.current
     if (!el || typeof ResizeObserver === 'undefined') return undefined
@@ -723,14 +675,12 @@ function WorkPane({ work }) {
       if (getDesk().state?.works?.some(row => row.id === work.id) && !session.getSnapshot().error) save()
     }
   }, [session, save, work.id])
-
   React.useEffect(() => {
     if (!dirty || saving || conflict || error || modal === 'delete') return
     const timer = setTimeout(save, 700)
     return () => clearTimeout(timer)
   }, [draft, dirty, saving, conflict, error, save, modal])
 
-  // 模板和正文走同一个保存队列,不再用旧 rev 单独发请求制造假 409。
   const chooseTheme = (themeId) => update('themeId', themeId)
 
   const [scroll] = React.useState(createWorkScroll)
@@ -750,7 +700,6 @@ function WorkPane({ work }) {
     }
   }
 
-  // 封面弹窗自己攒着改动,只在「确定」时一次写回;这里只负责把文件传上资产库。
   const uploadCover = async (file) => {
     try {
       return (await uploadFile(file)).src
@@ -760,8 +709,6 @@ function WorkPane({ work }) {
     }
   }
 
-  // 粘贴/拖入配图(ADR 0026):走既有上传原语落宿主资产库,光标处插 images/… 相对引用;
-  // 源文永不嵌 data URI,预览把相对引用解析成宿主可加载地址。
   const takePicture = async (file) => {
     try {
       const info = await uploadFile(file)
@@ -781,7 +728,6 @@ function WorkPane({ work }) {
     return true
   }
 
-  // 去提炼(ADR 0028):先把这篇存好、收起编辑器,再带着它的 ID 落到风格页的提炼面板。
   const distillThis = async () => {
     const id = work.id
     setModal(null)
@@ -789,14 +735,11 @@ function WorkPane({ work }) {
     setDesk({ view: 'style', workId: null, selection: null, distill: 'works', distillWorkIds: [id] })
   }
 
-  // Esc 归层栈管:叠着弹窗时只有最上面那层响应(ui.jsx 的 useEscapeLayer)
   useEscapeLayer(() => {
-    // 菜单自己收自己的,别顺手把编辑器也关了
     if (getDesk().menu) return
     close()
   })
 
-  // Ctrl/Cmd+S:手比防抖快的时候给人一个立刻落盘的动作
   React.useEffect(() => {
     const onKey = (event) => {
       if (!(event.metaKey || event.ctrlKey) || String(event.key).toLowerCase() !== 's') return
@@ -807,7 +750,6 @@ function WorkPane({ work }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [save])
 
-  // 粘贴/拖入图片(ADR 0026):在写作区抢事件,走上传原语,光标处插相对引用
   React.useEffect(() => {
     const writing = rootRef.current?.querySelector('.md-work-editor-writing')
     if (!writing) return undefined
@@ -834,12 +776,9 @@ function WorkPane({ work }) {
     }
   }, [])
 
-  // 作品被删或被撤销掉时收起编辑器,不留空壳
   React.useEffect(() => { if (!getDesk().state?.works?.some(row => row.id === work.id)) closeWork() })
 
   const ids = { itemIds: work.sourceItemIds ?? [], capsuleIds: work.sourceCapsuleIds ?? [], workId: work.id }
-  // 会话指针只存了 id,没有时间戳与次数:最近的排在最后(link_work_session 只追加),
-  // 所以倒序就是「按时间倒序」。
   const sessionIds = (work.sessionIds ?? []).filter(id => typeof id === 'string' && id)
 
   const continueItems = () => [
@@ -871,7 +810,7 @@ function WorkPane({ work }) {
           <Icon name="spark" size={13} />
           <span>{conflict.message ?? t('这篇作品在别处更新过')}</span>
           <span className="md-grow" />
-          {/* 两条路各写清代价,破坏性那条不做主按钮(ADR 0024) */}
+          {}
           <button type="button" className="md-btn is-small" disabled={saving} onClick={() => {
             const latest = (getDesk().state?.works ?? []).find(row => row.id === work.id) ?? work
             session.reset(fieldsOf(latest, themeOf(latest, settings), settings), latest.current?.rev ?? 0)

@@ -1,23 +1,14 @@
-// 会话连接单例(ADR 0006):工作台与 DSH 创作会话之间唯一的桥。
-// 两头都是宿主注入的能力,插件自己不持有会话——
-// - 接驳条(dock.jsx)挂载时经 setComposer 注册 inputActions.setDraft 与草稿镜像;
-// - index.jsx 经 ctx.inject(['uiWorkspace']) 软依赖注入 startSession。
-// 其余模块(canvas/capsule/editor/style)只调这里的函数,不直接碰宿主对象。
 import { resolveProduceInput } from '../src/produce-input.js'
 import { workTitle } from '../src/work.js'
 import { getDesk, linkWorkSession, toast } from './desk.js'
 import { t } from './i18n.js'
 
 const PRESET_WRITING = 'writing'
-// 会话移交只发两样东西:skill 手势 + 引用签(ADR 0028)。指令住在 skill 里,材料住在签里。
 const GESTURE_CRAFT = '/writing-desk-craft'
 const GESTURE_DISTILL = '/writing-desk-distill'
 
-// dock 注册进来的输入面:setDraft 替换整段草稿,getDraft 读最近一次渲染的草稿镜像
 let composer = null
-// dock 注册的矩形读取器:画布拖拽据此判断松手是否落在接驳条上
 let dockRect = null
-// index.jsx 注入的 uiWorkspace(拿不到时 openWritingSession 降级为 toast)
 let workspace = null
 let navigation = 0
 let pending = null
@@ -37,7 +28,6 @@ export function registerDockRect(getter) {
   }
 }
 
-/** 指针落点是否在接驳条上:画布拖拽在松手时用它让位,不做移出胶囊等副作用。 */
 export function overDock(x, y) {
   const rect = typeof dockRect === 'function' ? dockRect() : null
   return Boolean(rect) && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
@@ -57,15 +47,13 @@ export function setSessionWorkspace(service, getWorkspaceId) {
 function dispatchRefEvent(type, ids) {
   try {
     window.dispatchEvent(new CustomEvent(type, { detail: { ids } }))
-  } catch { /* 宿主环境没有 window 时静默 */ }
+  } catch {  }
 }
 
-/** 画布指针拖拽开始:接驳条据此淡入为落点提示。 */
 export function startRefDrag(ids) {
   dispatchRefEvent('wd-ref-dragstart', ids)
 }
 
-/** 拖拽结束(落点由 dock 自己判断);dock 未接住时一切回落原状。 */
 export function endRefDrag() {
   dispatchRefEvent('wd-ref-dragend')
 }
@@ -77,7 +65,6 @@ export function endRefDrag() {
  */
 export function referenceEntries(input) {
   const state = getDesk().state ?? { items: [], capsules: [] }
-  // 字符串/数组 = 单个或多个灵感 ID(画布拖拽、右键);对象 = { itemIds?, capsuleIds? }
   const normalized = Array.isArray(input) ? { itemIds: input } : typeof input === 'string' ? { itemIds: [input] } : input ?? {}
   let sourceIds = []
   try {
@@ -91,7 +78,6 @@ export function referenceEntries(input) {
     .map(id => state.capsules?.find(row => row.id === id))
     .filter(Boolean)
   const covered = new Set(capsules.flatMap(capsule => capsule.itemIds))
-  // 胶囊已整体引用的成员不再单列,避免同一素材出现两次
   const items = sourceIds
     .filter(id => !covered.has(id))
     .map(id => byId.get(id))
@@ -100,7 +86,6 @@ export function referenceEntries(input) {
   return { items, capsules: capsules.map(c => ({ kind: 'capsule', id: c.id, name: c.name, count: c.itemIds.length })), sourceIds }
 }
 
-/** 作品引用行:会话据此知道该把正文写回哪篇(ADR 0013),不能只靠素材反查。 */
 export function workRefLine(workId) {
   if (!workId) return ''
   const work = (getDesk().state?.works ?? []).find(row => row.id === workId)
@@ -108,7 +93,6 @@ export function workRefLine(workId) {
   return `[${t('作品')}] 《${workTitle(work)}》(${workId})`
 }
 
-/** 引用块文本:每行一条,引用是指针——只放标题与 ID,正文由会话经 read 工具取。 */
 export function referenceText(ids) {
   const { items, capsules } = referenceEntries(ids)
   const workId = Array.isArray(ids) || typeof ids === 'string' ? null : ids?.workId ?? null
@@ -136,12 +120,6 @@ export function referenceIntoDraft(ids) {
   return true
 }
 
-/**
- * 开创作会话并预填引用块,不自动 submit。
- * 经 uiWorkspace.startSession(空 workspace = 当前工作区)开会话,prompt 预填、
- * whenDraftExists: 'append' 保证已有草稿原样保留。
- */
-/** 把素材条目写成参考项目的上下文骨架:标题、来源/链接/文件、标签,再接正文。 */
 export function referenceContext(ids) {
   const state = getDesk().state ?? { items: [], capsules: [] }
   const { items, capsules } = referenceEntries(ids)
@@ -167,7 +145,6 @@ export function referenceContext(ids) {
   return blocks.length ? `# ${t('图文创作台上下文')}\n\n${blocks.join('\n\n---\n\n')}` : ''
 }
 
-/** 复制给 AI:整段上下文进剪贴板,不依赖宿主会话。 */
 export async function copyReferenceForAI(ids) {
   const text = referenceContext(ids)
   if (!text) return toast(t('没有可复制的灵感'), { error: true })
@@ -181,10 +158,6 @@ export async function copyReferenceForAI(ids) {
   }
 }
 
-/**
- * 引用签的统一构造:每条素材一个 insertQuote(text, summary)。
- * 「添加到当前会话」与「创作」用同一套签面,输入框里看到的是同一种渲染。
- */
 function quotePayload(ids) {
   const { items, capsules } = referenceEntries(ids)
   const state = getDesk().state ?? { items: [], capsules: [] }
@@ -230,20 +203,17 @@ function failure(text, retry = null) {
   toast(text, { error: true, retry })
   return false
 }
-
 function remainingQuotes(handle, payload) {
   return payload.filter(({ text, summary }) => {
     try { return handle.insertQuote(text, summary) !== true } catch { return true }
   })
 }
-
 function quoteProgress(total, remaining, retry) {
   const inserted = total - remaining
   return failure(inserted
     ? t('已插入 {inserted}/{total} 条引用，可重试其余引用', { inserted, total })
     : t('引用未插入，可重试'), retry)
 }
-
 export function addReferenceToCurrentSession(ids) {
   if (!referenceEntries(ids).sourceIds.length) return failure(t('没有可引用的灵感'))
   const origin = composer
@@ -265,7 +235,6 @@ export function addReferenceToCurrentSession(ids) {
   }
   return insert()
 }
-
 function finishPending(result) {
   if (!pending) return
   clearTimeout(pending.timer)
@@ -273,18 +242,15 @@ function finishPending(result) {
   pending = null
   resolve(result)
 }
-
 function cancelHandoff() {
   navigation++
   finishPending(false)
 }
-
 function insertGesture(handle, gesture) {
   const span = handle.captureInsertion?.()
   if (!span || typeof handle.insertText !== 'function') return false
   return handle.insertText((span.end ? '\n\n' : '') + gesture + ' ', { ...span, start: span.end }) === true
 }
-
 function retryPending(batch) {
   if (pending !== batch) return false
   clearTimeout(batch.timer)
@@ -306,12 +272,10 @@ function retryPending(batch) {
   if (!gestureReady) return failure(t('未能安全追加创作手势，可在目标会话重试'), retry)
   return quoteProgress(batch.total, batch.remaining.length, retry)
 }
-
 function targetId(result) {
   const id = typeof result === 'string' ? result : result?.sessionId ?? result?.id ?? result?.session?.id
   return typeof id === 'string' && id.length ? id : null
 }
-
 async function startHandoff(request) {
   cancelHandoff()
   const token = navigation
@@ -349,14 +313,12 @@ async function startHandoff(request) {
     return failure(err?.message || String(err), retry)
   }
 }
-
 export async function openWritingSession(ids) {
   const payload = quotePayload(ids)
   if (!payload.length) return failure(t('没有可引用的灵感'))
   return startHandoff({ gesture: GESTURE_CRAFT, payload, plain: referenceText(ids), workId: ids?.workId,
     success: t('已打开创作会话,引用放在了输入框') })
 }
-
 export async function openExistingSession(sessionId, ids) {
   if (!sessionId || typeof workspace?.service.openSession !== 'function') {
     const opened = await openWritingSession(ids)
@@ -372,10 +334,6 @@ export async function openExistingSession(sessionId, ids) {
     return token === navigation && failure(err?.message || String(err), () => token === navigation && openExistingSession(sessionId, ids))
   }
 }
-
-/**
- * 作品引用签:签名带作品 ID 与创作会话号——会话据此现读材料,summary 只在输入框里展开给人看。
- */
 function styleWorkPayload(workIds) {
   const state = getDesk().state ?? {}
   return (state.works ?? [])
@@ -394,10 +352,6 @@ function styleWorkPayload(workIds) {
     })
 }
 
-/**
- * 风格卡签(ADR 0029):选了已有卡就带上 st- 开头的 ID,会话据此在这张卡上迭代;
- * 只给了名字(新建)就只带名字。名字与 ID 都是数据不是指令,占一枚签,不给 prompt 加句子。
- */
 function styleCardPayload(style) {
   const id = typeof style?.id === 'string' ? style.id.trim() : ''
   const name = String(style?.name ?? '').trim().slice(0, 40)
@@ -408,7 +362,6 @@ function styleCardPayload(style) {
   }]
 }
 
-/** 材料签:贴进来的正文整段进签名,文件只给名字与路径;输入框里只看得见一枚签。 */
 function styleMaterialPayload(material, files = []) {
   const text = String(material ?? '').trim()
   const payload = text
@@ -421,27 +374,17 @@ function styleMaterialPayload(material, files = []) {
   return payload
 }
 
-/**
- * 开一个风格会话:prompt 只有 skill 手势,材料与指针走引用签。
- * 与「创作」同一条路:startSession 只收纯文本,引用签等新会话的接驳条挂载后由 dock 补插;
- * 读不到输入面的旧宿主退回纯文本指针行,材料同样由会话现读。
- */
 function startStyleSession(payload, success) {
   if (!payload.length) return failure(t('没有可提炼的内容'))
   return startHandoff({ gesture: GESTURE_DISTILL, payload, plain: payload.map(row => row.text).join('\n\n'), success })
 }
 
-/**
- * 从作品提炼(ADR 0014):签名里带作品 ID 与会话号,会话经 writing_desk_style_material 现读材料。
- * 第二参是风格卡(已有卡带 ID 表示迭代,只给名字表示新建),不给就由会话起名。
- */
 export function openStyleSessionFromWorks(workIds, style = null) {
   const ids = (Array.isArray(workIds) ? workIds : []).filter(id => typeof id === 'string' && id)
   if (!ids.length) { toast(t('先勾一篇作品')); return false }
   return startStyleSession([...styleWorkPayload(ids), ...styleCardPayload(style)], t('已打开风格会话,作品放在了输入框'))
 }
 
-/** 贴内容 / 贴链接:材料整段进一枚引用签,不往 prompt 里塞正文。 */
 export function openStyleSession(text, style = null, files = []) {
   return startStyleSession([...styleMaterialPayload(text, files), ...styleCardPayload(style)], t('已打开风格会话,材料放在了输入框'))
 }

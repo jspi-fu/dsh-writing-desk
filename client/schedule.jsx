@@ -1,8 +1,3 @@
-// 排期：发布排期和日格小邮票是同一张日历。发布的内容从右边拖上来；
-// 小邮票（一句话的用法提示/彩蛋，点开看整句）只贴在没有排期的日子上，每次打开重新抽签（见 tips.js）。
-// 待排期托盘里胶囊折叠成一张胶囊卡(与灵感墙「成员不单独出现」同一口径,ADR 0011)：
-// 只要还有成员没排期就露这张卡；拖到日历＝整张胶囊（含已排期的成员）一起排到那天,
-// 把一张卡压到另一张上＝合成胶囊。
 import React from 'react'
 import { awaitingSchedule } from '../src/state.js'
 import { selectScheduleFocus } from '../src/schedule-focus.js'
@@ -17,7 +12,6 @@ import { ScheduleBox } from './schedule-form.jsx'
 import { STATUS_LABEL, capsuleMembers, categoryOf, computeStreak, coverOf, dayKey, fmtDate, fmtTime, isIdea, itemIcon, posterOf, relativeDay, unit } from './util.js'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-// 中文原文，显示时再翻译
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 const TYPE = 'text/writing-desk-item'
 const CAPSULE_TYPE = 'text/writing-desk-capsule'
@@ -32,12 +26,6 @@ function startCapsuleDrag(event, capsule) {
   event.dataTransfer.effectAllowed = 'move'
 }
 
-/**
- * 日历只收三种落点:文件、待排期条目、胶囊。
- * 灵感卡拖的是引用载荷(application/x-writing-desk-items),那是拖给对话/胶囊用的,
- * 日历收不下——dragover 不点亮也不 preventDefault,浏览器自己给出「不可放下」,
- * 免得日格亮成一个其实落不下去的落点。
- */
 function schedulable(event) {
   const types = Array.from(event.dataTransfer?.types ?? [])
   return types.includes('Files') || types.includes(TYPE) || types.includes(CAPSULE_TYPE)
@@ -50,7 +38,6 @@ function moveTo(items, id, date) {
   dispatchOps([{ op: 'schedule_item', id, scheduledAt: target.toISOString() }], { label: t('修改排期') })
 }
 
-// 拖胶囊卡到日历:整张胶囊一起排,时间走统一 nextSlot。
 function scheduleCapsule(items, capsules, id, date) {
   const capsule = capsules.find(row => row.id === id)
   if (!capsule) return
@@ -61,10 +48,6 @@ function scheduleCapsule(items, capsules, id, date) {
   dispatchOps(members.map(item => ({ op: 'schedule_item', id: item.id, scheduledAt: when })), { label: t('排到 {date}', { date: fmtDate(date) }) })
 }
 
-/**
- * 拖回托盘＝撤排期。这是「拖到日历」的逆动作,和它同一个整体口径:胶囊整张撤,单条只撤自己。
- * 返回是否真的撤了——没排期的卡拖回来仍然是「合成胶囊」,两种落点靠这个判断分开。
- */
 function unscheduleInto(items, capsules, event) {
   const id = event.dataTransfer?.getData(TYPE)
   if (id) {
@@ -82,7 +65,6 @@ function unscheduleInto(items, capsules, event) {
   return true
 }
 
-/** 日历页头「本月灵感」的底数：按创建日分组的灵感。 */
 function useDayMap() {
   const items = useDesk(s => s.state.items)
   return React.useMemo(() => {
@@ -97,10 +79,6 @@ function useDayMap() {
   }, [items])
 }
 
-/**
- * 日格里的小邮票：和灵感邮票同一个齿孔母题、同样的 22×28 大小与色纸。
- * 祝福签露「宜」字、用法签露首字；点开抽出一张宜事签才读整句。
- */
 function TipStamp({ note, onOpen }) {
   const text = t(note.text)
   const face = isBlessing(note.text) ? '宜' : text.slice(0, 1)
@@ -113,11 +91,6 @@ function TipStamp({ note, onOpen }) {
   )
 }
 
-/**
- * 宜事签：点开小邮票抽出的一张签——宣纸底、竖排楷书、朱印落款。
- * 祝福签盖「宜」印，用法签盖「知」印；落款是它贴着的那一天，像翻到一页黄历。
- * 英文没有竖排的习惯，就横过来读，但留着宣纸与朱印的仪式感。
- */
 function TipNote({ note, onClose }) {
   const text = t(note.text)
   const blessing = isBlessing(note.text)
@@ -150,10 +123,6 @@ function Chip({ item }) {
   )
 }
 
-/**
- * 日历上的胶囊缩略:不是一张封面,而是一个 2×2 相册格。小尺寸下也先看见
- * 「这是一叠」而不是「这是哪一张」,和灵感签的单图拉开轮廓差(排期四项第 1/3 条)。
- */
 function CapsuleThumb({ members }) {
   const shown = members.slice(0, 4)
   return (
@@ -170,8 +139,6 @@ function CapsuleThumb({ members }) {
   )
 }
 
-// 日历上的胶囊：整张胶囊只露一个签，不把成员摊成几条(胶囊整体排期,ADR 0011)。
-// 签用相册格缩略 + 纸堆边缘 + 右下角张数，一眼能看出这是一叠而不只是一条。
 function CapsuleChip({ capsule, members }) {
   return (
     <button type="button" className="md-cal-chip is-capsule" draggable title={`${fmtTime(members[0].scheduledAt)} ${capsule.name}（${members.length} 张）`} onDragStart={event => startCapsuleDrag(event, capsule)} onClick={() => openCapsule(capsule.id)}>
@@ -193,7 +160,6 @@ function Calendar({ items, capsules }) {
   const first = new Date(y, m, 1).getDay()
   const cells = []
   for (let i = 0; i < 42; i += 1) cells.push(new Date(y, m, i - first + 1))
-  // 2 月 1 日正好是周日时只需要 4 行，多数月份 5 行，少数 6 行
   const rows = cells[28].getMonth() !== m ? cells.slice(0, 28) : cells[35].getMonth() === m ? cells : cells.slice(0, 35)
   const byDay = React.useMemo(() => {
     const capsuleOf = new Map()
@@ -205,7 +171,6 @@ function Calendar({ items, capsules }) {
       if (!raw.has(key)) raw.set(key, [])
       raw.get(key).push(item)
     }
-    // 同一天的胶囊成员折成一个签：胶囊跟着整张卡走，日历上不会散成几条
     const map = new Map()
     for (const [key, list] of raw) {
       list.sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt))
@@ -226,7 +191,6 @@ function Calendar({ items, capsules }) {
   }, [items, capsules])
   const today = dayKey(new Date())
   const prefix = `${y}-${String(m + 1).padStart(2, '0')}`
-  // 小邮票只贴在没有排期的日子上：先把当月有排期的日号挑出来，再交给抽签
   const notes = React.useMemo(() => {
     const busy = new Set()
     for (const [key, entries] of byDay) if (key.startsWith(prefix) && entries.length) busy.add(Number(key.slice(-2)))
@@ -265,7 +229,6 @@ function Calendar({ items, capsules }) {
               onDragOver={(event) => {
                 if (!schedulable(event)) return
                 event.preventDefault()
-                // 来源是 move(托盘卡/日历签),给同一个效果,否则浏览器判定不兼容、根本不派发 drop
                 if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
                 setOver(key)
               }}
@@ -274,7 +237,6 @@ function Calendar({ items, capsules }) {
                 if (!schedulable(event)) return
                 event.preventDefault()
                 setOver(null)
-                // 落点决定去向：文件拖到哪天就排到哪天(ADR 0011)
                 const files = Array.from(event.dataTransfer?.files ?? [])
                 if (files.length) {
                   takeInFiles(files, { day: date })
@@ -291,7 +253,6 @@ function Calendar({ items, capsules }) {
             >
               <div className="md-cal-cell-top">
                 <span className="md-cal-date">{date.getDate()}</span>
-                {/* 小邮票只在空格里贴:那天一排期,票就让位给内容 */}
                 {note ? <TipStamp note={note} onOpen={() => setOpenTip({ ...note, day: date.getDate(), month: m })} /> : null}
               </div>
               <div className="md-cal-posts">
@@ -314,15 +275,11 @@ function Calendar({ items, capsules }) {
           </div>
         </Dialog>
       ) : null}
-      {/* 宜事签挂在日历卡这一层：Dialog 的 mask 是 absolute，缩进日格会被 22px 票面挤成竖条 */}
       {openTip ? <TipNote note={openTip} onClose={() => setOpenTip(null)} /> : null}
     </section>
   )
 }
 
-// 托盘里的胶囊：横向的小纸堆——左侧叠起来的成员缩略，右侧名字与张数。
-// 它要是和下面「灵感」那一行一条长得一样,用户就分不出「一叠」和「一条」(排期四项的第 1 条)。
-// 点开是胶囊浮层；拖到日历＝成员一起排那天。
 function TrayCapsule({ capsule, members, pending, merge, drop }) {
   return (
     <button type="button" draggable className={`md-tray-item is-capsule ${merge ? 'is-merge' : ''}`} onDragStart={event => startCapsuleDrag(event, capsule)} onClick={() => openCapsule(capsule.id)} {...drop}>
@@ -389,7 +346,6 @@ function ScheduleFocus({ items, capsules }) {
     return () => window.clearInterval(timer)
   }, [])
   const focus = React.useMemo(() => selectScheduleFocus(items, capsules, now), [items, capsules, now])
-  // 非必要循环动画只在卡片进入视口且页面可见时运行。
   React.useEffect(() => {
     const node = focusCardRef.current
     if (!node || !focus?.id) {
@@ -418,7 +374,6 @@ function ScheduleFocus({ items, capsules }) {
   const isCapsule = focus?.type === 'capsule'
   const title = isCapsule ? focus.capsule.name : focus?.item.title
   const status = focus ? t(STATUS_LABEL[focus.item.status] ?? STATUS_LABEL.idea) : ''
-  // 背景日期取自真实排期，只做装饰，不另造刊号或统计信息。
   const dayMark = focus ? String(new Date(focus.timestamp).getDate()).padStart(2, '0') : ''
 
   return (
@@ -464,17 +419,13 @@ function ScheduleFocus({ items, capsules }) {
 function Rail({ state, items, capsules }) {
   const [over, setOver] = React.useState(false)
   const [mergeOver, setMergeOver] = React.useState(null)
-  // 待排期区只放「还没被作品用掉的素材」:成稿动作把素材用掉后由作品接管(ADR 0013),
-  // 同一批素材想再做一版就回灵感墙再点成稿,托盘不再替它留位置。
   const byId = new Map(items.map(item => [item.id, item]))
   const capsuleById = new Map(capsules.map(row => [row.id, row]))
-  // 胶囊成员不在托盘里单条出现(与灵感墙同一口径)
   const memberOf = new Set()
   for (const capsule of capsules) for (const id of capsule.itemIds) memberOf.add(id)
   const waiting = items.filter(item => awaitingSchedule(state, item))
   const loose = waiting.filter(i => !memberOf.has(i.id))
   const ideas = loose
-  // 胶囊卡只要还有成员待排期就出现:排掉一张成员不该把整张胶囊从托盘里带走(成员本来就不单条出现)。
   const pendingCapsules = []
   for (const capsule of capsules) {
     const members = capsuleMembers(capsule, items)
@@ -484,7 +435,6 @@ function Rail({ state, items, capsules }) {
     pendingCapsules.push({ capsule, members, pending: queue.length })
   }
 
-  // 卡拖到卡：灵感→灵感新建胶囊、灵感→胶囊加入、胶囊→灵感收进、胶囊→胶囊合并(保留目标名)
   const dragSource = (event) => {
     const itemId = event.dataTransfer?.getData(TYPE)
     if (itemId) return { kind: 'item', id: itemId }
@@ -499,8 +449,6 @@ function Rail({ state, items, capsules }) {
     event.stopPropagation()
     setMergeOver(null)
     if (source.kind === target.kind && source.id === target.id) return
-    // 已排期的卡拖回来:这一落是「撤排期」,不是合成——以前会被卡片上的合并逻辑截走,
-    // 只有托盘空白处能撤,所以用户觉得「拖回去用不了」。
     if (unscheduleInto(items, capsules, event)) return
     if (source.kind === 'item') {
       const sourceItem = byId.get(source.id)
@@ -534,7 +482,6 @@ function Rail({ state, items, capsules }) {
     ], { label: t('合并胶囊') })
   }
   const dropFor = (kind, id) => ({ kind, id, key: `${kind}:${id}` })
-  // dragover 阶段浏览器不让读 dataTransfer 的内容,只能看 types
   const hasInternal = (event) => {
     const types = Array.from(event.dataTransfer?.types ?? [])
     return types.includes(TYPE) || types.includes(CAPSULE_TYPE)
@@ -543,7 +490,6 @@ function Rail({ state, items, capsules }) {
     onDragOver: (event) => {
       if (!hasInternal(event)) return
       event.preventDefault()
-      // 来源是 move(日历签/托盘卡都用 move),这里必须给同一个效果,否则浏览器判定不兼容、根本不派发 drop
       event.dataTransfer.dropEffect = 'move'
       setMergeOver(target.key)
     },
@@ -568,13 +514,11 @@ function Rail({ state, items, capsules }) {
           if (!schedulable(event)) return
           event.preventDefault()
           setOver(false)
-          // 托盘也是落点：文件落这儿就建成普通灵感(ADR 0011)
           const files = Array.from(event.dataTransfer?.files ?? [])
           if (files.length) {
             takeInFiles(files, { origin: 'drop' })
             return
           }
-          // 空白处/间隙落回来也照撤:胶囊整张撤,单条撤自己(卡片上那一路见 combine,口径同此)
           unscheduleInto(items, capsules, event)
         }}
       >

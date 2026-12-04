@@ -1,6 +1,3 @@
-/**
- * 适配器系统初始化
- */
 import {
   adapterRegistry,
   type PlatformAdapter,
@@ -11,7 +8,6 @@ import {
 import { createExtensionRuntime } from '../runtime/extension'
 import { createLogger } from '../lib/logger'
 
-// 导入代码适配器 - 从 core 包
 import {
   DoubanAdapter,
   XueqiuAdapter,
@@ -35,30 +31,24 @@ import {
   AliyunAdapter,
 } from '@wechatsync/core'
 
-// 页面自动化适配器 - private/ 目录内是本仓库自研实现（ADR 0010 修订），随源码分发
 const privateModules = import.meta.glob<Record<string, unknown>>(
   '@wechatsync/core/adapters/platforms/private/*.ts',
   { eager: true }
 )
 
-// 适配器构造函数类型
 type AdapterConstructor = new (...args: unknown[]) => PlatformAdapter
 
-// 从 glob 结果中提取适配器类
 function getPrivateAdapters(): AdapterConstructor[] {
   const adapters: AdapterConstructor[] = []
   for (const mod of Object.values(privateModules)) {
     for (const [name, exported] of Object.entries(mod as Record<string, unknown>)) {
-      // 检查是否是类（函数）且名称以 Adapter 结尾
       if (typeof exported === 'function' && name.endsWith('Adapter')) {
         try {
-          // 尝试实例化检查是否有 meta 属性
           const instance = new (exported as AdapterConstructor)()
           if (instance && (instance as unknown as { meta?: unknown }).meta) {
             adapters.push(exported as AdapterConstructor)
           }
         } catch {
-          // 实例化失败，跳过（文件可能不存在或格式不对）
         }
       }
     }
@@ -66,7 +56,6 @@ function getPrivateAdapters(): AdapterConstructor[] {
   return adapters
 }
 
-// 所有适配器类列表
 const ADAPTER_CLASSES: AdapterConstructor[] = [
   ZhihuAdapter,
   JuejinAdapter,
@@ -91,14 +80,12 @@ const ADAPTER_CLASSES: AdapterConstructor[] = [
   ...getPrivateAdapters(),
 ]
 
-// 适配器注册条目 (类型安全)
 interface AdapterEntry {
   meta: PlatformMeta
   factory: () => PlatformAdapter
   preprocessConfig?: Record<string, unknown>
 }
 
-// 生成适配器注册条目（包含 preprocessConfig）
 const adapterEntries: AdapterEntry[] = ADAPTER_CLASSES.map(AdapterClass => {
   const instance = new AdapterClass()
   return {
@@ -110,22 +97,15 @@ const adapterEntries: AdapterEntry[] = ADAPTER_CLASSES.map(AdapterClass => {
 
 const logger = createLogger('WechatSync')
 
-// 运行时实例
 const runtime = createExtensionRuntime()
 
-// 是否已初始化
 let initialized = false
 
-/**
- * 初始化适配器系统
- */
 export async function initAdapters(): Promise<void> {
   if (initialized) return
 
-  // 设置运行时
   adapterRegistry.setRuntime(runtime)
 
-  // 注册所有适配器
   for (const entry of adapterEntries) {
     try {
       adapterRegistry.register(entry)
@@ -137,46 +117,30 @@ export async function initAdapters(): Promise<void> {
   initialized = true
 }
 
-/**
- * 获取适配器
- */
 export async function getAdapter(platformId: string): Promise<PlatformAdapter | null> {
   await initAdapters()
   return adapterRegistry.get(platformId)
 }
 
-/**
- * 获取所有平台元信息
- */
 export function getAllPlatformMetas() {
   return adapterRegistry.getAllMeta()
 }
 
-/**
- * 获取平台的预处理配置
- */
 export function getPlatformPreprocessConfig(platformId: string) {
   return adapterRegistry.getPreprocessConfig(platformId)
 }
 
-/**
- * 获取多个平台的预处理配置
- */
 export function getPlatformPreprocessConfigs(platformIds: string[]) {
   return adapterRegistry.getPreprocessConfigs(platformIds)
 }
 
-// 缓存配置
 const AUTH_CACHE_KEY = 'authCache'
-const AUTH_CACHE_TTL_AUTHENTICATED = 5 * 60 * 1000 // 已登录：5 分钟缓存
-const AUTH_CACHE_TTL_UNAUTHENTICATED = 30 * 1000 // 未登录：30 秒缓存（用户可能随时登录）
-const AUTH_CHECK_CONCURRENCY = 5 // 并行检查数量
-const AUTH_CHECK_TIMEOUT = 10 * 1000 // 单个平台认证检查超时：10 秒
-const PUBLISH_TIMEOUT = 10 * 60 * 1000 // 单个平台发布超时：10 分钟（包含图片上传）
+const AUTH_CACHE_TTL_AUTHENTICATED = 5 * 60 * 1000
+const AUTH_CACHE_TTL_UNAUTHENTICATED = 30 * 1000
+const AUTH_CHECK_CONCURRENCY = 5
+const AUTH_CHECK_TIMEOUT = 10 * 1000
+const PUBLISH_TIMEOUT = 10 * 60 * 1000
 
-/**
- * 带超时的 Promise 包装
- */
 async function withTimeout<T>(promise: Promise<T>, ms: number, errorMessage: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -191,9 +155,6 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, errorMessage: str
   }
 }
 
-/**
- * 检查平台登录状态
- */
 export async function checkPlatformAuth(platformId: string) {
   const adapter = await getAdapter(platformId)
   if (!adapter) {
@@ -221,9 +182,6 @@ interface AuthCache {
   [platformId: string]: AuthCacheItem
 }
 
-/**
- * 获取缓存的认证状态
- */
 async function getCachedAuth(): Promise<AuthCache> {
   try {
     const storage = await chrome.storage.local.get(AUTH_CACHE_KEY)
@@ -233,23 +191,14 @@ async function getCachedAuth(): Promise<AuthCache> {
   }
 }
 
-/**
- * 保存认证状态到缓存
- */
 async function setCachedAuth(cache: AuthCache): Promise<void> {
   await chrome.storage.local.set({ [AUTH_CACHE_KEY]: cache })
 }
 
-/**
- * 清除认证缓存
- */
 export async function clearAuthCache(): Promise<void> {
   await chrome.storage.local.remove(AUTH_CACHE_KEY)
 }
 
-/**
- * 检查所有平台登录状态（带缓存，并行检查）
- */
 export async function checkAllPlatformsAuth(forceRefresh = false) {
   await initAdapters()
 
@@ -257,11 +206,10 @@ export async function checkAllPlatformsAuth(forceRefresh = false) {
   const cache = await getCachedAuth()
   const now = Date.now()
   const results: Array<PlatformMeta & { isAuthenticated: boolean; username?: string; error?: string }> = []
-  const needsCheck: PlatformMeta[] = [] // 需要实际检查的平台
+  const needsCheck: PlatformMeta[] = []
 
   logger.debug(' Checking auth for platforms:', metas.map(m => m.id), forceRefresh ? '(force refresh)' : '')
 
-  // 第一步：分离缓存命中和需要检查的平台
   for (const meta of metas) {
     const cached = cache[meta.id]
     const cacheTTL = cached?.isAuthenticated ? AUTH_CACHE_TTL_AUTHENTICATED : AUTH_CACHE_TTL_UNAUTHENTICATED
@@ -280,7 +228,6 @@ export async function checkAllPlatformsAuth(forceRefresh = false) {
     }
   }
 
-  // 第二步：并行检查需要刷新的平台（分批，每批 AUTH_CHECK_CONCURRENCY 个）
   if (needsCheck.length > 0) {
     logger.debug(` Need to check ${needsCheck.length} platforms in parallel`)
 
@@ -298,7 +245,6 @@ export async function checkAllPlatformsAuth(forceRefresh = false) {
             )
             logger.debug(` ${meta.id} auth result:`, auth)
 
-            // 更新缓存
             cache[meta.id] = {
               isAuthenticated: auth.isAuthenticated,
               username: auth.username,
@@ -317,7 +263,6 @@ export async function checkAllPlatformsAuth(forceRefresh = false) {
         } catch (error) {
           logger.error(`${meta.id} auth error:`, error)
 
-          // 缓存错误状态
           cache[meta.id] = {
             isAuthenticated: false,
             error: (error as Error).message,
@@ -335,50 +280,30 @@ export async function checkAllPlatformsAuth(forceRefresh = false) {
     }
   }
 
-  // 保存更新后的缓存
   await setCachedAuth(cache)
 
   return results
 }
 
-/**
- * 图片进度回调类型
- */
 export type ImageProgressCallback = (platform: string, current: number, total: number) => void
 
-/**
- * 同步阶段类型
- */
 export type SyncStage = 'starting' | 'uploading_images' | 'saving' | 'completed' | 'failed'
 
-/**
- * 详细同步进度类型
- */
 export interface SyncDetailProgress {
   platform: string
   platformName: string
   stage: SyncStage
-  // 图片上传进度（uploading_images 阶段）
   imageProgress?: { current: number; total: number }
-  // 同步结果（completed/failed 阶段）
   result?: SyncResult
-  // 错误信息（failed 阶段）
   error?: string
 }
 
-/**
- * 同步进度回调类型
- */
 export interface SyncCallbacks {
   onResult?: (result: SyncResult) => void
   onImageProgress?: ImageProgressCallback
-  // 新增：详细进度回调
   onDetailProgress?: (progress: SyncDetailProgress) => void
 }
 
-/**
- * 同步文章到平台
- */
 export async function syncToPlatform(
   platformId: string,
   article: Article,
@@ -396,7 +321,6 @@ export async function syncToPlatform(
   }
 
   try {
-    // 使用平台特定的预处理内容（如果有）
     let platformArticle = article
     const platformContents = (article as any).platformContents as Record<string, { html: string; markdown: string }> | undefined
     if (platformContents?.[platformId]) {
@@ -408,7 +332,6 @@ export async function syncToPlatform(
       }
     }
 
-    // 默认只保存草稿，带超时保护
     return await withTimeout(
       adapter.publish(platformArticle, {
         draftOnly: options?.draftOnly ?? true,
@@ -429,15 +352,10 @@ export async function syncToPlatform(
   }
 }
 
-// 并发数量限制
 const CONCURRENCY_LIMIT = 3
 
-// 同步取消控制
 let syncAbortController: AbortController | null = null
 
-/**
- * 取消正在进行的同步
- */
 export function cancelSync(): boolean {
   if (syncAbortController) {
     syncAbortController.abort()
@@ -447,38 +365,28 @@ export function cancelSync(): boolean {
   return false
 }
 
-/**
- * 检查同步是否正在进行
- */
 export function isSyncing(): boolean {
   return syncAbortController !== null
 }
 
-/**
- * 同步文章到多个平台（并行，最多同时 3 个，支持取消）
- */
 export async function syncToMultiplePlatforms(
   platformIds: string[],
   article: Article,
   callbacks?: SyncCallbacks,
 ): Promise<SyncResult[]> {
-  // 创建新的取消控制器
   syncAbortController = new AbortController()
   const signal = syncAbortController.signal
 
   const results: SyncResult[] = []
 
-  // 获取平台名称的辅助函数
   const getPlatformName = (platformId: string): string => {
     const meta = getAllPlatformMetas().find(p => p.id === platformId)
     return meta?.name || platformId
   }
 
-  // 同步单个平台
   const syncOne = async (platformId: string): Promise<SyncResult> => {
     const platformName = getPlatformName(platformId)
 
-    // 检查是否已取消
     if (signal.aborted) {
       const cancelledResult: SyncResult = {
         platform: platformId,
@@ -496,14 +404,12 @@ export async function syncToMultiplePlatforms(
       return cancelledResult
     }
 
-    // 通知开始同步
     callbacks?.onDetailProgress?.({
       platform: platformId,
       platformName,
       stage: 'starting',
     })
 
-    // 包装图片进度回调，同时触发 onDetailProgress
     const wrappedImageProgress: ImageProgressCallback | undefined = callbacks?.onImageProgress || callbacks?.onDetailProgress
       ? (platform, current, total) => {
           callbacks?.onImageProgress?.(platform, current, total)
@@ -513,7 +419,6 @@ export async function syncToMultiplePlatforms(
             stage: 'uploading_images',
             imageProgress: { current, total },
           })
-          // 图片上传完成后，切换到 saving 阶段
           if (current === total && total > 0) {
             callbacks?.onDetailProgress?.({
               platform: platformId,
@@ -531,7 +436,6 @@ export async function syncToMultiplePlatforms(
       wrappedImageProgress
     )
 
-    // 通知完成/失败
     callbacks?.onDetailProgress?.({
       platform: platformId,
       platformName,
@@ -545,11 +449,8 @@ export async function syncToMultiplePlatforms(
     return result
   }
 
-  // 分批并行执行（每批最多 CONCURRENCY_LIMIT 个）
   for (let i = 0; i < platformIds.length; i += CONCURRENCY_LIMIT) {
-    // 每批前检查是否取消
     if (signal.aborted) {
-      // 剩余平台标记为已取消
       const remaining = platformIds.slice(i)
       for (const platformId of remaining) {
         const cancelledResult: SyncResult = {
@@ -569,7 +470,6 @@ export async function syncToMultiplePlatforms(
     results.push(...batchResults)
   }
 
-  // 清除控制器
   syncAbortController = null
 
   return results

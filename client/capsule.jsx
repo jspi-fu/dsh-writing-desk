@@ -1,6 +1,3 @@
-// 胶囊:一组灵感卡片的集合(ADR 0004)。它和灵感卡长得同一种,但没有「编辑」——
-// 点开是集合的浮层;多选、解散、添加成员都和多选条走同一套动作。
-// 成员灵感仍独立存在,只是不再单独出现在墙面上。
 import React from 'react'
 import { Card } from './card.jsx'
 import { addCapsuleMembers, closeCapsule, createWork, dispatchOps, EMPTY_LIST, openCapsule, openItem, openWork, setDesk, toggleSelect, useDesk } from './desk.js'
@@ -14,16 +11,9 @@ function dragHasFiles(event) {
   return Array.from(event.dataTransfer?.types ?? []).includes('Files')
 }
 
-/** 浮层一页六张:两列瀑布流,三行放得下。 */
 const PER_PAGE = 6
-/** 卡面拼贴固定四格;再多只报张数,和微信相册一样靠「有几张图」一眼分辨。 */
 const MOSAIC_SLOTS = 4
 
-/**
- * 关闭态胶囊的封面位:和灵感卡同一个 16:9 骨架,里面固定铺成 2×2 四格。
- * 不足四张时留空槽,保证每张胶囊卡大小一致;没有图的成员用类型色块 + 图标。
- * 胶囊是「一篇稿子的全部素材」,所以读成员自己的封面,不读成稿产物上的标题。
- */
 function CapsuleMosaic({ members }) {
   const shown = members.slice(0, MOSAIC_SLOTS)
   const cells = [...shown, ...Array.from({ length: MOSAIC_SLOTS - shown.length }, () => null)]
@@ -44,19 +34,11 @@ function dissolveCapsule(capsule) {
   dispatchOps([{ op: 'delete_capsule', id: capsule.id }], { label: t('解散胶囊') })
 }
 
-/** 移出成员:只改胶囊的成员表,成员回到灵感流里。 */
 export function removeFromCapsule(capsule, itemId) {
   const remaining = capsule.itemIds.filter(row => row !== itemId)
   return dispatchOps([{ op: 'update_capsule', id: capsule.id, itemIds: remaining }], { label: t('移出胶囊') })
 }
 
-/**
- * 关闭态胶囊:不是「另换一种尺寸的卡」,而是和灵感卡共用同一个 md-tile 骨架。
- * 封面位固定 2×2 四格,右下角只报张数;卡片大小、标题、站点行、黑胶囊按钮
- * 都和单张灵感卡一致,扫一眼靠「四格里装了几张图」区分。
- * 点卡打开浮层;左上圆钮多选,右上解散(仅悬停或选中时显形);
- * 底部黑胶囊进创作会话,右侧小箭头是「添加到对话 / 添加灵感」。
- */
 export function CapsuleCard({ capsule, members, selected = false, compact = false }) {
   const [drop, setDrop] = React.useState(false)
   const all = members ?? []
@@ -74,11 +56,9 @@ export function CapsuleCard({ capsule, members, selected = false, compact = fals
   const compose = async (event) => {
     event.preventDefault()
     event.stopPropagation()
-    // 一个胶囊是一篇完整稿件的全部素材(ADR 0013):点创作=用整堆素材立一篇作品再进编辑器
     const workId = await createWork({ capsuleIds: [capsule.id] })
     if (workId) openWork(workId)
   }
-  // 从灵感墙上拖一张(或多选的一组)卡压到胶囊上:松手即并入;拖文件进来直接收进这堆
   const carries = (event) => Array.from(event.dataTransfer?.types ?? []).includes('application/x-writing-desk-items') || dragHasFiles(event)
   const dragOver = (event) => {
     if (!carries(event)) return
@@ -107,7 +87,6 @@ export function CapsuleCard({ capsule, members, selected = false, compact = fals
     await dispatchOps([{ op: 'update_capsule', id: capsule.id, itemIds: [...capsule.itemIds, ...fresh] }], { label: t('并入胶囊') })
     setDesk({ selection: null })
   }
-  // 拖胶囊卡到接驳条 = 整堆添加到当前会话;dataTransfer 用胶囊专用类型,别混进灵感 ID
   const dragStart = (event) => {
     event.dataTransfer.effectAllowed = 'copy'
     event.dataTransfer.setData('text/writing-desk-capsule', capsule.id)
@@ -175,10 +154,6 @@ export function CapsuleCard({ capsule, members, selected = false, compact = fals
   )
 }
 
-/**
- * 胶囊名就地改:点标题变成输入框,回车或点到别处即存,Esc 还原。
- * Host 的 update_capsule 收 name(空名忽略、截 60 字),这里只管交互,所以没有保存按钮。
- */
 function CapsuleName({ capsule }) {
   const [draft, setDraft] = React.useState(null)
   const commit = () => {
@@ -216,10 +191,6 @@ function CapsuleName({ capsule }) {
   )
 }
 
-/**
- * 胶囊浮层:卡堆放大居中,一页六张两列瀑布流,两侧翻页,成员可拖拽排序、拖出去即移出。
- * 头部是名字 + 张数 + 添加灵感——名字点一下就地改,合成时先给一个默认名。
- */
 export function CapsuleView() {
   const id = useDesk(s => s.capsuleId)
   const capsule = useDesk(s => s.state?.capsules?.find(row => row.id === s.capsuleId))
@@ -245,19 +216,14 @@ export function CapsuleView() {
     pageTimer.current = 0
   }
 
-  // 拖拽中途浮层被远端解散/撤销而卸载时,ghost 与纸堆样式一并收尾。
-  // 这个 effect 必须待在下面那个 `if (!id || !capsule) return null` 之前:
-  // CapsuleView 关闭态也常挂载,早退之后再加 hook 会让下一次打开胶囊时 hook 数量变化(React #310)。
   React.useEffect(() => () => clearDrag(), [])
 
-  // 正看着的胶囊被解散、撤销或自动解散时,退回灵感墙
   React.useEffect(() => { if (id && !capsule) closeCapsule() }, [id, capsule])
 
   const members = capsule ? capsuleMembers(capsule, items) : EMPTY_LIST
   const pages = Math.max(1, Math.ceil(members.length / PER_PAGE))
   React.useEffect(() => { setPage(current => Math.min(current, pages - 1)) }, [pages])
   React.useEffect(() => { setPage(0) }, [id])
-  // 打开后把焦点收进浮层,键盘翻页和 Esc 都从这一层开始
   React.useEffect(() => { if (id) viewRef.current?.focus({ preventScroll: true }) }, [id])
 
   useEscapeLayer((event) => {
@@ -278,7 +244,6 @@ export function CapsuleView() {
 
   if (!id || !capsule) return null
 
-  // 拖到浮层左右边缘停一下:让目标页先翻出来,跨页也能排序
   const edgePage = (event) => {
     const view = viewRef.current?.getBoundingClientRect()
     if (!view || event.clientY < view.top || event.clientY > view.bottom) return
@@ -296,7 +261,6 @@ export function CapsuleView() {
     }, 420)
   }
 
-  // 浮层内的排序用 pointer 事件:从卡片任何位置按住拖动都行,不依赖原生 HTML5 drag。
   const startTileDrag = (event, item) => {
     if (event.button !== 0) return
     const tileEl = event.currentTarget
@@ -344,7 +308,6 @@ export function CapsuleView() {
       const after = overRect ? e.clientX > overRect.left + overRect.width / 2 : false
       clearDrag()
       if (!moved) return
-      // 松手落在接驳条上:引用已由 dock 落进草稿,不移出胶囊
       if (overDock(e.clientX, e.clientY)) return
       setTimeout(() => { suppressClick.current = false }, 0)
       if (over && over.dataset.capsuleTile !== id) reorder(id, over.dataset.capsuleTile, after)
@@ -376,7 +339,6 @@ export function CapsuleView() {
     <div
       className={`md-capsule-mask ${dropOut ? 'is-drop-out' : ''}`}
       onPointerDown={event => { if (event.target === event.currentTarget) closeCapsule() }}
-      // 浮层也是落点：拖文件到浮层任何位置松手，就收进这堆(ADR 0011)
       onDragOver={(event) => {
         if (!dragHasFiles(event)) return
         event.preventDefault()
@@ -453,7 +415,6 @@ export function CapsuleView() {
   )
 }
 
-/** 往胶囊里添加成员:列出还没进这堆的灵感,勾选后追加到成员表末尾。 */
 export function CapsuleAdd() {
   const id = useDesk(s => s.capsuleAdd)
   const capsule = useDesk(s => s.state?.capsules?.find(row => row.id === s.capsuleAdd))

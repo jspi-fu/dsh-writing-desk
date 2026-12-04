@@ -1,6 +1,4 @@
-// 通用小组件：图标、按钮、对话框、提示。
 import React from 'react'
-// 图标统一走 lucide-react：只 import 用到的图标，esbuild 会把其余摇掉。
 import {
   ArrowUp, ArrowUpDown, ArrowUpRight, Baby, Bold, BookOpen, Briefcase, Calendar, ChartLine, Check,
   ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Code, Copy, Cpu, Film, Filter, Flame,
@@ -13,8 +11,6 @@ import { closeMenu, openMenu, retryToast, setDesk, undo, useDesk } from './desk.
 import { t } from './i18n.js'
 import { matchPick, movePick, pickCommit, pickHint, PICK_LIMIT } from './pick-create.js'
 
-// 图标名 → lucide 组件。键名就是原有的 API，全站调用点不用改。
-// 上半段是界面在用的名字；下半段给风格预设与分类用，键名本身就是 lucide 名。
 const LUCIDE = {
   plus: Plus,
   close: X,
@@ -47,7 +43,6 @@ const LUCIDE = {
   save: Save,
   folder: Folder,
   more: MoreHorizontal,
-  // 格式工具条的字形:线形图标,不用字母/汉字;键名与工具 id 对齐
   bold: Bold,
   italic: Italic,
   strike: Strikethrough,
@@ -58,14 +53,11 @@ const LUCIDE = {
   code: Code,
   list: List,
   task: ListTodo,
-  // 作品编辑器预览栏的「桌面」形态：手机/桌面是一对，成对才有意义
   monitor: Monitor,
   filter: Filter,
   sort: ArrowUpDown,
   gear: Settings,
-  // 风格页「换一个」按钮用的 shuffle，调用点已存在，名字收进表里才算配齐。
   shuffle: Shuffle,
-  // 风格预设与分类的图标（会写进用户风格文件，所以名字必须真实存在于 lucide）
   cpu: Cpu,
   smartphone: Smartphone,
   plane: Plane,
@@ -88,24 +80,18 @@ const LUCIDE = {
   flame: Flame,
 }
 
-// 界面在用的全部图标名（含工具栏别名）；渲染旧数据时用它判断名字是否可解析。
 export const ICON_NAMES = Object.keys(LUCIDE)
 
-// 可以作为「风格图标」写进用户 md 的 lucide 名：只收有语义、不指向界面动作的那些。
-// 选择器用它，避免把 send/trash/upload 这类动作图标写进用户的风格文件。
 export const STYLE_ICON_NAMES = [
   'baby', 'pen', 'book-open', 'briefcase', 'calendar', 'chart-line', 'clapperboard', 'clock', 'cpu',
   'flame', 'folder', 'image', 'lamp', 'lightbulb', 'link', 'map-pin', 'moon', 'newspaper',
   'plane', 'shirt', 'smartphone', 'spark', 'sparkles', 'star', 'utensils', 'video', 'wrench',
 ]
 
-// strokeWidth 默认 1.7，保持原来自绘图标那种发丝感；颜色照旧由 currentColor 继承。
 export function Icon({ name, size = 16, className, fill = false, strokeWidth = 1.7, ...rest }) {
   const C = LUCIDE[name]
   if (!C) return null
-  // 旧调用点还有 fill 的写法（卡片上的播放三角），填色时不要描边，和自绘版一致。
   const paint = fill ? { fill: 'currentColor', stroke: 'none' } : {}
-  // 图标默认是装饰：旁边通常已有文字或按钮自己的 aria-label，不让读屏逐颗念图标名。
   const hidden = rest['aria-label'] ? {} : { 'aria-hidden': 'true' }
   return <C size={size} strokeWidth={strokeWidth} className={className} {...hidden} {...paint} {...rest} />
 }
@@ -118,8 +104,6 @@ export function IconButton({ icon, label, onClick, active, tone, size = 16, clas
   )
 }
 
-// ⋯ 菜单:锚在触发按钮上——优先贴在按钮下方,下方放不下就翻到上方,
-// 左右按根容器夹取。这样浮窗既不会盖住按钮本身,也不会被顶部固定条或容器边缘切掉。
 export function openMenuAt(event, items, align = 'end') {
   event.preventDefault()
   event.stopPropagation()
@@ -213,7 +197,6 @@ export function Segmented({ value, options, onChange, label }) {  return (
 
 let pickSeq = 0
 
-/** 底部那行弱提示:让「回车会发生什么」在按之前就知道。 */
 function pickHintText(hint) {
   if (!hint) return ''
   if (hint.kind === 'choose') return t('回车 选择「{name}」', { name: hint.name })
@@ -222,10 +205,6 @@ function pickHintText(hint) {
   return t('回车自动创建')
 }
 
-/**
- * 输入即检索、上下键切换、回车选已有的或新建(ADR 0030)。标签与风格卡共用。
- * 决定全在 pick-create.js 里,这里只负责键盘/焦点与候选框的呈现。
- */
 export function PickCreateField({
   value, onChange, onCommit, candidates = [], nameOf = row => row, keyOf,
   renderOption, exclude = [], placeholder, disabled = false, className = '',
@@ -240,8 +219,6 @@ export function PickCreateField({
   if (!idRef.current) idRef.current = `md-pick-${++pickSeq}`
   const listId = idRef.current
 
-  // 候选框贴着输入框,但用 fixed 定位:对话框自己是滚动容器,absolute 会被裁掉。
-  // 下方空间不够时翻到上方,和原生下拉一样。
   const place = React.useCallback(() => {
     const el = inputRef.current
     if (!el || typeof el.getBoundingClientRect !== 'function') return
@@ -274,7 +251,6 @@ export function PickCreateField({
   const decision = pickCommit(value, matched, active, nameOf)
   const hint = open ? pickHint(decision, matched.length > 0) : null
 
-  // Esc 只关候选框并撤销这次输入,不该连整个对话框一起关掉。
   useEscapeLayer(() => {
     onChange(original.current)
     setOpen(false)
@@ -307,7 +283,6 @@ export function PickCreateField({
     if (event.key === 'Backspace' && !value && onEmptyBackspace) onEmptyBackspace()
   }
   const onBlur = () => {
-    // 失焦时还有没确认的字:按回车语义落地,保持标签框原来的「失焦即提交」手感。
     if (value.trim()) commit(pickCommit(value, matched, active, nameOf))
     else { setOpen(false); setActive(-1) }
   }
@@ -354,10 +329,6 @@ export function PickCreateField({
   )
 }
 
-/**
- * Esc 只归最上面那一层。浮层叠浮层时（发布框叠在作品编辑器上），同一次按键
- * 会同时被两层的 capture 监听器看到——只有层栈能判断谁该响应(审计 2026-11-26 五-4)。
- */
 const ESCAPE_LAYERS = []
 export function useEscapeLayer(handler, enabled = true) {
   const ref = React.useRef(handler)
@@ -418,7 +389,6 @@ export function ConfirmAction({ title, message, confirmLabel, danger = false, on
 export function Dialog({ title, onClose, children, width = 440, className = '', dirty = false }) {
   const ref = React.useRef(null)
   const [confirming, setConfirming] = React.useState(false)
-  // onClose 每次渲染都可能是新函数；放进 ref，免得每打一个字焦点就被抢走
   const close = React.useRef(onClose)
   close.current = onClose
   const requestClose = () => dirty ? setConfirming(true) : close.current()
@@ -450,7 +420,6 @@ export function Dialog({ title, onClose, children, width = 440, className = '', 
   )
 }
 
-/** 字段驱动的通用编辑框，风格、规则和数据都用它。 */
 export function FormDialog() {
   const dialog = useDesk(s => s.dialog)
   const [values, setValues] = React.useState({})

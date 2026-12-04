@@ -1,4 +1,3 @@
-// 迁移勾选的纯逻辑测试：点整组、点单条、Host 没给逐条清单时的退化行为。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { groupCount, initialMigrateState, isGroupOn, migrateSelectionPayload, toggleEntry, toggleGroup } from '../client/migrate-selection.js'

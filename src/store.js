@@ -1,4 +1,3 @@
-// 桌面端和 Web Host 共用 $DSH_HOME/writing-desk/state.json 及可手工编辑的 skill 包。
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -21,11 +20,9 @@ const keyed = list => list.every(row => isObject(row) && typeof row.id === 'stri
 function revertList(before, after, current) {
   const was = new Map(before.map(row => [row.id, row]))
   const now = new Map(after.map(row => [row.id, row]))
-  // 这一步新增的行撤掉，两边都有的行逐字段撤回，其余（之后才加的）原样保留
   const result = current
     .filter(row => !(now.has(row.id) && !was.has(row.id)))
     .map(row => (was.has(row.id) && now.has(row.id) ? revertChange(was.get(row.id), now.get(row.id), row) : row))
-  // 这一步删掉的行放回原来的位置
   const present = new Set(result.map(row => row.id))
   before.forEach((row, index) => {
     if (now.has(row.id) || present.has(row.id)) return
@@ -35,14 +32,6 @@ function revertList(before, after, current) {
   return result
 }
 
-/**
- * 三方合并式撤销：只撤回这一步改过、之后又没被别的操作改动的部分。
- * 撤销「切换风格」不会抹掉之后生成的成稿；撤销「改标题」不会把之后画好的图退回去。
- * @param {*} before - 这一步之前的值。
- * @param {*} after - 这一步之后的值。
- * @param {*} current - 现在的值。
- * @returns {*} 撤销后的值。
- */
 export function revertChange(before, after, current) {
   if (same(before, after)) return current
   if (same(current, after)) return before === undefined ? undefined : structuredClone(before)
@@ -59,7 +48,6 @@ export function revertChange(before, after, current) {
     if (keyed(before) && keyed(after) && keyed(current) && (before.length || after.length)) return revertList(before, after, current)
     if (before.length === after.length && after.length === current.length) return current.map((row, index) => revertChange(before[index], after[index], row))
   }
-  // 之后又被改过且无法逐项合并时，保留现在的值
   return current
 }
 
@@ -124,7 +112,6 @@ export class Store {
     this.queue = Promise.resolve()
   }
 
-  /** 签名就是本次实际读取的内容；不拿另一次 stat 的结果标记缓存。 */
   async readDisk() {
     const names = await optional(() => readdir(this.stylesDirectory))
     const paths = [this.file, this.skillFile, this.ledgerFile,
@@ -136,7 +123,6 @@ export class Store {
     }
     return { files, stylesPresent: names !== undefined }
   }
-
   reconcileFiles(state, disk) {
     const skill = disk.files.get(this.skillFile)
     if (skill !== undefined) {
@@ -162,7 +148,6 @@ export class Store {
     }
   }
 
-  /** 分别投影每个文档，修改作品不该重排手写 Markdown 或清理账本的未知字段。 */
   documents(state) {
     const styles = state.styles ?? []
     const skills = state.skills ?? []
@@ -237,7 +222,6 @@ export class Store {
       }
     }
   }
-
   run(task) {
     const next = this.queue.then(task, task)
     this.queue = next.catch(() => {})

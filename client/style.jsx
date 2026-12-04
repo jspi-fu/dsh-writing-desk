@@ -1,5 +1,3 @@
-// 风格：一条书脊回答「现在按谁写」，一面卡片墙让你先听见腔调再点用。
-// 风格与规则的真源都是磁盘上的 md 文件（skills/writing-desk-voice），这里只编辑它们。
 import React from 'react'
 import { dispatchOps, EMPTY_LIST, getDesk, refreshState, setDesk, toast, uploadFile, useDesk } from './desk.js'
 import { createTransferBatch, readStyleLink, showTransferFailures, useTransferRetry } from './transfer-batch.js'
@@ -16,22 +14,18 @@ import { RULE_DESCRIPTION } from '../src/skill-names.js'
 
 const EMOJI = /\p{Extended_Pictographic}/u
 
-/** 一张风格的图标：lucide 名字 → 图标；旧数据里的 emoji → 文字；都没有 → 板块图标。 */
 export function StyleGlyph({ style, size = 18 }) {
   if (typeof style.icon === 'string' && EMOJI.test(style.icon)) return <span aria-hidden="true">{style.icon}</span>
   const name = STYLE_ICON_NAMES.includes(style.icon) ? style.icon : STYLE_CATEGORY_ICONS[style.category] ?? 'pen'
   return <Icon name={name} size={size} />
 }
 
-/** 身份色：md 里写了合法色就用它，否则按 id 落一张色纸——同一份风格在哪台机器都是同色。 */
 export function styleTone(style) {
   const hit = STYLE_TONES.find(row => row.id === style?.color)
   return hit ?? STYLE_TONES[hash(style?.id ?? style?.name ?? '') % STYLE_TONES.length]
 }
 const toneVars = style => ({ '--style-tone': styleTone(style).paper })
 
-// 提炼入口(ADR 0006/0028)：三种材料在同一块面板里，切页签不换场；模型调用仍在会话侧。
-// 这里只收集材料与可选的卡名，指令住在 writing-desk-distill skill 里。
 const MAX_FILES = 6
 const styleName = row => row.name
 
@@ -42,12 +36,9 @@ export function DistillDialog({ initialTab, initialIds = [], onClose }) {
   const [files, setFiles] = React.useState([])
   const [fileOver, setFileOver] = React.useState(false)
   const works = workCandidates(useDesk(s => s.state?.works ?? EMPTY_LIST))
-  // 从发布处跳进来时带着这篇作品:候选里还认得的先勾上,已有的勾选一并保留。
   const [ids, setIds] = React.useState(() => initialIds.filter(id => works.some(work => work.id === id)).slice(0, 6))
   const styles = useDesk(s => s.state?.styles ?? EMPTY_LIST)
-  // 预设卡是随插件发下来的样板,不在上面迭代;只列用户自己的卡。
   const mine = styles.filter(row => !row.preset)
-  // 空串是「新建一张」;选了已有卡就是在那张卡上迭代(ADR 0029),名字跟着卡走,不再手填。
   const [styleId, setStyleId] = React.useState('')
   const [name, setName] = React.useState('')
   const [busy, setBusy] = React.useState(false)
@@ -58,7 +49,6 @@ export function DistillDialog({ initialTab, initialIds = [], onClose }) {
   const batch = tab === 'url' ? batches.url : batches.text
   const style = styleId ? { id: styleId, name: styles.find(row => row.id === styleId)?.name ?? '' } : { name }
 
-  // 选已有卡就带上它的 ID 迭代(ADR 0029);新建只把名字送进引用签,不在这里 add_style。
   const commitStyle = (decision) => {
     if (decision.kind === 'none') { setStyleId(''); setName(''); return }
     if (decision.item) { setStyleId(decision.item.id); setName(decision.item.name ?? '') }
@@ -103,7 +93,6 @@ export function DistillDialog({ initialTab, initialIds = [], onClose }) {
   }
   useTransferRetry(batch, tab !== 'works' ? submit : null)
 
-  // 从发布处带进来的预勾选不算用户输入:关窗时不该为它弹「放弃填写」。
   const prefilled = React.useRef(ids.length)
   const dirty = Boolean(text || urls || files.length || name || styleId) || ids.length > prefilled.current
   return (
@@ -175,7 +164,6 @@ export function DistillDialog({ initialTab, initialIds = [], onClose }) {
   )
 }
 
-/** 横滑选择行：鼠标能拖着走、滚轮也能左右滑（与灵感墙的排期预览同一手感）。 */
 function useDragScroll() {
   const ref = React.useRef(null)
   React.useEffect(() => {
@@ -199,7 +187,6 @@ function useDragScroll() {
       if (moved) el.scrollLeft = startLeft - dx
     }
     const onUp = () => { down = false }
-    // 拖过之后那一下 click 不该落到某个图标上
     const onClick = event => { if (moved) { event.preventDefault(); event.stopPropagation(); moved = false } }
     const onWheel = event => {
       if (el.scrollWidth <= el.clientWidth + 1) return
@@ -223,7 +210,6 @@ function useDragScroll() {
   return ref
 }
 
-// 20 枚有语义的 lucide 名（覆盖全部预设用过的图标）。窄屏不换行，改成可横滑的一行。
 const STYLE_ICON_GRID = [
   'pen', 'book-open', 'newspaper', 'sparkles', 'lightbulb',
   'lamp', 'cpu', 'smartphone', 'chart-line', 'briefcase',
@@ -250,7 +236,6 @@ function IconPicker({ value, onChange, disabled }) {
   )
 }
 
-/** 六张色纸就是身份色：点一下换一张，图标与试音句的高亮跟着换。 */
 function TonePicker({ value, onChange, disabled }) {
   const ref = useDragScroll()
   return (
@@ -263,10 +248,7 @@ function TonePicker({ value, onChange, disabled }) {
   )
 }
 
-/** 直接编辑风格源文件：同一个编辑区里光标行露原文，其余行即时渲染；名字与图标单独编辑并与 frontmatter 同步。 */
 export function StyleSourceDialog({ style, onClose }) {
-  // 只给正文：frontmatter 是机器字段（id/preset/sample/名字/图标/颜色），由身份区维护，
-  // 摆在编辑区里只是噪音，所以进编辑区之前先剥掉，保存时再按身份区重新拼回去。
   const [source, setSource] = React.useState(() => parseFrontmatter(serializeStyleMd(style)).body.replace(/^\n+/, ''))
   const baseline = React.useRef(serializeStyleMd(style))
   const initialSource = React.useRef(source)
@@ -302,7 +284,6 @@ export function StyleSourceDialog({ style, onClose }) {
     }
     write()
   }
-  // 预设卡的文件副本永久保存：改坏了就按内置那份恢复。确认在前，写回在后。
   const restore = () => {
     const seed = seedPresets().find(row => row.id === style.id)
     if (!seed) return
@@ -364,10 +345,8 @@ export function StyleSourceDialog({ style, onClose }) {
   )
 }
 
-/** 全局写作规则：与风格分文件，直接编辑规则源文件；候选规则在页顶用「用上 / 不要」两态处理。 */
 function RulesSourceDialog({ rules: input, onClose }) {
   const rules = input.filter(rule => !rule.sample)
-  // 源文件编辑器显示的就是 SKILL.md 本身：标题下那句描述、规则之外的散文都在里面。
   const proseNow = (getDesk().state?.skillProse ?? EMPTY_LIST)
   const [source, setSource] = React.useState(() => serializeSkillMd({ description: RULE_DESCRIPTION, rules, prose: proseNow }))
   const baseline = React.useRef(source)
@@ -421,7 +400,6 @@ function RulesSourceDialog({ rules: input, onClose }) {
   )
 }
 
-/** 当前风格：一张会留下声音压痕的墨纸；环境动效可暂停，离屏与页面隐藏时静止。 */
 export function StyleCover({ active, rulesCount, proposedCount, onSwap, onAdd, onLearn, onRules }) {
   const coverRef = React.useRef(null)
   const [inView, setInView] = React.useState(true)
@@ -441,7 +419,6 @@ export function StyleCover({ active, rulesCount, proposedCount, onSwap, onAdd, o
   return (
     <aside ref={coverRef} aria-label={t('当前写作风格')} style={toneVars(active)} className={`md-style-cover ${inView && pageVisible ? 'is-lit' : ''}`}>
       <span className="md-style-cover-grain" aria-hidden="true" />
-      {/* 换风格时让压痕/主视觉重挂载一次，动画从头播；两个兄弟节点各用一个前缀，免得 key 撞车。 */}
       <span className="md-style-ripple-field" key={`ripple-${active?.id ?? 'none'}`} aria-hidden="true">
         <svg viewBox="0 336 640 300" fill="none" focusable="false" preserveAspectRatio="none">
           <g className="md-style-ripple-a" stroke="currentColor" strokeWidth="1">
@@ -519,7 +496,6 @@ export function StyleCover({ active, rulesCount, proposedCount, onSwap, onAdd, o
   )
 }
 
-/** 一张卡：身份色图标、名字、一句体感、涂抹过的试音句。整张卡点开是编辑，右端才是「用这个写」。 */
 export function StyleCard({ style, active, onUse, onEdit }) {
   const sample = style.samples?.[0]
   const open = () => { if (window.getSelection?.()?.toString()) return; onEdit(style) }
@@ -552,7 +528,6 @@ export function StyleCard({ style, active, onUse, onEdit }) {
   )
 }
 
-/** 候选规则：从稿子里看出来的写法，一行一条，只有「用上 / 不要」两态。 */
 export function ProposedBand({ proposed, onTake, onTakeAll, onDrop }) {
   if (!proposed.length) return null
   return (
@@ -584,13 +559,11 @@ export function StyleView() {
   const styles = useDesk(s => s.state.styles ?? EMPTY_LIST)
   const activeId = useDesk(s => s.state.activeStyleId)
   const skills = useDesk(s => s.state.skills)
-  // 提炼面板由 store 门控:发布处的「去提炼」要能带着作品跳到这个页面并预勾选(ADR 0028)。
   const distill = useDesk(s => s.distill)
   const distillWorkIds = useDesk(s => s.distillWorkIds ?? EMPTY_LIST)
   const [editing, setEditing] = React.useState(null)
   const [rulesOpen, setRulesOpen] = React.useState(false)
   const closeDistill = () => setDesk({ distill: null, distillWorkIds: null })
-  // 提炼面板里的作品列表要认「已提炼」(ADR 0029):开会话读材料是 host 侧写的,先拉一次最新状态。
   const openDistill = async (tab) => {
     await refreshState()
     setDesk({ distill: tab })
@@ -599,7 +572,6 @@ export function StyleView() {
   const mine = styles.filter(row => !row.preset)
   const presets = styles.filter(row => row.preset)
   const categories = STYLE_CATEGORIES.filter(name => presets.some(row => row.category === name))
-  // 示例只用于演示候选带；它不算用户规则，也不进「写作规则」计数与源文件编辑器。
   const userRules = skills.filter(s => !s.sample)
   const proposed = userRules.filter(s => s.status === 'proposed')
   const rules = userRules.filter(s => s.status !== 'proposed')
@@ -611,7 +583,6 @@ export function StyleView() {
     if (!pool.length) return
     use(pool[Math.floor(Math.random() * pool.length)])
   }
-  // 示例候选不属于用户：先复制成一条真规则，再删掉示例，否则它会停在 active 却永远写不进 SKILL.md。
   const opsForRule = (rule) => rule.sample
     ? [{ op: 'add_skill', name: rule.name, rule: rule.rule, status: 'active', origin: 'manual', observation: rule.observation ?? '', evidence: rule.evidence ?? '', support: rule.support ?? 0 },
        { op: 'delete_skill', id: rule.id }]
@@ -620,7 +591,6 @@ export function StyleView() {
   const takeAll = () => dispatchOps(proposedAll.flatMap(opsForRule), { label: t('全部用上规则'), silent: true })
   const drop = (rule) => dispatchOps([{ op: 'delete_skill', id: rule.id }], { label: t('不要规则「{name}」', { name: rule.name }) })
 
-  // 源文件弹窗的初值必须是文件当前的样子：先 refresh，再拿最新一行打开。
   const openSource = async (style) => {
     await refreshState()
     const latest = getDesk().state?.styles?.find(row => row.id === style.id) ?? style

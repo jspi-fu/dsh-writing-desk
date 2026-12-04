@@ -1,6 +1,3 @@
-// 从「自媒体工作台」(dsh-media-desk) 迁移灵感与排期。
-// 只搬内容:灵感条目、标签、状态、时间、封面/媒体、平台,以及角度与读者按名字合并;
-// 账号、指标、技能、对话不迁。写入前由 host 把媒体文件复制进 writing-desk/files。
 import { STATUSES } from './state.js'
 import { PLATFORMS } from './platforms.js'
 import { isHttpUrl } from './url.js'
@@ -10,7 +7,6 @@ const PLATFORM_SET = new Set(PLATFORMS)
 const LIMIT_TAGS = 24
 const SELECTION = ['items', 'schedule', 'angles', 'people', 'styles']
 
-/** 迁移前的勾选:缺省全选;只有明确 false 才跳过,别让旧客户端的一次空对象搬空数据。 */
 function normalizeSelection(selection) {
   const picked = {}
   for (const key of SELECTION) picked[key] = selection?.[key] !== false
@@ -22,7 +18,6 @@ const iso = value => typeof value === 'string' && !Number.isNaN(Date.parse(value
 const http = value => isHttpUrl(value) ? value : null
 const list = value => Array.isArray(value) ? value.filter(row => typeof row === 'string' && row.trim()).map(row => row.trim()) : []
 
-/** 概览:先让用户看清要搬多少东西,再决定。entries 让设置页能按单条内容勾选。 */
 export function summarizeMediaDesk(raw) {
   const items = Array.isArray(raw?.items) ? raw.items : []
   const angles = Array.isArray(raw?.angles) ? raw.angles : []
@@ -69,7 +64,6 @@ function mergeByName(existing, incoming, fields) {
     if (!name) continue
     const target = byName.get(name)
     if (target) {
-      // 已有同名实体只补空字段,不覆盖用户改过的内容
       for (const field of fields) {
         if ((target[field] === undefined || target[field] === '') && source[field] !== undefined) target[field] = source[field]
       }
@@ -82,18 +76,9 @@ function mergeByName(existing, incoming, fields) {
   return byName
 }
 
-/**
- * 把媒体工作台的条目并入写作台状态。同一条源数据重复迁移时按 `md-<id>` 跳过,不重复添加。
- * 迁移是复制:源数据与媒体文件都不动;用户可以不勾某些分组,只搬自己要的部分。
- * @param {object} state - 写作台状态,会被就地修改。
- * @param {object} raw - 媒体工作台 state.json。
- * @param {{media?: Map<string, object>, now?: string, selection?: object, selectionIds?: object, includeSamples?: boolean}} [options]
- * @returns {{added:number, skipped:number, missingMedia:number}}
- */
 export function migrateMediaDesk(state, raw, { media = new Map(), now = new Date().toISOString(), selection, selectionIds, includeSamples = false } = {}) {
   const picked = normalizeSelection(selection)
   const pickedIds = selectionIds && typeof selectionIds === 'object' ? selectionIds : null
-  // 单条内容用源数组下标标识;没传 selectionIds 时保持全选,兼容老客户端。示例行仍默认跳过。
   const rows = (value, group) => {
     if (!Array.isArray(value)) return []
     const allowed = pickedIds && Array.isArray(pickedIds[group]) ? new Set(pickedIds[group].map(String)) : null
@@ -168,7 +153,6 @@ export function migrateMediaDesk(state, raw, { media = new Map(), now = new Date
     added += 1
   }
   state.migrations = { ...(state.migrations ?? {}), 'dsh-media-desk': now }
-  // 迁移后补一次排序,墙面时间线按收藏时间自然落位
   state.items.sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')))
   return { added, skipped, missingMedia }
 }

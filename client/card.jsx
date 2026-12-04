@@ -1,7 +1,3 @@
-// 灵感卡片:和参考项目 StashDock 的货架卡同一副骨架——
-// 16:9 封面(左上勾选、右上删除,悬停才显形)+ 标题(始终占两行)+ 站点行 + 黑胶囊按钮。
-// 与参考的三处刻意不同:点卡是编辑入口(不打开原网页)、卡片没有星标、
-// 黑胶囊打开的是创作模式而不是聊天。JSX 走 classic 运行时,React import 必须留。
 import React from 'react'
 import { createWork, dispatchOps, openItem, openWork, setDesk, toggleSelect } from './desk.js'
 import { t } from './i18n.js'
@@ -11,7 +7,6 @@ import { addReferenceToCurrentSession, copyReferenceForAI, endRefDrag, startRefD
 
 const CATEGORY_WORD = { note: '笔记', link: '链接', file: '文件' }
 
-/** 新建灵感:对话框默认落在笔记页签。编辑灵感走 desk.js 的 openItem——点卡=编辑只有这一个入口。 */
 export function openCapture(tab = 'note') {
   setDesk({ capture: { mode: 'create', tab } })
 }
@@ -24,7 +19,6 @@ function hostOf(url) {
   }
 }
 
-/** 默认封面的图标与类型字:参考项目没有封面时就是「类型 glyph + 类型名」。 */
 function defaultFace(item) {
   const category = categoryOf(item)
   return {
@@ -33,7 +27,6 @@ function defaultFace(item) {
   }
 }
 
-/** 封面位的正文预览:去掉标题本身(自动标题就是正文第一句),免得和卡上的标题重复。 */
 function bodyPreview(item) {
   let text = String(item.body ?? '').trim()
   const title = String(item.title ?? '').trim()
@@ -45,7 +38,6 @@ function bodyPreview(item) {
   return text.replace(/^[\s。！？；：、,.!?;:-]+/, '').trim()
 }
 
-/** 没有封面时的底图:有正文就把片段居中铺在封面位,没有才退回类型图标 + 类型名。 */
 export function DefaultCover({ item, compact = false }) {
   const preview = bodyPreview(item)
   if (preview) {
@@ -64,7 +56,6 @@ export function DefaultCover({ item, compact = false }) {
   )
 }
 
-/** 站点的行:链接给域名 + 外链,文件给扩展名/文件名 + 打开文件,笔记只给类型字。 */
 function SiteRow({ item, category }) {
   const host = hostOf(item.url)
   const ext = fileExtOf(item)
@@ -92,10 +83,6 @@ function SiteRow({ item, category }) {
   )
 }
 
-/**
- * 灵感卡片。点击整卡进编辑对话框;封面左上圆钮是多选,右上垃圾桶删除(可撤销);
- * 底部黑胶囊点击直接进创作会话,右侧小箭头展开「复制给 AI / 添加到当前会话」。
- */
 export function Card({ item: raw, selected = false, compact = false, bare = false, onOpen = openItem, dragIds }) {
   const category = categoryOf(raw)
   const cover = coverOf(raw)
@@ -112,7 +99,6 @@ export function Card({ item: raw, selected = false, compact = false, bare = fals
   const compose = async (event) => {
     event.preventDefault()
     event.stopPropagation()
-    // 成稿=建一篇空作品再打开作品编辑器;同源未开始的空作品会直接复用。
     const workId = await createWork({ itemIds: [raw.id] })
     if (workId) openWork(workId)
   }
@@ -129,13 +115,11 @@ export function Card({ item: raw, selected = false, compact = false, bare = fals
     event?.stopPropagation?.()
     onOpen(raw.id, event)
   }
-  // 拖拽入胶囊/接驳条:拖动一张卡时把它(或已多选的那一组)一起带走
   const dragStart = (event) => {
     const ids = dragIds?.length ? dragIds : [raw.id]
     event.dataTransfer.effectAllowed = 'copy'
     event.dataTransfer.setData('application/x-writing-desk-items', JSON.stringify(ids))
     event.currentTarget.classList.add('is-dragging')
-    // 接驳条据此立刻淡入:用户才看得见「这里能落」
     startRefDrag({ itemIds: ids })
   }
   const dragEnd = (event) => {
@@ -189,7 +173,6 @@ export function Card({ item: raw, selected = false, compact = false, bare = fals
   )
 }
 
-/** 点在卡内按钮上时不要把事件升级成「打开编辑」。 */
 function suppressClickOnButton(event) {
   return Boolean(event?.target?.closest?.('button'))
 }

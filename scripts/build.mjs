@@ -1,4 +1,3 @@
-// 把 client/ 打包成 DSH 的 lazy CommonJS 模块：react 留给宿主提供，CSS 内联成字符串。
 import { build, context, transform } from 'esbuild'
 import { readFile } from 'node:fs/promises'
 

@@ -1,7 +1,3 @@
-/**
- * 投递页(ADR 0017):只呈现工作台下发的任务与逐平台进度。
- * 不再从当前标签页提取文章,也没有平台选择、重试与历史。
- */
 import { useEffect } from 'react'
 import { Inbox, Mailbox } from 'lucide-react'
 import { useSyncStore } from '../stores/sync'
@@ -28,13 +24,11 @@ export function DispatchPage() {
   } = useSyncStore()
 
   useEffect(() => {
-    // 先恢复任务再拉平台:loadPlatforms 结束时不能把 syncing 覆盖回 idle
     void (async () => {
       await recoverSyncState()
       await loadPlatforms()
     })()
 
-    // client.ts 投递新任务时广播:已挂载的投递页重读 pendingSyncTask
     const handleMessage = (
       message: { type?: string },
       _sender: chrome.runtime.MessageSender,

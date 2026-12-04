@@ -143,14 +143,12 @@ test('用户在编辑器里手写的散文：UI 再写别的时留在文件里�
     const store = new Store(root, { home })
     await store.mutate('加风格', state => { state.styles.push(USER_STYLE) })
 
-    // 用户直接改两个源文件，各加一句散文（不经过 UI）
     const skill = parseSkillMd(await readFile(skillPath(home), 'utf8'))
     await writeFile(skillPath(home), serializeSkillMd({ ...skill, prose: ['结尾别说「总之」。'] }))
     const file = stylePath(home, 'st_mine')
     const style = parseStyleMd(await readFile(file, 'utf8'))
     await writeFile(file, serializeStyleMd({ ...style, prose: ['旅行稿先写地点。'] }))
 
-    // UI 里再做两次无关的写操作，触发整包回写
     await store.mutate('加规则', state => {
       state.skills.push({ ...CONFIRMED_RULE, id: 'sk_after', name: '后来写的', rule: '另一条规则' })
     })

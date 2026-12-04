@@ -1,7 +1,3 @@
-// 模板与渲染内核(ADR 0026):模板是受控设计令牌,本地编译器把令牌编译成按内容块的样式映射,
-// 渲染内核是唯一的 markdown→HTML 出口,产出全内联 !important 的自包含 HTML。
-// 预览(iframe srcdoc)与投递共用同一份产物;原始 HTML 照旧转义(html:false),
-// 内容元素一律剥 class/id,javascript:/data: 协议拒绝;图片相对引用原样保留,发布层负责转传。
 import MarkdownIt from 'markdown-it'
 
 const FONTS = {
@@ -10,7 +6,6 @@ const FONTS = {
   mono: "'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace",
 }
 
-// 墨阶对齐 DESIGN.md;黑白套刻意压成纯黑灰表达「黑白」语义,是模板自己的覆盖,不是越轨。
 const INK = {
   ink: '#1f2329',
   inkSecondary: '#4e5560',
@@ -18,14 +13,10 @@ const INK = {
   inkCaption: '#a9b0b8',
 }
 
-// 受控令牌只有这份固定词表,编译器只认这些键——新增模板(或将来 AI 主题)产不出越轨样式。
-// fontFamily: FONTS 键;字号/行高/段距/字距是正文基准;scale/weights/headingSpacing 是字号步进;
-// 各内容块(标题、段落、引用、列表、代码、表格、图片、分割线)只有装饰槽,槽值只能是原始值。
 export const TEMPLATES = [
   {
     id: 'plain',
     name: '素纸',
-    // 无装饰的默认套:层级全靠字号与间距,引用只留一条发丝线
     tokens: {
       fontFamily: 'sans', fontSize: 16, lineHeight: 1.8, letterSpacing: 0, paragraphSpacing: 1.3, textAlign: 'left',
       ...INK, accent: '#1f2329',
@@ -46,7 +37,6 @@ export const TEMPLATES = [
   {
     id: 'serif',
     name: '衬线',
-    // 宋体给中文的仪式感;小标题上下压两道发丝线,牵着读者往下读
     tokens: {
       fontFamily: 'serif', fontSize: 16, lineHeight: 1.95, letterSpacing: 0.01, paragraphSpacing: 1.55, textAlign: 'left',
       ...INK, accent: '#1f2329',
@@ -68,7 +58,6 @@ export const TEMPLATES = [
   {
     id: 'note',
     name: '便签',
-    // 左缘一条麦黄竖条把整篇串成一页便签,段距放大到可以随手批注
     tokens: {
       fontFamily: 'sans', fontSize: 15.5, lineHeight: 1.95, letterSpacing: 0, paragraphSpacing: 1.7, textAlign: 'left',
       ...INK, accent: '#1f2329',
@@ -89,7 +78,6 @@ export const TEMPLATES = [
   {
     id: 'magazine',
     name: '杂志',
-    // 大字号轻字重的一级标题立起版面,二级标题用左竖条当编号,正文两端对齐
     tokens: {
       fontFamily: 'sans', fontSize: 15.5, lineHeight: 1.9, letterSpacing: 0, paragraphSpacing: 1.25, textAlign: 'justify',
       ...INK, accent: '#1f2329',
@@ -111,7 +99,6 @@ export const TEMPLATES = [
   {
     id: 'mono',
     name: '黑白',
-    // 只有黑白灰:字号压到极小、行距拉到极大,标题的字距就是唯一的装饰
     tokens: {
       fontFamily: 'sans', fontSize: 13, lineHeight: 2.15, letterSpacing: 0.02, paragraphSpacing: 1.9, textAlign: 'left',
       ink: '#111111', inkSecondary: '#555555', inkTertiary: '#86909c', inkCaption: '#a9b0b8', accent: '#111111',
@@ -132,7 +119,6 @@ export const TEMPLATES = [
   {
     id: 'column',
     name: '专栏',
-    // 报刊专栏:首段放大当导语,引用块铺一层极浅底与粗左线,像版面里的引文框
     tokens: {
       fontFamily: 'sans', fontSize: 15.5, lineHeight: 1.85, letterSpacing: 0, paragraphSpacing: 1.2, textAlign: 'justify',
       ...INK, accent: '#1f2329',
@@ -156,8 +142,6 @@ export const TEMPLATES = [
   {
     id: 'handlog',
     name: '手帐拼贴',
-    // 吸收 TypeDuck handlog:暖棕墨阶、荧光笔 h2、虚线贴纸感引用块/代码卡、拍立得图片卡。
-    // 原版的胶带压图用 ::before 伪元素,公众号不支持(无法内联),换成白框拍立得卡保住拼贴感。
     tokens: {
       fontFamily: 'sans', fontSize: 15, lineHeight: 1.85, letterSpacing: 0.013, paragraphSpacing: 1, textAlign: 'left',
       ink: '#4a4036', inkSecondary: '#6b5b4a', inkTertiary: '#a99a88', inkCaption: '#bcae9c', accent: '#c0392b',
@@ -182,7 +166,6 @@ export const TEMPLATES = [
 const em = (n) => `${n}em`
 const px = (n) => `${n}px`
 
-/** 本地编译器:令牌 → 按内容块的样式映射。键是固定词表,没写的槽走编译器的缺省。 */
 export function compileTokens(tokens) {
   const s = {}
   s.root = {
@@ -224,7 +207,6 @@ export function compileTokens(tokens) {
     s.h2.padding = `${tokens.h2Rules.padY}em 0`
     s.h2['text-align'] = 'center'
   }
-  // 荧光笔划过 h2 的后半行:只靠背景渐变,内联得住,公众号剥不掉
   if (tokens.h2Mark) {
     s.h2.background = `linear-gradient(transparent ${100 - tokens.h2Mark.size}%, ${tokens.h2Mark.color} ${100 - tokens.h2Mark.size}%)`
     s.h2.display = 'inline-block'
@@ -254,7 +236,6 @@ export function compileTokens(tokens) {
   if (q.lineHeight) s.blockquote['line-height'] = String(q.lineHeight)
   if (q.radius) s.blockquote['border-radius'] = px(q.radius)
   if (q.dashed) {
-    // 贴纸便签感:左右细线撤掉换一圈虚线,内联得住
     s.blockquote['border-left'] = 'none'
     s.blockquote.border = `2px dashed ${q.dashed}`
     s.blockquote.padding = `${px(q.padY ?? 12)} ${px(q.padX ?? 16)}`
@@ -285,7 +266,6 @@ export function compileTokens(tokens) {
   }
   if (pr.fg) s.preCode.color = pr.fg
   s.img = { 'max-width': '100%', height: 'auto', display: 'block', margin: `${em(tokens.imgSpacing)} auto` }
-  // 拍立得卡:白边+圆角+轻投影+微微歪一下,拼贴感全靠这四样(替代发布必丢的胶带伪元素)
   if (tokens.imgCard) {
     s.img.border = `${tokens.imgCard.border}px solid ${tokens.imgCard.borderBg}`
     s.img['border-radius'] = px(tokens.imgCard.radius)
@@ -334,19 +314,15 @@ export function compileTokens(tokens) {
         ...(tokens.link.color !== 'inherit' ? { 'text-decoration-color': tokens.link.color } : {}),
       }
   s.strong = { 'font-weight': String(tokens.weights.strong) }
-  // 手帐的强调是砖红字,不是纯加粗——strong 有自己的色槽,只有手帐会填
   if (tokens.strongColor) s.strong.color = tokens.strongColor
   return s
 }
 
-/** 找不到就落默认套:会话里存下的旧 id 不该让正文渲染不出来。 */
 export function templateOf(id) {
   return TEMPLATES.find(t => t.id === id) ?? TEMPLATES[0]
 }
 
-// ---- 渲染内核:唯一的 markdown→HTML 出口,预览与投递共用 ----
 
-// 作者常常不空行分段,公众号读者也习惯这种排法,所以 breaks 打开
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
 
 const VOID_TAGS = new Set(['img', 'hr', 'br', 'input'])
@@ -372,7 +348,6 @@ function styleFor(tag, parent, styles, state) {
   return styles[tag] ?? null
 }
 
-/** 把编译出的样式内联进每个开标签:剥 class/id/style,拒 javascript:/data:,保留其余属性。 */
 function inlineTags(html, styles, resolveImage) {
   const stack = ['root']
   const state = { paragraphs: 0 }
@@ -389,7 +364,6 @@ function inlineTags(html, styles, resolveImage) {
       const [key, value] = [attr[1], attr[2] ?? null]
       if (key === 'class' || key === 'id') continue
       if (key === 'style') {
-        // markdown-it 只会在对齐的表格单元上带内联样式:并进样式映射,让来源优先
         for (const decl of String(value ?? '').split(';')) {
           const i = decl.indexOf(':')
           if (i > 0) extra[decl.slice(0, i).trim()] = decl.slice(i + 1).trim()
@@ -412,19 +386,15 @@ function inlineTags(html, styles, resolveImage) {
   })
 }
 
-/** 渲染内核:markdown + 编译结果 → 全内联样式的 HTML。resolveImage 只动预览的图片地址,投递产物不带。 */
 export function renderArticle(markdown, styles, options = {}) {
   const inner = inlineTags(md.render(String(markdown ?? '')), styles, options.resolveImage)
   return `<section id="wd"${inlineStyle(styles.root)}>${inner}</section>`
 }
 
-/** 公众号只收一段自包含 HTML:每条声明带 !important,不依赖任何外部样式表。 */
 export function renderInline(markdown, themeId) {
   return renderArticle(markdown, compileTokens(templateOf(themeId).tokens))
 }
 
-// 阅读视图头(ADR 0026 修订):标题+头像/昵称/日期,像公众号文章页;只出现在预览文档里,
-// 发布产物(renderInline)永不带。昵称槽给 id,宿主往 iframe 里挂输入框接编辑。
 function readerHeader(title, accountName, dateText, avatarUri) {
   const esc = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   if (!title && !accountName && !dateText) return ''
@@ -437,17 +407,14 @@ function readerHeader(title, accountName, dateText, avatarUri) {
     + `</div></header>`
 }
 
-/** 预览页:同一份内联产物装进白底文档,iframe srcdoc 装载,宿主主题零渗透。 */
 export function renderPage(markdown, themeId, options = {}) {
   const body = renderArticle(markdown, compileTokens(templateOf(themeId).tokens), { resolveImage: options.resolveImage ?? null })
   const header = readerHeader(options.title, options.accountName, options.dateText, options.avatarUri)
-  // 滚动条隐藏是本项目的 UI 规矩:srcdoc 文档吃不到宿主样式表,在这里单独声明
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
     + `<style>html{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}</style></head>`
     + `<body style="margin:0;padding:20px 16px 40px;background:#ffffff;">${header}${body}</body></html>`
 }
 
-/** 模板选择器的样例文(ADR 0026):短、覆盖常见元素,只给「看排版」用。 */
 export const THUMB_ARTICLE = [
   '# 排版呀,交给我吧!',
   '',
@@ -463,7 +430,6 @@ export const THUMB_ARTICLE = [
   '---',
 ].join('\n')
 
-/** 模板缩略图原语:真实内核产出的内联产物按比例缩小,塞进 iframe 就是所见即所得的卡片。 */
 export function renderThumb(themeId, { width = 390, height = 420 } = {}) {
   const body = renderArticle(THUMB_ARTICLE, compileTokens(templateOf(themeId).tokens))
   const scale = width / 390

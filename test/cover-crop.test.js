@@ -1,4 +1,3 @@
-// 封面取景:两种真实比例各有自己一块锁定比例的框,拉拽只改位置与大小,形状不变。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { COVER_RATIOS, fitCrop, normalizeCrop, normalizeCrops, resizeCrop, shiftCrop } from '../client/cover-crop.js'
@@ -38,7 +37,6 @@ test('默认取景是整图里最大的居中框:方形图 2.35 满宽、1:1 满
   near((head.y1 + head.y2) / 2, 0.5, '纵向居中')
   assert.deepEqual(fitCrop(1, 1), { x1: 0, y1: 0, x2: 1, y2: 1 })
 
-  // 3:1 宽图里的 1:1 只能占三分之一宽,但能吃到整高
   const card = fitCrop(1, 3)
   near(size(card).w, 1 / 3, '方框宽度按图片比例收窄')
   near(size(card).h, 1, '方框吃满高度')

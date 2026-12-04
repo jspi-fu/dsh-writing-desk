@@ -1,10 +1,5 @@
-// 提炼腔调的 skill 正文(ADR 0028):风格会话里怎么读样本、怎么下判断,全写在这里。
-// 与 writing-desk-craft 分工:那边讲怎么写一篇新稿,这边讲怎么从写过的稿子里读出这个人的写法。
-// 与 writing-desk-rules 分工:rules 是已经确认的腔调,这里是还在候选阶段的提炼流程。
-
 export const DISTILL_NAME = 'writing-desk-distill'
 
-// 顶层指针:「提炼腔调」是触发词,后两个分句把写作手艺与本 skill 分开,免得抢同一类请求。
 export const DISTILL_DESCRIPTION = '提炼腔调:从作者自己的作品或贴进来的内容里先写观察,再出候选规则与候选风格卡。用户说提炼风格、学我的写法、从作品提炼时加载;已生效的腔调与规则用 writing-desk-rules。'
 
 export function distillBody() {

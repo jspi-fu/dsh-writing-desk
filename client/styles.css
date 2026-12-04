@@ -1,4 +1,3 @@
-/* 所有颜色走 DSH 语义 token，明暗主题由宿主负责。圆角遵循 DSH 统一圆角规范。 */
 .md-root {
   --ink: var(--dsw-alias-label-primary);
   --ink2: var(--dsw-alias-label-secondary);
@@ -39,7 +38,6 @@
   -webkit-font-smoothing: antialiased;
 }
 .md-root *, .md-root *::before, .md-root *::after { box-sizing: border-box; }
-/* 隐藏插件内所有滚动条：内容照常滚动，只去掉轨道的视觉干扰 */
 .md-root, .md-root * { scrollbar-width: none; }
 .md-root::-webkit-scrollbar, .md-root *::-webkit-scrollbar { display: none; }
 :where(.md-root) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
@@ -48,12 +46,10 @@
 :where(.md-root) :is(ul, ol) { list-style: none; }
 .md-root :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 :where(.md-root) :is(input, textarea, select) { font: inherit; color: inherit; }
-/* 下拉框弹出的选项列表由系统绘制，不认页面颜色：跟着 DSH 的深色主题切换配色方案，再给选项本身上色兜底 */
 body[data-ds-dark-theme] .md-root { color-scheme: dark; }
 .md-root :is(option, optgroup) { background-color: var(--card); color: var(--ink); }
 .md-muted { color: var(--ink3); }
 
-/* 背景氛围：很淡的彩色光斑，缓慢漂移 */
 .md-ambient { position: absolute; inset: 0; overflow: clip; pointer-events: none; }
 .md-ambient i { position: absolute; width: 56vmax; height: 56vmax; border-radius: 50%; corner-shape: round; filter: blur(70px); opacity: .5; animation: md-drift 42s ease-in-out infinite alternate; }
 .md-ambient i:nth-child(1) { left: -18vmax; top: -24vmax; background: radial-gradient(circle, color-mix(in srgb, #d9e4ff 42%, var(--bg)), transparent 68%); }
@@ -75,7 +71,6 @@ body[data-ds-dark-theme] .md-root { color-scheme: dark; }
 .md-nav button { height: 32px; padding: 0 13px; border-radius: var(--r-md); color: var(--ink2); font-size: 13px; line-height: 32px; transition: background .18s var(--ease), color .18s var(--ease); white-space: nowrap; }
 .md-nav button:hover { background: var(--hover); color: var(--ink); }
 .md-nav button.is-on { background: var(--primary); color: var(--on-primary); }
-/* 可选模块的弱化标识(工单 #10):数据面板不进主链路,导航上让用户一眼分清 */
 .md-nav .md-nav-optional { margin-left: 5px; font-size: 10px; line-height: 1; font-weight: 400; opacity: .6; }
 .md-sample { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: var(--r-md); color: var(--ink3); font-size: 12px; background: color-mix(in srgb, var(--glass) 55%, transparent); box-shadow: var(--dsw-elevation-soft); white-space: nowrap; }
 .md-sample:hover { color: var(--ink); }
@@ -86,7 +81,6 @@ body[data-ds-dark-theme] .md-root { color-scheme: dark; }
 .md-shimmer { background: linear-gradient(100deg, var(--ink3) 30%, var(--ink) 50%, var(--ink3) 70%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: md-shimmer 1.6s linear infinite; }
 @keyframes md-shimmer { to { background-position: -220% 0; } }
 
-/* 按钮与基础控件 */
 .md-icon-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: var(--r-md); color: var(--ink2); transition: background .15s, color .15s; }
 .md-icon-btn:hover { background: var(--hover); color: var(--ink); }
 .md-icon-btn.is-active { background: var(--active); color: var(--ink); }
@@ -115,9 +109,7 @@ body[data-ds-dark-theme] .md-root { color-scheme: dark; }
 .md-topbar .md-seg { background: color-mix(in srgb, var(--glass) 55%, transparent); box-shadow: var(--dsw-elevation-soft); }
 .md-seg button.is-on { background: var(--card); color: var(--ink); box-shadow: var(--dsw-elevation-soft); }
 
-/* 胶囊浮层：卡堆放大居中，一页六张两列，成员可拖拽排序、拖出即移出；头部是静态名字 + 张数 + 添加/解散/关闭 */
 .md-capsule-mask { position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px 72px; background: color-mix(in srgb, var(--bg) 18%, transparent); -webkit-backdrop-filter: blur(20px) saturate(125%); backdrop-filter: blur(20px) saturate(125%); animation: md-fade .2s both; }
-/* 浮层整体是焦点容器：焦点环交给内部的按钮，面板本身不画 */
 .md-root .md-capsule-view:focus-visible { outline: 0; }
 .md-capsule-view {
   position: relative; display: flex; flex-direction: column; gap: 14px;
@@ -125,7 +117,6 @@ body[data-ds-dark-theme] .md-root { color-scheme: dark; }
   background: var(--card);
   box-shadow: var(--dsw-elevation-soft), 0 30px 90px -30px rgb(0 0 0 / .45); animation: md-pop .35s cubic-bezier(.2, 1.2, .4, 1) both;
 }
-/* 翻页只留左右两侧的圆钮：悬停才显形，第一页/最后一页自然禁用 */
 .md-capsule-page-btn {
   position: absolute; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center;
   width: 40px; height: 40px; border-radius: 50%; corner-shape: round; color: var(--ink2); opacity: .55;
@@ -141,7 +132,6 @@ body[data-ds-dark-theme] .md-root { color-scheme: dark; }
 .md-capsule-drop-hint { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; corner-shape: round; background: var(--primary); color: var(--on-primary); font-size: 12.5px; line-height: 20px; box-shadow: var(--dsw-elevation-prominent); pointer-events: none; }
 .md-capsule-drag-ghost { position: fixed; z-index: 120; pointer-events: none; opacity: .95; transform: rotate(1.5deg) scale(1.03); box-shadow: 0 24px 50px -14px rgb(0 0 0 / .4); }
 .md-pile-card.is-ghosted { opacity: .25; }
-/* 右键菜单：胶囊靠它承载解散与移出，平时不占地方 */
 .md-menu { position: absolute; z-index: 90; min-width: 136px; padding: 5px; border-radius: var(--r-md); background: var(--card); box-shadow: var(--dsw-elevation-prominent), inset 0 0 0 .5px var(--line); animation: md-pop .14s cubic-bezier(.2, 1.2, .4, 1) both; }
 .md-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: var(--r-sm); color: var(--ink); font-size: 12.5px; line-height: 18px; }
 .md-menu button:hover { background: var(--hover); }
@@ -168,12 +158,10 @@ body[data-ds-dark-theme] .md-root { color-scheme: dark; }
 .md-chips button { height: 30px; padding: 0 11px; border-radius: var(--r-md); color: var(--ink3); font-size: 12.5px; white-space: nowrap; transition: background .15s, color .15s; }
 .md-chips button:hover { color: var(--ink); background: var(--hover); }
 .md-chips button.is-on { color: var(--ink); background: var(--active); }
-/* 多选后的浮动工具条:四种成稿输入里的「多灵感 / 多胶囊」从这里进统一成稿入口 */
 .md-selectbar { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 14; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; border-radius: 24px; corner-shape: round; background: var(--glass); backdrop-filter: blur(28px) saturate(170%); box-shadow: var(--dsw-elevation-prominent); }
 
 .md-ministamps .md-stamp { --s: 5px; --hole: 1.2px; width: 34px; height: 43px; aspect-ratio: auto; }
 
-/* 邮票：用遮罩打出齿孔 */
 .md-stamp {
   --s: 9px; --hole: 2.4px;
   position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; background: var(--card);
@@ -219,7 +207,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-link-btn { align-self: flex-start; margin-top: 2px; color: var(--ink3); font-size: 12px; }
 .md-link-btn:hover { color: var(--ink); }
 
-/* 通用纸面 tile:风格页、排期页、规则面板共用 */
 .md-tile { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-xl); background: var(--card); box-shadow: var(--dsw-elevation-soft); transition: opacity .35s var(--ease), transform .45s cubic-bezier(.2, 1.2, .4, 1), filter .35s var(--ease); animation: md-rise .6s var(--ease) both; }
 .md-tile-head { flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 8px 0 18px; }
 .md-root .md-tile-head h2 { font-size: 13px; line-height: 20px; font-weight: 600; }
@@ -238,12 +225,10 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 @keyframes md-develop { from { opacity: 0; filter: blur(10px); transform: scale(1.03); } }
 
 
-/* 设置 */
 .md-presets { display: flex; flex-wrap: wrap; gap: 4px; }
 .md-presets button { height: 30px; padding: 0 11px; border-radius: var(--r-md); box-shadow: inset 0 0 0 .5px var(--line-strong); font-size: 12.5px; color: var(--ink2); }
 .md-presets button.is-on { background: var(--primary); color: var(--on-primary); box-shadow: none; }
 
-/* 普通页面 */
 .md-page { position: absolute; inset: 0; overflow-y: auto; padding: 78px 28px 40px; }
 .md-root .md-page-head h1 { font-size: 34px; line-height: 44px; font-weight: 300; letter-spacing: -.015em; }
 .md-root .md-section-head h2 { font-size: 20px; line-height: 28px; font-weight: 400; }
@@ -258,7 +243,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-table.is-plain tbody tr { cursor: default; }
 .md-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
 
-/* 对话框与提示 */
 .md-dialog-mask { position: absolute; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--dsw-alias-bg-mask-1); animation: md-fade .18s both; }
 .md-dialog { max-width: 100%; max-height: 100%; overflow: auto; padding: 18px 20px 20px; border-radius: var(--r-panel); background: var(--card); box-shadow: var(--dsw-elevation-prominent); animation: md-pop .4s cubic-bezier(.2, 1.3, .4, 1) both; }
 @keyframes md-pop { from { opacity: 0; transform: scale(.94) translateY(10px); } }
@@ -298,7 +282,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-root .md-pill.is-small { height: 28px; padding: 0 11px; font-size: 12px; }
 .md-root .md-prose.is-article p { text-align: justify; }
 
-/* 精致页面的共同底：和工作区一样的底色 + 格子 */
 .md-board-page { position: absolute; inset: 0; overflow: hidden auto; padding: 72px 10px 10px; background: color-mix(in srgb, var(--ink) 3.5%, var(--bg)); container-type: size; }
 .md-i-hero { flex-direction: row; align-items: stretch; gap: 20px; min-height: 176px; padding: 20px 24px; background:
   radial-gradient(55% 120% at 82% 8%, color-mix(in srgb, #c9b6f2 40%, transparent), transparent 70%),
@@ -310,7 +293,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-i-line .md-inline-pic { width: 1.1em; height: 1.1em; vertical-align: -.2em; }
 .md-i-hero.is-empty { min-height: 280px; }
 
-/* 排期 */
 .md-schedule { height: 100%; min-height: 620px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) 248px; }
 @container (max-width: 760px) { .md-schedule { height: auto; grid-template-columns: minmax(0, 1fr); } .md-cal-tile { height: 720px; } .md-tray { height: 420px; flex: none; } }
 .md-cal-tile { padding: 14px 16px 16px; }
@@ -334,27 +316,22 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-cal-cell-top { flex: none; display: flex; align-items: flex-start; justify-content: space-between; min-height: 22px; }
 .md-cal-date { flex: none; width: 22px; height: 22px; text-align: center; font-size: 12px; line-height: 22px; color: var(--ink2); border-radius: 50%; corner-shape: round; }
 .md-cal-cell.is-today .md-cal-date { background: var(--primary); color: var(--on-primary); }
-/* 日格小邮票：保留灵感邮票原来的大小与 UI（22×28 齿孔票、色纸、衬线单字），
-   只是内容换成一句话提示/彩蛋；票面只露首字，点开浮窗才读整句，不占日历空间。 */
 .md-cal-stamp { flex: none; width: 22px; height: 28px; }
 .md-cal-stamp .md-stamp { --s: 4px; --hole: 1px; width: 22px; height: 28px; aspect-ratio: auto; }
 .md-cal-stamp .md-stamp.is-type { font-size: 10px; }
 .md-cal-stamp .md-stamp i { display: none; }
-/* 宜事签：点开日格小邮票抽出的一张签——宣纸底、竖排楷书、朱印落款。
-   签底复用 tone-4 的纸色，印色只有朱与褐两方；不另起一套装饰语言。 */
 .md-dialog-mask:has(> .md-tip-note) { position: fixed; }
 .md-root .md-tip-note { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; animation: md-note-draw .5s cubic-bezier(.2, .9, .25, 1) both; }
 .md-root .md-tip-note .md-dialog-head { display: none; }
 .md-tip-paper {
   position: relative; box-sizing: border-box;
   border: 1px solid rgb(120 90 50 / .2); border-radius: var(--r-sm);
-  background-color: #efe9cf; /* tone-4 的宣纸色 */
+  background-color: #efe9cf;
   background-image: radial-gradient(circle, rgb(120 90 50 / .06) 0 .7px, transparent 1.1px), radial-gradient(circle, rgb(120 90 50 / .045) 0 .7px, transparent 1.1px);
   background-size: 13px 17px, 19px 23px; background-position: 0 0, 7px 9px;
   box-shadow: 0 16px 36px -16px rgb(52 34 12 / .34), inset 0 0 0 5px rgb(255 252 244 / .36);
   color: #2c2318;
 }
-/* 竖排：正文从右往左读，朱印在最右一列，落款收在最左。 */
 .md-tip-paper.is-vertical {
   writing-mode: vertical-rl; text-orientation: upright;
   display: flex; flex-direction: column; align-items: flex-start; gap: 20px;
@@ -370,11 +347,9 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   font-size: 11px; line-height: 1.5; letter-spacing: .16em; color: rgb(64 50 34 / .62); white-space: nowrap;
 }
 .md-tip-paper.is-vertical .md-tip-sign time { margin-inline-end: 12px; }
-/* 英文没有竖排的习惯：横过来读，宣纸和朱印照旧。 */
 .md-tip-paper.is-horizontal { display: flex; flex-direction: column; align-items: flex-start; gap: 20px; padding: 34px 38px 30px; }
 .md-tip-paper.is-horizontal .md-tip-verse { margin: 0; max-width: 28ch; font-family: var(--serif); font-size: 20px; line-height: 1.6; color: #2c2318; }
 .md-tip-paper.is-horizontal .md-tip-sign { display: flex; gap: 12px; font-size: 11px; letter-spacing: .08em; color: rgb(64 50 34 / .62); }
-/* 朱印：一枚略歪的方印。drop-shadow 不会被齿孔/圆角吃掉。 */
 .md-tip-seal {
   flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 3px;
   background: #b23a2e; color: #fdf6e8;
@@ -427,13 +402,10 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-root .md-tray-item:hover { background: var(--hover); }
 .md-tray-item > span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* 复盘页随 ADR 0005 退场,规则沉淀收敛到手动管理与创作会话 */
 
 
-/* 空状态 */
 .md-tray-empty { padding: 4px 2px 10px; color: var(--ink3); font-size: 12px; line-height: 18px; }
 
-/* 手机宽度：DSH 0.2.2 起网页版可以在手机上打开。顶栏导航可横向滑动，次要按钮收起，灵感墙标题缩到屏幕宽度内 */
 .md-root { container: md-root / inline-size; }
 @container md-root (max-width: 560px) {
   .md-topbar { gap: 6px; padding: 10px 10px 10px max(10px, var(--dsh-frame-leading-clearance, 0px)); }
@@ -445,7 +417,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 }
 
 
-/* 新版本提示：顶栏的小胶囊 + 设置底部的版本行 */
 .md-update { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 999px; corner-shape: round; color: var(--ink); font-size: 12px; line-height: 28px; text-decoration: none; white-space: nowrap; background: color-mix(in srgb, var(--accent, #6b5cff) 14%, var(--glass)); box-shadow: inset 0 0 0 .5px var(--line-strong); transition: background .15s; }
 .md-update:hover { background: color-mix(in srgb, var(--accent, #6b5cff) 24%, var(--glass)); }
 .md-version { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 14px 0 4px; color: var(--ink3); font-size: 12px; line-height: 18px; }
@@ -453,8 +424,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-version a:hover { text-decoration: underline; }
 
 
-/* 素材接驳条样式已迁到 client/dock.css，随 DockRail 注入 conversation.input.dock。
-   它不在 main 槽的 .md-root 树里，这里的规则对它无效，别再搬回来。 */
 .md-ref-chip.is-rest { background: var(--hover); color: var(--ink3); font-variant-numeric: tabular-nums; }
 
 .md-phase.is-reviewing { background: color-mix(in srgb, #4176e6 14%, transparent); }
@@ -462,15 +431,10 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-phase.is-editing { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .md-phase.is-conflict { background: color-mix(in srgb, #d13c35 12%, transparent); color: #d13c35; }
 
-/* 已写回:签收前的卡带一圈 accent 细环 */
 .md-board-card.is-written-back { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent), var(--dsw-elevation-soft); }
 
-/* ── 灵感墙(参考项目 StashDock 货架骨架)──────────────────────────────
-   从上到下:搜索 + 排序 / 周分段的缩略图时间轴 / 卡片货架 / 底部类型切换与标签抽屉。
-   卡片=封面 16:9 + 标题两行 + 站点行 + 黑胶囊;勾选与解散只在悬停、选中或键盘聚焦时显形。 */
 .md-wallwrap { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; }
 .md-wallscroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0 6px 108px; }
-/* 顶部搜索条吸附时盖住滚动上来的卡片,所以底色半透明并模糊背景,否则字压图看不清 */
 .md-wallhead {
   position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px;
   margin: 0 -6px; padding: 72px 16px 10px;
@@ -491,8 +455,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-root .md-wall-sort { width: 36px; height: 36px; border-radius: var(--r-md); background: var(--card); box-shadow: inset 0 0 0 .5px var(--line-strong); color: var(--ink2); }
 .md-root .md-wall-sort:hover { background: var(--hover); }
 
-/* 第二行:邮票风格的缩略图时间轴。分为「本周 / 其余已排期 / 未排期」三段,
-   段间一条黑短竖杠 + 竖排阶段名;两侧渐隐提示还可以滑,悬停才出箭头。 */
 .md-railbar { display: flex; align-items: center; gap: 10px; padding: 0 10px 14px; }
 .md-railstage { position: relative; flex: 1; min-width: 0; }
 .md-railscroll { display: flex; align-items: center; gap: 18px; overflow-x: auto; scrollbar-width: none; padding: 2px 4px 4px; scroll-behavior: smooth; }
@@ -553,20 +515,16 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-rail-cell:hover .md-rail-plus, .md-rail-cell:focus-within .md-rail-plus { opacity: 1; transform: none; }
 .md-root .md-rail-plus:hover { background: var(--primary); color: var(--on-primary); }
 
-/* 货架 */
 .md-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 16px; align-items: start; max-width: 1500px; margin: 0 auto; padding: 2px 10px 0; }
 .md-wall-cell { min-width: 0; animation: md-rise .45s var(--ease) both; }
 .md-wall-empty { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 60px 20px; color: var(--ink3); font-size: 13px; line-height: 22px; text-align: center; }
-/* 计数在缩略图时间轴的右端:只报总数,不再拆成灵感/胶囊两句。 */
 .md-railcount { flex: none; padding: 2px 2px 0 4px; color: var(--ink4); font-size: 11.5px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* 框选:从墙面空白处按下拖动,拉出一个选区 */
 .md-marquee {
   position: fixed; z-index: 80; border-radius: 10px; pointer-events: none;
   background: color-mix(in srgb, var(--accent) 9%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent);
 }
 
-/* 卡片:参考项目的卡解剖,圆角与动效照抄;标题以下的间距按我们的字号收了一点 */
 .md-tile {
   position: relative; display: flex; flex-direction: column; width: 100%; padding: 8px;
   border-radius: 26px; background: var(--card);
@@ -577,7 +535,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-tile:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 .5px var(--line-strong), var(--dsw-elevation-prominent); }
 .md-tile.is-selected { box-shadow: inset 0 0 0 1.5px var(--ink), var(--dsw-elevation-soft); }
 .md-tile.is-selected:hover { transform: translateY(-2px); }
-/* 拖拽与投递:拖起来的卡半透明,胶囊被压中时描一圈 */
 .md-tile.is-dragging { opacity: .45; }
 .md-tile.is-capsule.is-drop { box-shadow: inset 0 0 0 2px var(--accent), var(--dsw-elevation); }
 .md-tile-art { position: relative; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: var(--hover); }
@@ -595,7 +552,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-tile-void { flex-direction: column; gap: 8px; }
 .md-tile-voidcap { color: var(--ink3); font-size: 11px; line-height: 14px; letter-spacing: .06em; }
 .md-tile-void.is-image, .md-tile-void.is-video { background: color-mix(in srgb, #8a5fe0 9%, var(--hover)); }
-/* 没有封面:正文片段居中铺在封面位,标题仍留在下面的卡片正文里 */
 .md-tile-void.is-text { padding: 12px 16px; text-align: center; color: var(--ink); }
 .md-tile-excerpt {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
@@ -608,7 +564,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-tile-stack i.is-file { background: color-mix(in srgb, #8a5fe0 20%, var(--hover)); }
 .md-tile-stack i.is-void { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 
-/* 封面上的两个圆钮:勾选在左上,删除/解散在右上;悬停、选中、键盘聚焦才显形 */
 .md-root .md-tile-check {
   position: absolute; left: 8px; top: 8px; z-index: 2; display: flex; align-items: center; justify-content: center;
   width: 26px; height: 26px; border-radius: 50%; corner-shape: round;
@@ -637,7 +592,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   .md-root .md-tile-check, .md-root .md-tile-tools { opacity: 1; transform: none; }
 }
 
-/* 标题、站点行、黑胶囊 */
 .md-tile-body { display: flex; flex-direction: column; gap: 10px; padding: 13px 6px 6px; min-width: 0; }
 .md-root .md-tile-title {
   min-height: calc(1.42em * 2); font-size: 15px; line-height: 1.42; font-weight: 500; letter-spacing: -.005em;
@@ -659,7 +613,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-tile.is-bare .md-tile-body { padding: 10px 4px 2px; }
 .md-tile.is-bare .md-tile-title { font-size: 13px; min-height: auto; }
 
-/* 多选条:仍是底部浮条,动作换成参考项目那一组 */
 .md-selectbar-count { color: var(--ink2); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .md-root .md-selectbar-btn { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: var(--r-md); color: var(--ink2); font-size: 12.5px; line-height: 18px; white-space: nowrap; transition: background .15s, color .15s; }
 .md-root .md-selectbar-btn:hover { background: var(--hover); color: var(--ink); }
@@ -669,14 +622,11 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-root .md-selectbar-btn.is-danger:hover { background: color-mix(in srgb, #d13c35 12%, transparent); }
 .md-selectbar-sep { flex: none; width: .5px; height: 18px; background: var(--line-strong); }
 
-/* 底栏里的标签按钮:点开上拉抽屉 */
 .md-root .md-dockbar-tags { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: var(--r-md); color: var(--ink3); font-size: 12.5px; line-height: 30px; white-space: nowrap; transition: background .15s, color .15s; }
 .md-root .md-dockbar-tags:hover { background: var(--hover); color: var(--ink); }
 .md-root .md-dockbar-tags.is-on { background: var(--active); color: var(--ink); }
 
-/* 胶囊浮层：卡堆放大居中，一页六张两列，成员可拖拽排序、拖出即移出；头部是静态名字 + 张数 + 添加/解散/关闭 */
 .md-capsule-mask { position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 24px 72px; background: color-mix(in srgb, var(--bg) 18%, transparent); -webkit-backdrop-filter: blur(20px) saturate(125%); backdrop-filter: blur(20px) saturate(125%); animation: md-fade .2s both; }
-/* 浮层整体是焦点容器：焦点环交给内部的按钮，面板本身不画 */
 .md-root .md-capsule-view:focus-visible { outline: 0; }
 .md-capsule-view {
   position: relative; display: flex; flex-direction: column; gap: 14px;
@@ -684,7 +634,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   background: var(--card);
   box-shadow: var(--dsw-elevation-soft), 0 30px 90px -30px rgb(0 0 0 / .45); animation: md-pop .35s cubic-bezier(.2, 1.2, .4, 1) both;
 }
-/* 翻页只留左右两侧的圆钮：悬停才显形，第一页/最后一页自然禁用 */
 .md-capsule-page-btn {
   position: absolute; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center;
   width: 40px; height: 40px; border-radius: 50%; corner-shape: round; color: var(--ink2); opacity: .55;
@@ -700,7 +649,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-capsule-drop-hint { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; corner-shape: round; background: var(--primary); color: var(--on-primary); font-size: 12.5px; line-height: 20px; box-shadow: var(--dsw-elevation-prominent); pointer-events: none; }
 .md-capsule-drag-ghost { position: fixed; z-index: 120; pointer-events: none; opacity: .95; transform: rotate(1.5deg) scale(1.03); box-shadow: 0 24px 50px -14px rgb(0 0 0 / .4); }
 .md-pile-card.is-ghosted { opacity: .25; }
-/* 右键菜单：胶囊靠它承载解散与移出，平时不占地方 */
 .md-menu { position: absolute; z-index: 90; min-width: 136px; padding: 5px; border-radius: var(--r-md); background: var(--card); box-shadow: var(--dsw-elevation-prominent), inset 0 0 0 .5px var(--line); animation: md-pop .14s cubic-bezier(.2, 1.2, .4, 1) both; }
 .md-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border-radius: var(--r-sm); color: var(--ink); font-size: 12.5px; line-height: 18px; }
 .md-menu button:hover { background: var(--hover); }
@@ -727,12 +675,10 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-chips button { height: 30px; padding: 0 11px; border-radius: var(--r-md); color: var(--ink3); font-size: 12.5px; white-space: nowrap; transition: background .15s, color .15s; }
 .md-chips button:hover { color: var(--ink); background: var(--hover); }
 .md-chips button.is-on { color: var(--ink); background: var(--active); }
-/* 多选后的浮动工具条:四种成稿输入里的「多灵感 / 多胶囊」从这里进统一成稿入口 */
 .md-selectbar { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 14; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; border-radius: 24px; corner-shape: round; background: var(--glass); backdrop-filter: blur(28px) saturate(170%); box-shadow: var(--dsw-elevation-prominent); }
 
 .md-ministamps .md-stamp { --s: 5px; --hole: 1.2px; width: 34px; height: 43px; aspect-ratio: auto; }
 
-/* 邮票：用遮罩打出齿孔 */
 .md-stamp {
   --s: 9px; --hole: 2.4px;
   position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; background: var(--card);
@@ -763,7 +709,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-link-btn { align-self: flex-start; margin-top: 2px; color: var(--ink3); font-size: 12px; }
 .md-link-btn:hover { color: var(--ink); }
 
-/* 通用纸面 tile:风格页、排期页、规则面板共用 */
 .md-tile { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-xl); background: var(--card); box-shadow: var(--dsw-elevation-soft); transition: opacity .35s var(--ease), transform .45s cubic-bezier(.2, 1.2, .4, 1), filter .35s var(--ease); animation: md-rise .6s var(--ease) both; }
 .md-tile-head { flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 8px 0 18px; }
 .md-root .md-tile-head h2 { font-size: 13px; line-height: 20px; font-weight: 600; }
@@ -782,12 +727,10 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 @keyframes md-develop { from { opacity: 0; filter: blur(10px); transform: scale(1.03); } }
 
 
-/* 设置 */
 .md-presets { display: flex; flex-wrap: wrap; gap: 4px; }
 .md-presets button { height: 30px; padding: 0 11px; border-radius: var(--r-md); box-shadow: inset 0 0 0 .5px var(--line-strong); font-size: 12.5px; color: var(--ink2); }
 .md-presets button.is-on { background: var(--primary); color: var(--on-primary); box-shadow: none; }
 
-/* 普通页面 */
 .md-page { position: absolute; inset: 0; overflow-y: auto; padding: 78px 28px 40px; }
 .md-root .md-page-head h1 { font-size: 34px; line-height: 44px; font-weight: 300; letter-spacing: -.015em; }
 .md-root .md-section-head h2 { font-size: 20px; line-height: 28px; font-weight: 400; }
@@ -802,7 +745,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-table.is-plain tbody tr { cursor: default; }
 .md-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
 
-/* 对话框与提示 */
 .md-dialog-mask { position: absolute; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--dsw-alias-bg-mask-1); animation: md-fade .18s both; }
 .md-dialog { max-width: 100%; max-height: 100%; overflow: auto; padding: 18px 20px 20px; border-radius: var(--r-panel); background: var(--card); box-shadow: var(--dsw-elevation-prominent); animation: md-pop .4s cubic-bezier(.2, 1.3, .4, 1) both; }
 @keyframes md-pop { from { opacity: 0; transform: scale(.94) translateY(10px); } }
@@ -843,7 +785,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-root .md-prose.is-article p { text-align: justify; }
 
 
-/* 标题、站点行、黑胶囊 */
 .md-tile-body { display: flex; flex-direction: column; gap: 10px; padding: 13px 6px 6px; min-width: 0; }
 .md-root .md-tile-title {
   min-height: calc(1.42em * 2); font-size: 15px; line-height: 1.42; font-weight: 500; letter-spacing: -.005em;
@@ -865,7 +806,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-tile.is-bare .md-tile-body { padding: 10px 4px 2px; }
 .md-tile.is-bare .md-tile-title { font-size: 13px; min-height: auto; }
 
-/* 多选条:仍是底部浮条,动作换成参考项目那一组 */
 .md-selectbar-count { color: var(--ink2); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .md-root .md-selectbar-btn { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: var(--r-md); color: var(--ink2); font-size: 12.5px; line-height: 18px; white-space: nowrap; transition: background .15s, color .15s; }
 .md-root .md-selectbar-btn:hover { background: var(--hover); color: var(--ink); }
@@ -875,21 +815,17 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-root .md-selectbar-btn.is-danger:hover { background: color-mix(in srgb, #d13c35 12%, transparent); }
 .md-selectbar-sep { flex: none; width: .5px; height: 18px; background: var(--line-strong); }
 
-/* 底栏里的标签按钮:点开上拉抽屉 */
 .md-root .md-dockbar-tags { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: var(--r-md); color: var(--ink3); font-size: 12.5px; line-height: 30px; white-space: nowrap; transition: background .15s, color .15s; }
 .md-root .md-dockbar-tags:hover { background: var(--hover); color: var(--ink); }
 .md-root .md-dockbar-tags.is-on { background: var(--active); color: var(--ink); }
 
-/* 胶囊浮层:卡堆放大居中,顶部静态名字 + 张数 + 解散,两侧翻页 */
 .md-capsule-view-head { display: flex; align-items: center; gap: 10px; padding: 2px 2px 0; flex-wrap: wrap; }
 .md-root .md-capsule-view-name { font-size: 18px; line-height: 26px; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 名字点一下变输入框:平时是标题(悬停才浮底),编辑时宽度跟着字走,不挤动张数和按钮 */
 .md-root .md-capsule-name-btn { min-width: 0; max-width: 100%; padding: 0 6px; margin: 0 -6px; border-radius: var(--r-sm); color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background .15s; }
 .md-root .md-capsule-name-btn:hover { background: var(--hover); }
 .md-root .md-capsule-name-input { flex: 0 1 auto; min-width: 6ch; max-width: 100%; padding: 0 6px; margin: 0 -6px; border-radius: var(--r-sm); background: var(--hover); color: var(--ink); font-size: 18px; line-height: 26px; font-weight: 500; field-sizing: content; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .md-capsule-view-meta { color: var(--ink3); font-size: 11.5px; line-height: 16px; font-variant-numeric: tabular-nums; }
 .md-capsule-view { gap: 12px; padding: 16px 16px 14px; }
-/* 来源文字与外链箭头是同一个按钮，扩大可点区域；笔记等无来源项仍是纯文本。 */
 .md-root .md-tile-site.md-tile-source {
   flex: 1 1 auto; max-width: 100%; min-height: 26px; margin: -5px 0; padding: 5px 4px;
   border: 0; border-radius: 7px; background: transparent; color: var(--ink3);
@@ -914,11 +850,9 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-pile-card.is-dragging { opacity: .4; }
 .md-pile-card.is-over .md-tile { box-shadow: inset 0 0 0 2px var(--ink), var(--dsw-elevation-soft); }
 
-/* 编辑弹层:和新增同一个框,封面预览在顶部 */
 .md-dialog.is-capture { padding: 20px 22px 22px; border-radius: 34px; }
 .md-root .md-dialog.is-capture .md-dialog-head { margin-bottom: 14px; }
 
-/* 往胶囊里添加灵感:一行一张,勾选后追加 */
 .md-picker { display: flex; flex-direction: column; gap: 2px; max-height: min(52vh, 420px); overflow-y: auto; margin-bottom: 10px; }
 .md-root .md-picker-row { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: var(--r-md); text-align: left; transition: background .15s; }
 .md-root .md-picker-row:hover { background: var(--hover); }
@@ -932,14 +866,12 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-picker-mark { flex: none; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; corner-shape: round; color: transparent; box-shadow: inset 0 0 0 .5px var(--line-strong); }
 .md-picker-row.is-on .md-picker-mark { background: var(--primary); color: var(--on-primary); box-shadow: none; }
 
-/* 窄面板:货架降到两列、卡片不挤 */
 .md-root.is-compact .md-wall { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 12px; padding: 2px 8px 0; }
 .md-root.is-compact .md-wallhead, .md-root.is-compact .md-railbar { padding-left: 8px; padding-right: 8px; }
 .md-root.is-compact .md-tile { padding: 6px; border-radius: 22px; }
 .md-root.is-compact .md-tile-art { border-radius: 16px; }
 .md-root.is-compact .md-tile-body { padding: 11px 5px 5px; }
 .md-root.is-narrow .md-wall { grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); }
-/* 重复链接的提示条：同一枚卡片已经收过，问一句保留原有还是替换。 */
 .md-root .md-conflict { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--r-md); background: var(--hover); }
 .md-root .md-conflict > div:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .md-root .md-conflict strong { font-size: 13px; font-weight: 500; }
@@ -947,7 +879,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-root .md-conflict-actions { flex: none; display: flex; gap: 6px; }
 
 
-/* 标签锚定小面板:底栏按钮上方展开,宽 260、列表上限 320,不遮下半屏 */
 .md-taganchor { position: relative; display: inline-flex; }
 .md-tagpanel {
   position: absolute; right: 0; bottom: calc(100% + 10px); z-index: 30; display: flex; flex-direction: column;
@@ -963,7 +894,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-tagrow-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .md-tagrow-main b { flex: none; color: var(--ink4); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .md-tagrow-main.is-on b { color: var(--ink3); }
-/* 数字常驻最右;悬浮显现的操作按钮把数字往左挤,不叠不跳 */
 .md-tagrow-count { flex: none; margin-right: 8px; color: var(--ink4); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .md-tagrow:hover .md-tagrow-count, .md-tagrow:focus-within .md-tagrow-count { color: var(--ink3); }
 .md-root .md-tagrow-action {
@@ -980,7 +910,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 }
 .md-tagpanel-empty { margin: 0; padding: 12px 10px 14px; color: var(--ink4); font-size: 11.5px; line-height: 18px; }
 
-/* 收灵感弹层:和参考项目的导入框同款分区 —— 封面、链接、标题、正文、标签 */
 .md-dialog.is-capture { padding: 16px 18px 6px; }
 .md-capture-form { gap: 14px; }
 .md-cover-field { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: var(--r-lg); background: var(--hover); }
@@ -997,7 +926,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-tags-field .md-tagchips input { flex: 1; min-width: 120px; height: 26px; padding: 0 2px; }
 .md-root .md-tagchip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 999px; corner-shape: round; background: var(--active); color: var(--ink2); font-size: 11.5px; }
 .md-root .md-tagchip:hover { color: var(--ink); }
-/* 输入即检索的下拉(ADR 0030)：标签与风格卡共用，位置由组件按输入框量出来。 */
 .md-pick { position: relative; flex: 1; min-width: 120px; }
 .md-pick > input { width: 100%; min-width: 0; }
 .md-pick-list { position: absolute; top: calc(100% + 5px); left: 0; right: 0; z-index: 90; max-height: 224px; overflow: auto; padding: 4px; border-radius: var(--r-md); background: var(--card); box-shadow: 0 12px 30px rgba(0,0,0,.22), inset 0 0 0 .5px var(--line-strong); }
@@ -1014,7 +942,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 
 .md-migrate-actions { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
 
-/* 发布投递与桥接(ADR 0009):状态点沿用 7px 圆点口径,chips 沿用分段口径 */
 .md-dispatch-picks { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .md-dispatch-picks .md-chip { height: 30px; padding: 0 11px; border-radius: var(--r-md); color: var(--ink3); font-size: 12.5px; transition: background .15s, color .15s; }
 .md-dispatch-picks .md-chip:hover { color: var(--ink); background: var(--hover); }
@@ -1029,7 +956,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-dispatch-error { color: #d13c35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .md-dispatch-list time { margin-left: auto; color: var(--ink4); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 
-/* 收下与托盘胶囊(ADR 0011)：落点提示、胶囊卡、卡到卡合并的高亮 */
 .md-root.is-dropping::after { content: ''; position: fixed; inset: 10px; border-radius: var(--r-lg); outline: 1.5px dashed var(--ink3); outline-offset: -1px; pointer-events: none; z-index: 6; }
 .md-root .md-dropzone.is-over { background: var(--hover); border-color: var(--ink3); }
 .md-root .md-tray-item.is-capsule { background: var(--card); }
@@ -1041,12 +967,8 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-root .md-wall-cell.is-merge .md-tile { box-shadow: inset 0 0 0 2px var(--ink), var(--dsw-elevation); }
 .md-root .md-wall-cell.is-merge .md-tile.is-capsule { background: var(--hover); }
 
-/* 日历上的胶囊：一个签代表整张卡；纸堆轮廓与张数角标在文件末尾的追加段(ADR 0011) */
 .md-root .md-cal-chip.is-capsule:hover { transform: translateY(-1px); }
 
-/* ══ 胶囊 = 一叠纸(排期四项第 1 条 / DESIGN.md「胶囊卡」) ══════════════════
-   灵感卡是一张纸,胶囊是压在一起的一摞:外层让出纸堆错位的空间、自己不留底色,
-   正面 .md-capsule-face 才是那张卡。绝不靠颜色区分,靠轮廓与阅读序。 */
 .md-root .md-tile.md-capsule-card,
 .md-root.is-compact .md-tile.md-capsule-card {
   padding: 0 8px 10px 2px;
@@ -1080,7 +1002,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-root.is-compact .md-capsule-m-title { font-size: 11px; line-height: 14px; }
 .md-root.is-compact .md-capsule-members { gap: 5px; }
 
-/* 托盘里的胶囊:横着的一小摞(缩略叠起来),不是一行一条灵感 */
 .md-root .md-tray-item.is-capsule { align-items: center; gap: 9px; padding: 5px 10px 5px 6px; background: transparent; }
 .md-root .md-tray-item.is-capsule:hover { background: var(--hover); }
 .md-capsule-mini { position: relative; flex: none; display: block; width: 34px; height: 26px; }
@@ -1103,7 +1024,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-root .md-tray-item.is-capsule > .md-capsule-mini,
 .md-root .md-tray-item.is-capsule > .md-tray-pile { min-width: 0; white-space: normal; overflow: visible; text-overflow: clip; }
 
-/* 日历上的胶囊签:右下多一道纸边 + 角标张数(取代 1824 的假叠层) */
 .md-root .md-cal-chip.is-capsule { position: relative; isolation: isolate; padding-right: 16px; }
 .md-root .md-cal-chip.is-capsule::before {
   content: ''; position: absolute; z-index: -1; inset: 1px -3px -3px 1px;
@@ -1111,9 +1031,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 }
 .md-cal-chip-count { position: absolute; right: 3px; bottom: 1px; color: var(--ink3); font-size: 9.5px; line-height: 11px; font-style: normal; font-variant-numeric: tabular-nums; }
 
-/* ══ 排期设置:编辑弹层里的一枚按钮,点开就地展开(排期四项第 4 条) ══════════
-   收纳到一个按钮,不把日期、提醒、自动开关铺在内容区;展开后仍是这一层,
-   不叠二级弹层。 */
 .md-root .md-schedulebox-btn {
   display: flex; align-items: center; gap: 8px; width: 100%; height: 38px; padding: 0 12px;
   border-radius: var(--r-md); background: var(--card); color: var(--ink);
@@ -1126,19 +1043,14 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-schedulebox-foot { display: flex; align-items: center; gap: 6px; }
 .md-schedulebox .md-field > span { font-size: 11.5px; }
 
-/* 排期提醒横幅的样式已迁到 reminder.css，随 shell.overlay 里的横幅一起注入。 */
 
 
-/* ── 作品页素材 chips:编辑器的来源行与作品卡共用 ─────────────────────── */
 .md-work-sources { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; overflow: hidden; }
 .md-work-source { max-width: 100%; padding: 0 6px; border-radius: var(--r-sm); background: var(--hover); color: var(--ink3); font-size: 10.5px; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ── 作品编辑器:摊开的书桌——左页写草稿,右页看样刊(ADR 0024) ─────────── */
 .md-work-editor { position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--bg); animation: md-fade .2s both; }
-/* 顶栏:返回在左,动作集中在右上角——排版风格、⋯、继续创作、发布(参照公众号编辑器);标题住左页信息行 */
 .md-work-editor-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 7px 14px 7px max(12px, var(--dsh-frame-leading-clearance, 0px)); border-bottom: .5px solid var(--line); }
 .md-work-editor-back { flex: none; color: var(--ink3); }
-/* 保存态本身可点:自动保存之外,手比防抖快时也能按一下立刻落盘 */
 .md-work-editor-save { flex: none; min-width: 52px; padding: 5px 7px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink3); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .md-work-editor-save:hover { background: var(--hover); color: var(--ink2); }
 .md-work-editor-save:disabled { cursor: default; opacity: 1; }
@@ -1146,7 +1058,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-editor-save.is-saved { color: var(--ink2); }
 .md-work-editor-save.is-dirty { color: var(--ink2); background: var(--hover); }
 .md-work-editor-save.is-conflict { color: #b4342e; background: color-mix(in srgb, #d13c35 9%, transparent); }
-/* 排版风格钮:当前套名直接亮在顶栏,点开换套;不用再进预览栏或 ⋯ 菜单找 */
 .md-work-editor-theme { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink2); font-size: 12px; font-weight: 600; white-space: nowrap; max-width: 132px; }
 .md-work-editor-theme:hover { background: var(--hover); color: var(--ink); }
 .md-work-editor-theme > span { overflow: hidden; text-overflow: ellipsis; }
@@ -1161,15 +1072,11 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   .md-work-editor-theme { flex: 1 1 36px; min-width: 36px; max-width: none; padding-inline: 4px; gap: 3px; }
   .md-work-editor-theme > svg { flex: none; }
 }
-/* 宽屏收窄屏件:编辑/预览切换只在窄屏出现(格式栏与预览栏各一处) */
 .md-work-editor.is-wide .is-hidden-wide { display: none !important; }
 
-/* 冲突条:两条路各写清代价,破坏性那条不做主按钮 */
 .md-work-conflict { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 14px 0; padding: 8px 12px; border-radius: var(--r-lg); background: color-mix(in srgb, #d13c35 8%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, #d13c35 35%, transparent); color: var(--ink); font-size: 12.5px; line-height: 20px; }
 .md-work-conflict > svg { flex: none; color: #d13c35; }
 
-/* 主体:宽屏两栏并列,窄屏单栏 + 编辑/预览互斥 */
-/* 行高 1fr 撑满:CodeMirror 靠这层高度自己出滚动条,否则窄屏会塌成 0 高 */
 .md-work-editor-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
 .md-work-editor.is-wide .md-work-editor-body { grid-template-columns: minmax(0, 52fr) minmax(0, 48fr); }
 .md-work-editor-writing { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--card); }
@@ -1178,7 +1085,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-editor-article-pane .md-cm-host { flex: 1 1 auto; min-height: 0; }
 .md-work-editor-writing.is-hidden, .md-work-editor-preview.is-hidden { display: none; }
 
-/* 左页顶:标题顶格住在这里,封面入口靠右——大图预览与封面文案都在封面弹层里 */
 .md-work-article-info { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 14px; border-bottom: .5px solid var(--line); }
 .md-work-article-title { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0 8px; border: 0; outline: 0; border-radius: var(--r-md); background: none; color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
 .md-work-article-title::placeholder { color: var(--ink4); font-weight: 500; }
@@ -1192,7 +1098,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-cover.is-empty { border: 1px dashed var(--line-strong); background: none; }
 .md-work-cover.is-empty:hover { color: var(--ink); border-color: var(--ink3); }
 
-/* 格式工具条:发丝线,只放写的工具;横向可扫,不折行把正文挤扁 */
 .md-work-formatbar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 12px; border-bottom: .5px solid var(--line); }
 .md-work-format-tools { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .md-work-format-tools::-webkit-scrollbar { display: none; }
@@ -1203,17 +1108,14 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-format:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .md-work-format:disabled { opacity: .4; cursor: default; }
 
-/* 右页:浅灰桌面承托真实设备框;排版风格已在顶栏,这里只剩看的工具(形态切换) */
 .md-work-editor-preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: color-mix(in srgb, var(--ink) 3%, var(--bg)); }
 .md-work-preview-bar { flex: none; display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 5px 14px; border-bottom: .5px solid var(--line); }
 .md-work-devices { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--r-sm); background: var(--hover); }
 .md-work-devices .md-icon-btn { width: 40px; height: 36px; border-radius: var(--r-xs); color: var(--ink3); }
 .md-work-devices .md-icon-btn:hover { color: var(--ink); }
 .md-work-devices .md-icon-btn[aria-pressed="true"] { color: var(--ink); background: var(--card); box-shadow: var(--dsw-elevation-soft); }
-/* 顶对齐:预览随正文长高,滚动交给 stage——不把稿子压成一条只能看的缝 */
 .md-work-preview-stage { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; align-items: flex-start; justify-content: center; padding: 18px 16px 28px; }
 
-/* 手机 = 390 公众号文章页阅读视图(头部在预览文档内部,随正文滚走);桌面 = 677 无框白纸 */
 .md-work-device { width: 100%; min-height: 100%; display: flex; flex-direction: column; transition: width .2s ease; }
 .md-work-device.is-phone { width: 390px; max-width: 100%; border-radius: var(--r-lg); background: #e8eaee; box-shadow: var(--dsw-elevation-soft); overflow: hidden; }
 .md-work-device.is-desktop { width: 677px; max-width: 100%; }
@@ -1222,9 +1124,7 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-device.is-desktop .md-work-paper { border-radius: var(--r-lg); box-shadow: var(--dsw-elevation-soft); }
 
 .md-work-iframe { flex: 1 1 auto; min-height: 0; width: 100%; border: 0; background: #ffffff; }
-/* 空稿也要撑满:iframe 内容少时设备高度塌陷,给它一个视口下限 */
 .md-work-device.is-phone .md-work-iframe { min-height: 560px; }
-/* UI 规矩:滚动条一律隐藏(srcdoc 文档不在 .md-root 里,要单独治) */
 .md-work-preview-stage, .md-work-preview-stage::-webkit-scrollbar { scrollbar-width: none; }
 .md-work-preview-stage::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -1232,7 +1132,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   .md-work-device { transition: none; }
 }
 
-/* 发布体检条目:阻断红、提示灰黄;列表挂在发布按钮下方 */
 .md-publish-check { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .md-publish-check-item { display: flex; align-items: flex-start; gap: 7px; font-size: 12px; line-height: 18px; color: var(--ink2); }
 .md-publish-check-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-top: 1.5px; border-radius: 999px; font-size: 10px; font-weight: 700; }
@@ -1240,25 +1139,19 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-publish-check-item.is-blocker .md-publish-check-mark { background: color-mix(in srgb, #d13c35 14%, transparent); }
 .md-publish-check-item.is-hint .md-publish-check-mark { background: color-mix(in srgb, #b8860b 16%, transparent); color: #8a6400; }
 
-/* 底栏:只留字数;编辑/预览切换在格式栏,发布与排版风格都在顶栏 */
 .md-work-editor-foot { flex: none; border-top: .5px solid var(--line); }
 .md-work-editor-stats { display: flex; align-items: center; gap: 10px; padding: 7px 14px; color: var(--ink3); font-size: 11.5px; line-height: 18px; font-variant-numeric: tabular-nums; }
 .md-work-editor-stats b { color: var(--ink2); font-weight: 500; }
 
-/* 封面弹层:大图单独看;封面文案在图下编辑,更换入口收在同一张卡里 */
 .md-work-cover-stage { display: flex; align-items: center; justify-content: center; min-height: 180px; max-height: 380px; border-radius: var(--r-md); background: var(--hover); overflow: hidden; }
 .md-work-cover-stage img { display: block; max-width: 100%; max-height: 380px; object-fit: contain; }
 .md-work-cover-stage-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 56px 24px; color: var(--ink3); font-size: 12.5px; }
-/* 封面取景:左大图上是当前比例的取景框(可整体拖动、八向拉大小),右两张比例卡点哪张编辑哪张 */
 .md-work-cover-edit { display: flex; gap: 12px; align-items: stretch; }
 .md-work-cover-stage.is-crop { flex: 1 1 auto; min-width: 0; }
-/* 舞台尺寸永远等于画出来的图:宽按图片真实比例算,框与指针才对得上 */
 .md-work-cover-canvas { position: relative; margin: 0 auto; touch-action: none; user-select: none; }
-/* 图与压暗层一起被裁在图框里;取景框与把手在外层,贴边时才不会被裁掉一半 */
 .md-work-cover-art { position: absolute; inset: 0; overflow: hidden; border-radius: var(--r-sm); background: var(--hover); }
 .md-work-cover-canvas .md-work-cover-origin { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .md-work-cover-dim { position: absolute; pointer-events: none; box-shadow: 0 0 0 9999px rgba(12, 14, 18, .42); }
-/* 取景框:框内是拖动区(整体位移),八个把手改大小;框锁比例,形状永不变形 */
 .md-work-cover-frame { position: absolute; cursor: move; box-shadow: inset 0 0 0 1.5px #10b981; }
 .md-work-cover-handle { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #ffffff; box-shadow: 0 0 0 1.5px #10b981, 0 1px 3px rgba(12, 14, 18, .28); }
 .md-work-cover-handle.is-n { left: 50%; top: 0; cursor: ns-resize; }
@@ -1277,15 +1170,12 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-cover-crop.is-active .md-work-cover-crop-label { color: var(--ink); font-weight: 500; }
 .md-work-cover-crop-label { color: var(--ink3); font-size: 11px; }
 .md-work-cover-crop-frame { position: relative; display: block; width: 100%; overflow: hidden; border-radius: var(--r-sm); background: var(--hover); box-shadow: inset 0 0 0 .5px var(--line-strong); }
-/* 框内所见即所得:图按取景框占比放大,位置按框的左上角反推 */
 .md-work-cover-crop-frame img { position: absolute; height: auto; max-width: none; display: block; }
 .md-work-cover-reset { align-self: flex-start; }
 
-/* 模板弹窗(顶栏排版风格钮唤起)与来源明细弹窗 */
 .md-work-themes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .md-work-theme { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; border: .5px solid var(--line-strong); border-radius: var(--r-md); background: var(--card); overflow: hidden; text-align: left; cursor: pointer; }
 .md-work-theme:hover { color: var(--ink); box-shadow: var(--dsw-elevation-soft); }
-/* 选中:绿色描边+右上角圆形勾标(TypeDuck 风格),名字条不再重复勾 */
 .md-work-theme.is-on { border-color: #10b981; box-shadow: inset 0 0 0 1px #10b981; }
 .md-work-theme-check { position: absolute; top: 7px; right: 7px; z-index: 1; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: #10b981; color: #ffffff; box-shadow: 0 1px 4px rgba(16, 185, 129, .4); }
 .md-work-theme-thumb { display: block; height: 132px; overflow: hidden; pointer-events: none; background: #ffffff; }
@@ -1296,7 +1186,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-source-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .md-work-source-list .md-work-source { justify-self: start; font-size: 12px; line-height: 22px; white-space: normal; }
 
-/* 投递弹窗的逐平台结果(发布浮窗仍在用) */
 .md-dispatch-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .md-dispatch-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding: 8px 10px; border-radius: var(--r-md); background: var(--hover); }
 .md-dispatch-list li { display: flex; align-items: center; gap: 8px; color: var(--ink2); font-size: 12px; line-height: 18px; }
@@ -1311,7 +1200,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-dot.is-fail { background: #d13c35; }
 
 
-/* 从作品学习写法(ADR 0014):选作品、加名字,只写候选规则/候选风格卡 */
 .md-learn-list { display: flex; flex-direction: column; gap: 4px; max-height: 280px; overflow-y: auto; padding: 2px; }
 .md-learn-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: var(--r-md); cursor: pointer; box-shadow: inset 0 0 0 .5px var(--line); }
 .md-learn-row:hover { background: var(--hover); }
@@ -1320,23 +1208,18 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-learn-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .md-learn-main strong { color: var(--ink); font-size: 13px; line-height: 20px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .md-learn-main small { color: var(--ink3); font-size: 11.5px; line-height: 17px; }
-/* 已提炼的那一组(ADR 0029):默认收起成一行,展开才回到勾选列表里 */
 .md-learn-done { margin-top: 6px; }
 .md-learn-toggle { display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; border: 0; background: none; color: var(--ink3); font-size: 12px; line-height: 18px; cursor: pointer; text-align: left; }
 .md-learn-toggle:hover { color: var(--ink); }
 .md-learn-done .md-learn-list { margin-top: 6px; }
 
-/* 缩略轴分界:黑杠左侧「本周」、右侧「未排期」,两侧都用竖排,小尺寸下也不抢缩略图 */
 .md-railsplit-label.is-left, .md-railsplit-label.is-right { min-height: 30px; display: inline-flex; align-items: center; justify-content: center; }
 .md-railsplit-label.is-left { padding-right: 1px; }
 .md-railsplit-label.is-right { padding-left: 1px; }
 
-/* 窄窗口的多选条:只留图标,悬浮/聚焦的那一枚在原位展开成宽屏的图标+文字 */
 .md-root.is-narrow .md-selectbar { max-width: calc(100% - 12px); gap: 3px; padding: 6px 8px; }
 .md-root.is-narrow .md-selectbar-count { flex: none; padding: 0 4px; font-size: 11px; line-height: 18px; white-space: nowrap; }
 .md-root.is-narrow .md-selectbar-sep { margin: 0 1px; }
-/* 窄屏:默认只留图标,格子仍是 32px 见方;鼠标悬浮/键盘聚焦时,
-   变回宽屏那个格子——图标和文字并排,文字在图标右侧,不是飘在上面的气泡。 */
 .md-root.is-narrow .md-selectbar-btn {
   position: relative; flex: none; justify-content: center;
   width: auto; min-width: 32px; height: 32px; padding: 0 4px; gap: 0;
@@ -1353,8 +1236,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-root.is-narrow .md-selectbar-btn:hover .md-selectbar-label,
 .md-root.is-narrow .md-selectbar-btn:focus-visible .md-selectbar-label { max-width: 160px; margin-left: 0; opacity: 1; }
 
-/* 胶囊回到灵感卡骨架:同一个 16:9 封面位,里面固定 2×2 四格。
-   不足四张留空槽,保证每张胶囊卡大小一致;右下角只报张数。 */
 .md-capsule-art { background: var(--hover); }
 .md-capsule-mosaic { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 1px; background: var(--line); }
 .md-capsule-cell {
@@ -1373,7 +1254,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   font-variant-numeric: tabular-nums; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
 
-/* 日历胶囊签的相册格:比单张灵感签多一层「四格」轮廓,纸边由 .md-cal-chip.is-capsule::before 保留 */
 .md-cal-stack {
   display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 1.5px;
   width: 32px; height: 32px; border-radius: 6px; background: var(--line);
@@ -1386,8 +1266,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-cal-stack i.is-empty { background: color-mix(in srgb, var(--ink) 5%, var(--hover)); }
 .md-root .md-cal-chip.is-capsule { padding-right: 15px; }
 
-/* 编辑灵感:标题输入框右侧的排期小按钮;点开在标题行下方就地铺开,不叠弹层。
-   只保留时间、系统提示和取消排期——平台与自动成稿/发布都已退役(ADR 0013 修订)。 */
 .md-title-field > label { color: var(--ink2); font-size: 12.5px; line-height: 18px; }
 .md-title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 .md-title-line > input { flex: 1; min-width: 0; width: auto; }
@@ -1416,7 +1294,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-schedule-panel .md-schedulebox-hint { margin: 0; color: var(--ink3); font-size: 11.5px; line-height: 17px; }
 .md-schedule-panel .md-schedulebox-foot { display: flex; align-items: center; gap: 6px; }
 
-/* 设置：路径选择、迁移勾选、扩展连接行（2026-11 精简版） */
 .md-path-line { display: flex; align-items: center; gap: 8px; }
 .md-path-line input { flex: 1; min-width: 0; }
 .md-path-line .md-btn { flex: none; white-space: nowrap; }
@@ -1444,7 +1321,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-root .md-setting-row input[type="checkbox"][switch]:checked { background: var(--primary); }
 .md-root .md-setting-row input[type="checkbox"][switch]:checked::after { transform: translateX(16px); }
 .md-root .md-setting-row input[type="checkbox"][switch]:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-/* 设置底部的数据动作与导入导出弹层 */
 .md-data-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .md-transfer-step { display: flex; flex-direction: column; gap: 12px; }
 .md-transfer-choices { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1522,12 +1398,10 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-integration-guide p { margin: 0 0 4px; color: var(--ink3); font-size: 11.5px; line-height: 17px; }
 .md-integration-guide p:last-child { margin-bottom: 0; }
 
-/* 窄排期栏里 2×2 相册格退回 24px,给标题留出宽度;宽屏保持 32px 让四格可辨 */
 @container (max-width: 760px) {
   .md-root .md-cal-stack { width: 24px; height: 24px; gap: 1px; }
 }
 
-/* 胶囊浮层：遮罩按可用宽度收边；头部的添加/解散在窄处只留图标，翻页钮收进面板底部 */
 .md-capsule-mask { container-type: inline-size; container-name: capsule-mask; padding: clamp(12px, 3vw, 24px); }
 .md-capsule-view-head { flex-wrap: nowrap; }
 .md-root .md-capsule-view-name { flex: 1 1 auto; min-width: 0; }
@@ -1568,10 +1442,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   .md-capsule-view .md-pile-card .md-tile-art { height: 98px; }
 }
 
-/* ── 作品页(ADR 0023):未发布是工作清单,归档才是作品集 ─────────────
-   页签就是页题:没有刊名、副题与日期行,两个页签名各带条数。未发布一行一件,
-   只写真实事实(状态、时间、有没有正文);归档沿用杂志语言——卷首主打 + 编号目录。
-   作品页是唯一的展示例外,衬线只给题名、页签与大数字,控件与元信息仍用宿主无衬线。 */
 .md-works-page {
   --works-display: var(--serif);
   --works-cjk: var(--dsw-font-family);
@@ -1581,7 +1451,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 }
 .md-works-page ::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--ink); }
 .md-works-page :is(input, textarea) { caret-color: var(--ink); }
-/* 这一页本身就是滚动容器:删除确认要是跟着内容滚,滚到下面就弹到屏幕外了 */
 .md-works-page > .md-dialog-mask { position: fixed; }
 
 .md-works-head {
@@ -1624,7 +1493,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-works-tab.is-on .md-works-tab-count { color: var(--ink2); }
 
 .md-search.md-works-search {
-  /* 宿主 .md-search 默认 flex:1 会把它拉满整行:页签旁边只留一条固定宽度的框 */
   flex: 0 1 auto;
   width: min(320px, 100%);
   height: 38px;
@@ -1639,7 +1507,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-root .md-search.md-works-search input::placeholder { color: var(--ink3); opacity: 1; }
 .md-works-search .md-search-clear { flex: none; width: 22px; height: 22px; }
 
-/* 状态一律「点 + 文案」:清单行、卷首主打与目录卡共用同一套,不各写一份 */
 .md-work-state {
   display: inline-flex;
   align-items: center;
@@ -1665,7 +1532,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 }
 .md-work-draftbox:hover { text-decoration: underline; }
 
-/* 未发布:工作清单。窄到 360px 也只有两行,不做横向滚动。 */
 .md-work-list {
   width: min(1180px, 100%);
   margin: 4px auto 0;
@@ -1711,7 +1577,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   line-height: 0;
 }
 .md-work-row-art img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
-/* 没有封面就不留灰块:一行里连着五块灰比没有缩略还吵 */
 .md-work-row-art.is-void { background: none; box-shadow: inset 0 0 0 .5px var(--line-strong); }
 .md-work-row-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .md-root .md-work-row-title {
@@ -1736,7 +1601,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-/* ≤3 个操作不收菜单(AGENTS.md UI 规矩):归档与删除悬浮/聚焦显现,触屏常显 */
 .md-work-row-actions { flex: none; display: flex; align-items: center; gap: 2px; opacity: 0; pointer-events: none; transition: opacity .15s var(--ease); }
 .md-work-row:hover .md-work-row-actions,
 .md-work-row:focus-within .md-work-row-actions { opacity: 1; pointer-events: auto; }
@@ -1766,7 +1630,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   font-variant-numeric: tabular-nums;
 }
 
-/* 卷首主打:一张作品,而不是一张统计卡。标题、来源与发布事实组成左侧题跋。 */
 .md-work-feature {
   position: relative;
   display: grid;
@@ -1853,7 +1716,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-feature:hover .md-work-art img { transform: scale(1.025); }
 .md-work-feature.is-fresh .md-work-art { outline: 1px solid color-mix(in srgb, var(--accent) 72%, var(--ink)); outline-offset: 4px; }
 
-/* 其余作品回到安静的目录网格:纸边、目录号和题名承担层次,不堆仪表盘。 */
 .md-works {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
@@ -1988,14 +1850,12 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-works-empty-said { color: var(--ink2); font-family: var(--works-display); font-size: 20px; line-height: 1.55; }
 .md-works-empty-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* 作品页按自己的可用宽度排:创作台经常只占 DSH 窗口的一半,视口宽度不等于页面宽度 */
 @container works (max-width: 840px) {
   .md-search.md-works-search { width: min(260px, 100%); }
 }
 
 @container works (max-width: 700px) {
   .md-works-head { gap: 8px 12px; }
-  /* flex-basis 才是换行的开关:只写 width 的话收窄的 flex 会把搜索框挤在页签右边 */
   .md-search.md-works-search { order: 3; flex: 0 1 100%; width: auto; }
   .md-work-feature { grid-template-columns: 1fr; gap: 18px; padding-top: 12px; padding-bottom: 22px; }
   .md-work-feature-art { grid-row: 1; }
@@ -2014,7 +1874,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   .md-work-art.is-type strong { font-size: 23px; }
 }
 
-/* 360–480px 侧栏:清单只收窄缩略图与留白,页签与标题不缩到读不出 */
 @container works (max-width: 420px) {
   .md-works-tab { font-size: 22px; gap: 6px; }
   .md-works-tabs { gap: 14px; }
@@ -2023,7 +1882,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   .md-work-row-art { width: 38px; height: 38px; }
   .md-work-feature-title { font-size: 26px; }
   .md-works-empty-said { font-size: 18px; }
-  /* 卷首脚注挤成两行时,这个装饰性的圆箭头只会多占一行 */
   .md-work-feature-open { display: none; }
 }
 
@@ -2036,9 +1894,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   .md-works-empty { padding-left: 0; padding-right: 0; }
 }
 
-/* ── 全屏内容尺度：居中限宽，而不是把工具拉到整张显示器 ─────────────
-   顶栏仍是宿主 chrome；搜索、缩略图、卡片与功能页共享一条视觉中轴。
-   侧栏宽度不足时 width:100% 自然占满，不产生横向滚动或整体缩放。 */
 .md-wallhead,
 .md-railbar,
 .md-wall,
@@ -2062,7 +1917,6 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
   .md-board-page { padding-left: 10px; padding-right: 10px; }
 }
 
-/* 投递目标分组(ADR 0017):平台与自建站分开,未登录/未连接的收在「更多」里 */
 .md-dispatch-groups { display: flex; flex-direction: column; gap: 10px; }
 .md-dispatch-group { display: flex; flex-direction: column; gap: 4px; }
 .md-dispatch-group-title { color: var(--ink3); font-size: 11.5px; letter-spacing: .02em; }

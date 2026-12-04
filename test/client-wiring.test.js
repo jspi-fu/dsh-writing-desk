@@ -1,14 +1,9 @@
-// 客户端接线：用到的版本 API 必须真的 import 进来。
-// esbuild 不会对未定义变量报错（它按全局变量处理），少了 import 只会在渲染时 ReferenceError。
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 
 const DIR = new URL('../client/', import.meta.url)
 
-// 各模块导出的 API 与组件用法：openCapsule 等是函数调用，CapsuleCard 等是 JSX 组件
-// 工单 #6：统一成稿入口——编辑界面 / 画布多选 / 胶囊对话框 / 标签资料架都经 session-link 进创作会话
-// 工单 #9：发布交接——作品编辑器经 desk.js 的 dispatchPublish 写 outbox
 const WIRED = [
   ['./desk.js', ['openItem', 'openCapsule', 'openWork', 'toggleSelect', 'clearSelection'], name => `${name}(`],
   ['./capsule.jsx', ['CapsuleCard', 'CapsuleView'], name => `<${name}`],
@@ -36,14 +31,11 @@ for (const file of readdirSync(DIR)) {
   }
 }
 
-// 统一成稿入口(工单 #6):client 侧的输入归一与 Host 共用同一个解析模块,不许各写一套。
-// ADR 0006 后入口在 session-link.js(引用到对话/去创作会话),不在 desk.js。
 test('session-link.js：统一成稿入口与 Host 共用 produce-input 解析模块', () => {
   const source = readFileSync(new URL('./session-link.js', DIR), 'utf8')
   assert.match(source, /import\s*\{[^}]*resolveProduceInput[^}]*\}\s*from\s*'\.\.\/src\/produce-input\.js'/)
 })
 
-// 成稿操作页已退役(ADR 0006):produce 页与它的 live/进度体系不再回来
 test('produce 操作页已删除,写回链路没有内置流水线痕迹', () => {
   assert.throws(() => readFileSync(new URL('produce.jsx', DIR), 'utf8'), { code: 'ENOENT' }, 'produce.jsx 应已删除')
   const desk = readFileSync(new URL('./desk.js', DIR), 'utf8')
@@ -52,10 +44,6 @@ test('produce 操作页已删除,写回链路没有内置流水线痕迹', () =>
   }
 })
 
-// 状态权威迁移(工单 #5):四个面板的「已成稿 / 已排期 / 面板状态」判断统一走 src/state.js
-// 的共享谓词,不许再内联等价判断——四套字段各说各话正是历史不一致的根源。
-// 灵感墙改造后,墙面只放灵感、不画成稿状态(卡上不再有四色状态),所以状态谓词只剩
-// 收发室(内容页)与排期页两处;墙与卡仍受「不许内联」约束,防止旧口径偷偷回流。
 const WORK_SURFACES = ['content.jsx']
 const PANELS = ['schedule.jsx']
 const IDEA_SURFACES = ['wall.jsx', 'card.jsx', 'capsule.jsx']
@@ -83,19 +71,15 @@ test('面板的状态口径统一走 src/state.js 与 src/work.js 共享谓词',
   }
 })
 
-// 校样浮层已换成作品编辑器(ADR 0015):旧 proof.jsx 与快照相位不许回来
 test('校样浮层已换成作品编辑器,不再有旧快照口径', () => {
   assert.throws(() => readFileSync(new URL('proof.jsx', DIR), 'utf8'), { code: 'ENOENT' }, 'proof.jsx 应已删除')
   const source = readFileSync(new URL('work-editor.jsx', DIR), 'utf8')
   assert.doesNotMatch(source, /production\??\.status\s*===\s*'(running|done)'/, 'work-editor.jsx 内联了 production.status 判断')
   assert.doesNotMatch(source, /\bdrafts\??\.article/, 'work-editor.jsx 内联了遗留草稿口径')
   assert.doesNotMatch(source, /snapshots/, '作品编辑器不再有快照相位(ADR 0014)')
-  // ADR 0024 撤了「保存文件夹/导出发布包」两个按钮：稿子的落盘口收窄成 update_work
-  // （saveWorkFields，带 rev 乐观锁），只剩这一条路径才算「保存」。
   assert.match(source, /saveWorkFields/, '保存走作品落盘接口')
 })
 
-// 复盘与 Monid 已整体裁剪(ADR 0005):导航、数据采集入口与相关路由都不再出现
 test('复盘与 Monid 已整体裁剪,主流程没有数据采集入口(ADR 0005)', () => {
   const index = readFileSync(new URL('./index.jsx', DIR), 'utf8')
   assert.doesNotMatch(index, /insights/, '导航里不应再有复盘')
@@ -110,7 +94,6 @@ test('复盘与 Monid 已整体裁剪,主流程没有数据采集入口(ADR 0005
   assert.equal(existsSync(learn), false, '单向导出 learn.js 已删除,文件即真源')
 })
 
-// 遗留口径清理(工单 #7):草稿字段已整体下线,client 的任何面板都不许再引用它
 test('client 不再引用遗留的草稿字段口径', () => {
   for (const file of readdirSync(DIR)) {
     if (!file.endsWith('.jsx')) continue
@@ -119,9 +102,6 @@ test('client 不再引用遗留的草稿字段口径', () => {
   }
 })
 
-// React #185 防复发:useDesk 走 useSyncExternalStore,选择器缺字段时用 ?? [] 兜底
-// 会在每次渲染返回新数组,判定为快照持续变化,无限重渲染直到 'main' slot 崩溃。
-// 缺字段一律回落 desk.js 导出的 EMPTY_LIST(同一个引用)。
 test('useDesk 选择器不得每次渲染返回新数组(React #185 防复发)', () => {
   for (const file of readdirSync(DIR)) {
     if (!file.endsWith('.jsx') && !file.endsWith('.js')) continue
@@ -130,8 +110,6 @@ test('useDesk 选择器不得每次渲染返回新数组(React #185 防复发)',
   }
 })
 
-// 拖拽接线(ADR 0011 补充):灵感卡与胶囊卡都能拖走,落手由接驳条在 window 捕获阶段接管,
-// 灵感墙上一张卡拖到另一张卡上 = 合成胶囊。这三处任何一处掉线,用户看到的就是「拖不动」。
 test('拖拽接线：卡能拖、接驳条接管落手、墙面卡到卡合成胶囊', () => {
   const card = readFileSync(new URL('./card.jsx', DIR), 'utf8')
   assert.match(card, /startRefDrag\(\{\s*itemIds/, '灵感卡开始拖时要通知接驳条')
@@ -154,8 +132,6 @@ test('拖拽接线：卡能拖、接驳条接管落手、墙面卡到卡合成�
   assert.match(wall, /is-merge/, '合并目标要能看出高亮')
 })
 
-// 胶囊改名(需求):浮层标题点一下就地编辑,回车/失焦即存,只走 update_capsule 的 name;
-// 输入框里按 Esc 只还原名字,不能连浮层一起关掉。
 test('胶囊改名：标题可点开编辑,提交落 update_capsule 的 name', () => {
   const capsule = readFileSync(new URL('./capsule.jsx', DIR), 'utf8')
   assert.match(capsule, /op: 'update_capsule', id: capsule\.id, name/, '改名要落在 update_capsule 的 name 上')
@@ -164,7 +140,6 @@ test('胶囊改名：标题可点开编辑,提交落 update_capsule 的 name', (
   assert.match(capsule, /const typing = event\.target\.closest\?\.\('input,textarea,select'\)/, 'Esc 要先看焦点在不在输入框里')
 })
 
-// 胶囊是一张卡(ADR 0011):排期与成稿都按整体算,托盘里不拆成员
 test('排期页把胶囊当一张卡：拖到日历全体一起排、成稿按整张走', () => {
   const schedule = readFileSync(new URL('./schedule.jsx', DIR), 'utf8')
   assert.match(schedule, /awaitingSchedule\(state, item\)/, '待排期托盘要用共享谓词')
@@ -173,7 +148,6 @@ test('排期页把胶囊当一张卡：拖到日历全体一起排、成稿按�
   assert.doesNotMatch(schedule, /filter(row => row && awaitingSchedule(row))/, '不能只排还没排期的成员,否则一张胶囊摊在两处')
 })
 
-// 来源打开是整组按钮：箭头只是语义提示，不能成为唯一可点目标；胶囊里还要隔离排序与整卡打开。
 test('灵感来源文字与箭头共用打开入口，胶囊内不冒泡成编辑或拖拽', () => {
   const card = readFileSync(new URL('./card.jsx', DIR), 'utf8')
   assert.match(card, /className="md-tile-site md-tile-source"[\s\S]*?onClick=\{open\}/)
@@ -194,29 +168,24 @@ test('作品编辑器:窄屏即写即渲染,模板与正文共用保存队列', 
 
 test('预览即发布(ADR 0026):iframe 同源产物、公众号两档宽度、粘贴走上传原语、体检前置', () => {
   const source = readFileSync(new URL('./work-editor.jsx', DIR), 'utf8')
-  // 预览与投递共用同一份内核产物:iframe srcDoc 吃 renderPage,相对引用解析成宿主地址
   assert.match(source, /srcDoc=\{srcDoc\}/, '预览走 iframe srcdoc')
   assert.match(source, /renderPage\(deferred, theme, \{[\s\S]*?resolveImage/, '渲染内核产整页,预览解析 images/ 相对引用')
   assert.match(source, /writing-desk\/files\//, '相对引用映射到宿主资产路由')
   assert.match(source, /sandbox="allow-same-origin"/, 'iframe 同源沙箱:宿主主题渗透不进来,滚动可读')
   assert.doesNotMatch(source, /renderBody/, '旧的双产物渲染已退役')
-  // 两档宽度:390 公众号阅读视图 / 677 正文全宽;375/578 退役
   const css = readFileSync(new URL('./styles.css', DIR), 'utf8')
   assert.match(css, /\.md-work-device\.is-phone \{ width: 390px/, '手机档 390 公众号模拟')
   assert.match(css, /\.md-work-device\.is-desktop \{ width: 677px/, '桌面档 677 正文全宽')
   assert.ok(!css.includes('375px') || !/\.md-work-device[^}]*375px/.test(css), '375 退役')
   assert.ok(!css.includes('578px'), '578 退役')
-  // 粘贴/拖入配图:走 uploadFile 上传原语,光标处插 images/… 相对引用;源文不嵌 data URI
   assert.match(source, /takePicture/, '粘贴配图有独立入口')
   assert.match(source, /uploadFile\(file\)/, '图片上传走既有原语')
   assert.match(source, /insert\?\.\(`!\[\$\{file\.name\}\]\(images\/\$\{name\}\)`\)/, '光标处插 images/ 相对引用')
   assert.match(source, /addEventListener\('paste'/, '写作区抢 paste 事件')
   assert.match(source, /addEventListener\('drop'/, '写作区抢 drop 事件')
   assert.doesNotMatch(source, /dataURI|data:/, '源文永不嵌 data URI')
-  // 体检前置:blocker 禁发布;公众号名称存作品字段
   assert.match(source, /blockers\.length > 0/, '阻断条目禁用发布按钮')
   assert.match(source, /accountName/, '公众号名称存作品字段')
-  // 阅读视图头(修订):标题/头像/昵称/日期长在预览文档内部,旧壳(状态栏/返回条/赞在看)退役
   assert.match(source, /title=\{draft\.title\} accountName=\{draft\.accountName\}/, '标题与昵称进预览头')
   assert.match(source, /wd-account/, '昵称槽接 iframe 内编辑')
   assert.doesNotMatch(source, /reader-chrome|reader-foot|reader-status/, '旧公众号壳已拆')
@@ -304,7 +273,6 @@ test('全局壳与风格页审计接线:错误边界、切页 flush、未保存�
   assert.ok(!dock.includes("phase === 'dormant' ? null"), '接驳条空闲也有提示')
 })
 
-// 胶囊成员是等宽等高的两列网格，不用瀑布流或取消两行标题最低高度来制造参差。
 test('胶囊成员两列等尺寸，头部图标在窄栏保持清晰', () => {
   const styles = readFileSync(new URL('./styles.css', DIR), 'utf8')
   assert.match(styles, /\.md-pile-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 12px; align-items: stretch; \}/)
@@ -313,7 +281,6 @@ test('胶囊成员两列等尺寸，头部图标在窄栏保持清晰', () => {
   assert.match(styles, /\.md-root \.md-capsule-action svg \{ flex: none; width: 22px; height: 22px; \}/)
 })
 
-// 模板选择器给缩略图卡片(所见即所得),设置页头像可点击放大、替换按钮在头像右侧。
 test('模板缩略图与设置页头像放大(ADR 0026 接线)', () => {
   const editor = readFileSync(new URL('./work-editor.jsx', DIR), 'utf8')
   assert.ok(editor.includes('renderThumb(row.id)'), '模板卡直接渲染真实内核产物')
@@ -451,7 +418,6 @@ test('全局壳与风格页审计接线:错误边界、切页 flush、未保存�
   assert.ok(!dock.includes("phase === 'dormant' ? null"), '接驳条空闲也有提示')
 })
 
-// 胶囊成员是等宽等高的两列网格，不用瀑布流或取消两行标题最低高度来制造参差。
 test('胶囊成员两列等尺寸，头部图标在窄栏保持清晰', () => {
   const styles = readFileSync(new URL('./styles.css', DIR), 'utf8')
   assert.match(styles, /\.md-pile-grid \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 12px; align-items: stretch; \}/)
@@ -460,7 +426,6 @@ test('胶囊成员两列等尺寸，头部图标在窄栏保持清晰', () => {
   assert.match(styles, /\.md-root \.md-capsule-action svg \{ flex: none; width: 22px; height: 22px; \}/)
 })
 
-// 模板选择器给缩略图卡片(所见即所得),设置页头像可点击放大、替换按钮在头像右侧。
 test('模板缩略图与设置页头像放大(ADR 0026 接线)', () => {
   const editor = readFileSync(new URL('./work-editor.jsx', DIR), 'utf8')
   assert.ok(editor.includes('renderThumb(row.id)'), '模板卡直接渲染真实内核产物')

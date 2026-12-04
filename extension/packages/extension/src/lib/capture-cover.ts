@@ -1,11 +1,3 @@
-/**
- * Visible-tab cover capture for the stash form.
- *
- * The screenshot is only a convenience: every failure path returns null and
- * the page keeps whatever cover it already had. The canvas step keeps the
- * stored data URL at or below 1 MiB so it fits the Desk capture payload.
- */
-
 const MAX_WIDTH = 1280
 const MAX_DATA_URL_LENGTH = 1024 * 1024
 const START_QUALITY = 0.72
@@ -20,10 +12,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
-/**
- * Capture the visible viewport and return a JPEG data URL, or null when the
- * tab cannot be captured or the result cannot be compressed under 1 MiB.
- */
 export async function captureVisibleTabCover(): Promise<string | null> {
   let raw: string
   try {
@@ -49,7 +37,6 @@ export async function captureVisibleTabCover(): Promise<string | null> {
       canvas.width = width
       canvas.height = height
 
-      // JPEG has no alpha; paint white first so transparent corners stay clean.
       context.fillStyle = '#ffffff'
       context.fillRect(0, 0, width, height)
       context.drawImage(image, 0, 0, width, height)

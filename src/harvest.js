@@ -1,4 +1,3 @@
-// 抓取网页和个人主页的公开信息。只读公开 HTML，不登录，也不绕过平台限制。
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import { tr } from './i18n.js'
@@ -12,7 +11,6 @@ function isPrivateAddress(address) {
   const lower = address.toLowerCase()
   if (lower.startsWith('fe80') || lower.startsWith('fc') || lower.startsWith('fd')) return true
   let v4 = lower.startsWith('::ffff:') ? lower.slice(7) : lower
-  // URL 解析器会把 ::ffff:127.0.0.1 规范化成 ::ffff:7f00:1
   const mapped = /^([\da-f]{1,4}):([\da-f]{1,4})$/.exec(v4)
   if (mapped) {
     const high = parseInt(mapped[1], 16)
@@ -24,7 +22,6 @@ function isPrivateAddress(address) {
   return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)
 }
 
-/** 粘贴的链接可能来自任何地方，不能让它访问本机或内网服务。 */
 export async function assertPublicUrl(raw) {
   const url = new URL(raw)
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(tr('只支持 http 和 https 链接'))
@@ -97,12 +94,6 @@ async function readHtml(raw, fetchImpl) {
   return { html: Buffer.concat(chunks).toString('utf8'), url }
 }
 
-/**
- * 抓一个公开页面的正文，用来提炼风格。
- * @param {string} raw - 页面地址。
- * @param {typeof fetch} [fetchImpl] - 便于测试替换。
- * @returns {Promise<{url: string, title: string|null, text: string}>} 页面文字。
- */
 export async function harvestText(raw, fetchImpl = fetch) {
   const { html, url } = await readHtml(raw, fetchImpl)
   const title = meta(html, ['og:title']) ?? decodeEntities(/<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1] ?? '')
@@ -115,12 +106,6 @@ export async function harvestText(raw, fetchImpl = fetch) {
   return { url: url.toString(), title: title || null, text }
 }
 
-/**
- * 读取一个公开页面的标题、简介、封面和可见的粉丝数。
- * @param {string} raw - 页面地址。
- * @param {typeof fetch} [fetchImpl] - 便于测试替换。
- * @returns {Promise<{url: string, title: string|null, description: string|null, image: string|null, siteName: string|null, followers: number|null}>} 页面信息。
- */
 export async function harvest(raw, fetchImpl = fetch) {
   const { html, url } = await readHtml(raw, fetchImpl)
   const title = meta(html, ['og:title', 'twitter:title']) ?? decodeEntities(/<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1] ?? '')

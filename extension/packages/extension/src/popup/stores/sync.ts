@@ -1,8 +1,3 @@
-/**
- * 投递页的状态(ADR 0017):侧栏只呈现工作台下发的任务与进度,
- * 不再从当前标签页提取文章,也不再有平台选择、重试与历史。
- * 进度消息由 background 的投递管线发出;activeSyncState 负责刷新/休眠后的恢复。
- */
 import { create } from 'zustand'
 import { createLogger } from '../../lib/logger'
 
@@ -33,7 +28,6 @@ interface SyncResult {
   error?: string
 }
 
-// 工作台投递的同步任务（performSync 前写入 storage，供侧栏恢复）
 interface PendingSyncTask {
   operationId?: string
   itemId?: string
@@ -195,13 +189,12 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     const isSettled = () => ['syncing', 'completed', 'failed', 'cancelled'].includes(get().status)
     if (!isSettled()) set({ status: 'loading' })
 
-    // 先渲染缓存,再刷新登录态;投递页只需要名字/图标,不参与选择。
     try {
       const cached = await chrome.storage.local.get('platformListCache')
       if (Array.isArray(cached.platformListCache) && cached.platformListCache.length) {
         set({ platforms: cached.platformListCache.map(toPlatform).filter(Boolean) as Platform[] })
       }
-    } catch { /* 缓存读不到就等接口 */ }
+    } catch {}
 
     try {
       const response = await chrome.runtime.sendMessage({ type: 'CHECK_ALL_AUTH' })
@@ -222,8 +215,6 @@ export const useSyncStore = create<SyncState>((set, get) => ({
       const pendingTask = await readPendingSyncTask()
       const sameTask = !!(syncState && pendingTask && pendingTask.syncId === syncState.syncId)
 
-      // 新任务优先:pendingTask 与旧 activeSyncState 的 syncId 不同时,旧状态是上一次
-      // 投递。若先采用旧状态,它的 currentSyncId 会把新任务的进度消息全部过滤掉。
       if (pendingTask && !sameTask) {
         set(pendingTaskState(pendingTask))
         await chrome.storage.local.remove(PENDING_SYNC_TASK_KEY)
@@ -317,7 +308,6 @@ export const useSyncStore = create<SyncState>((set, get) => ({
   },
 }))
 
-// 监听来自 background 的进度消息;只处理当前任务的那一条。
 chrome.runtime.onMessage.addListener((message) => {
   const { currentSyncId } = useSyncStore.getState()
   if (message.syncId && currentSyncId && message.syncId !== currentSyncId) return

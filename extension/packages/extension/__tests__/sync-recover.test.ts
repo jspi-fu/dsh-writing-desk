@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useSyncStore } from '../src/popup/stores/sync'
 
-// chrome 全局由 vitest.setup.ts 挂好,这里只取引用
 const chromeMock = (global as any).chrome as Record<string, any>
 
 function resetStore() {

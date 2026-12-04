@@ -1,6 +1,4 @@
-// 英文词典（pages）。key 是中文原文，value 是英文。
 export const PAGES = {
-  // 共用的表：状态、类型、平台、风格分类（util.js）
   大纲: 'Outline',
   草稿: 'Draft',
   待发布: 'Ready',
@@ -16,7 +14,6 @@ export const PAGES = {
   情感故事: 'Stories',
   热点资讯: 'News',
 
-  // 日期和数量（util.js）
   未排期: 'Not scheduled',
   今天: 'Today',
   明天: 'Tomorrow',
@@ -28,7 +25,6 @@ export const PAGES = {
   条: '',
   '，': ',',
 
-  // 请求和提示（desk.js）
   '请求失败（{status}）': 'Request failed ({status})',
   操作: 'Action',
   '已撤销：{label}': 'Undone: {label}',
@@ -37,7 +33,6 @@ export const PAGES = {
   '收下 {title}': 'Take in {title}',
   已收下: 'Taken in',
 
-  // 风格（style.jsx）：提炼在创作会话里完成,这里只收集材料
   贴内容: 'Paste posts',
   贴链接: 'Paste links',
   内容: 'Text',
@@ -97,14 +92,12 @@ export const PAGES = {
   全局写作规则源文件: 'Global writing rules source file',
   '规则文件在别处改过，还要用我的覆盖吗？': 'The rules file changed elsewhere. Overwrite it with yours?',
 
-  // 设置（settings.jsx）：语言与导出位置,不再有生图配置
   '跟随 DeepSeek Harness': 'Match DeepSeek Harness',
   语言: 'Language',
   成稿保存到: 'Save drafts to',
   发布后自动归档: 'Archive after publishing',
   '关掉后，发布过的作品会留在未发布里，需要你自己归档。': 'Turn this off to keep published works under Unpublished until you archive them yourself.',
 
-  // 排期（schedule.jsx）
   周日: 'Sun',
   周一: 'Mon',
   周二: 'Tue',
@@ -133,13 +126,11 @@ export const PAGES = {
   '记下灵感或做好稿子后，从这里拖到日历上，或点右侧 + 排期。': 'Add an idea or finish a draft, then drag it onto the calendar or tap + to schedule.',
   本周: 'This week',
 
-  // 排期设置与到点提醒（阶段一：编辑弹层里的一枚按钮 + shell.overlay 横幅）
   '这张灵感属于胶囊「{name}」：整张胶囊一起排期。': 'This idea is part of capsule "{name}": the whole capsule is scheduled together.',
   排期到点: 'Scheduled now',
   ' · 还有 {n} 条提醒': ' · {n} more reminder(s)',
   去处理: 'Handle it',
   知道了: 'Got it',
-  // 从作品学习写法(ADR 0014)
   从作品提炼: 'Distill from works',
   提炼方式: 'How to distill',
   去提炼: 'Distill this',
@@ -162,7 +153,6 @@ export const PAGES = {
   已提炼的作品: 'Distilled works',
   '有正文的作品都提炼过了；要重读，展开下面的「已提炼」。': 'Every work with text has been distilled; expand "Distilled" below to read one again.',
   '一次最多选 {n} 篇': 'You can pick up to {n} works',
-  // 设置：文件夹选择、精简迁移、扩展连接行
   选择文件夹: 'Choose folder',
   '作品第一次保存时会让你确认文件夹，之后直接写回同一处。': 'The first save asks for a folder; later saves write back to the same place.',
   从自媒体工作台迁移: 'Migrate from Media Desk',
@@ -189,7 +179,6 @@ export const PAGES = {
   查看连接说明: 'Connection help',
   收起说明: 'Hide help',
 
-  // 设置：数据导入导出（示例数据默认不导入、不导出）
   导入: 'Import',
   导出: 'Export',
   导入数据: 'Import data',
@@ -210,7 +199,6 @@ export const PAGES = {
   角度: 'Angle',
   读者: 'Reader',
 
-  // 作品页卷首与目录
   去灵感墙: 'Go to the Ideas wall',
   搜索结果: 'Search results',
   作品目录: 'Catalogue',
@@ -225,9 +213,7 @@ export const PAGES = {
   '搜索作品标题、来源': 'Search titles and sources',
   还没有正文: 'No body yet',
 
-  // 顶部示例清理
   '将删除全部示例灵感、胶囊和作品；你的内容会保留。': 'All sample ideas, capsules and works will be deleted. Your content will be kept.',
-  // 内容页空态与排期表单
 
   '排期：{when}': 'Scheduled: {when}',
   '设置排期提醒': 'Set a reminder',

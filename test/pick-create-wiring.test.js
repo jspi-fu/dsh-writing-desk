@@ -1,4 +1,3 @@
-// 贴标签/选风格卡是同一个输入手感(ADR 0030)：决定住在纯函数里，UI 只负责接线。
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'

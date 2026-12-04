@@ -1,4 +1,3 @@
-// 日历纸条的英文词条：key 是 tips.js 里的中文原文。
 export const TIPS_EN = {
   '卡拖到对话上方就行。': 'Drag a card above the chat and it comes along.',
   '两张卡叠起来就是一张胶囊。': 'Stack two cards and you have a capsule.',

@@ -16,7 +16,7 @@ import { mkdir, readdir, writeFile } from 'node:fs/promises'
 import { publicSettings, Settings } from '../src/settings.js'
 import { stat } from 'node:fs/promises'
 
-const NOW = new Date('2026-10-31T15:00:00+08:00') // 周六
+const NOW = new Date('2026-10-31T15:00:00+08:00')
 
 function seed() {
   return buildSeed(NOW)
@@ -46,14 +46,11 @@ test('applyOps 只留封面两块取景框:两块都合法才收,缺一块或窄
     const [receipt] = applyOps(state, [{ op: 'add_item', title, cover }]).receipts
     return state.items.find(row => row.id === receipt.target).cover
   }
-  // 每种比例各一块框,矩形两端排序并夹在 0~1
   assert.deepEqual(coverOf('两块框', { src: 'writing-desk/files/a.jpg', crops: { head, card } }).crops, { head: { x1: 0.2, y1: 0.1, x2: 0.6, y2: 0.5 }, card })
-  // 缺一块就当没有取景,媒体其余字段照旧
   const half = coverOf('缺一块框', { src: 'writing-desk/files/b.jpg', crops: { head } })
   assert.equal(half.src, 'writing-desk/files/b.jpg')
   assert.equal(half.crops, undefined, '缺一块框时取景省略')
   assert.equal(coverOf('窄成缝', { src: 'writing-desk/files/c.jpg', crops: { head, card: { x1: 0.5, y1: 0.5, x2: 0.51, y2: 0.9 } } }).crops, undefined, '窄成一条缝不算取景')
-  // 旧的 focus 字段已废弃,不再保留
   assert.equal(coverOf('旧焦点', { src: 'writing-desk/files/d.jpg', focus: { x: 0.5, y: 0.5 } }).focus, undefined, '旧的 focus 不再落库')
 })
 
@@ -98,7 +95,6 @@ test('编辑界面保存沿用操作历史：撤销一次回到上一版正文',
   try {
     const store = new Store(dir)
     await store.read()
-    // 编辑器的保存就是 ops 路由那一套：applyOps + 可撤销的 store.mutate
     const save = (label, ops) => store.mutate(label, draft => ({ ...applyOps(draft, ops), state: draft }))
     const { receipts } = await save('记下灵感', [{ op: 'add_item', title: '第一版', body: '最初正文' }])
     const id = receipts[0].target
@@ -168,7 +164,6 @@ test('previewUrl 只回预填字段，不写库', async () => {
   const ok = async () => new Response(page, { headers: { 'content-type': 'text/html' } })
   const info = await previewUrl('https://93.184.216.34/u', ok)
   assert.deepEqual(info, { url: 'https://93.184.216.34/u', title: '主页', description: '一句话简介', image: 'https://93.184.216.34/a.jpg', siteName: '某站' })
-  // 元信息缺失的页面也要给空串，对话框直接填进输入框
   const bare = async () => new Response('<html></html>', { headers: { 'content-type': 'text/html' } })
   const empty = await previewUrl('https://93.184.216.34/plain', bare)
   assert.equal(empty.title, '')
@@ -179,24 +174,19 @@ test('Settings 只剩语言、导出位置与归档偏好，权限 600,旧字段
   const dir = await mkdtemp(join(tmpdir(), 'writing-desk-set-'))
   try {
     const settings = new Settings(dir)
-    // 旧版本的 settings.json 里存着生图配置:读进来直接丢,不再外泄也不再生效
     await writeFile(join(dir, 'settings.json'), JSON.stringify({ image: { apiKey: 'sk-abcdefgh1234' }, shotCount: 6, language: 'en', exportDir: '~/稿件' }))
     const open = publicSettings(await settings.read())
-    // 缺省即开:老用户的 settings.json 没有这个键,读出来也要是"发布后自动归档"
-    // accountName 缺省回落「烨笙总Yes」——预览署名的默认值
     assert.deepEqual(open, { language: 'en', exportDir: '~/稿件', autoArchive: true, defaultTheme: '', accountName: '烨笙总Yes', accountAvatar: '' })
     assert.ok(!JSON.stringify(open).includes('abcdefgh'))
-    // Windows 不暴露 Unix 权限位,chmod 后就不再校验 mode
     if (process.platform !== 'win32') assert.equal((await stat(join(dir, 'settings.json'))).mode & 0o777, 0o600)
     await settings.update({ exportDir: 'D:/稿件', imageCount: 99, shotCount: 3 })
     assert.deepEqual(await settings.read(), { language: 'en', exportDir: 'D:/稿件', autoArchive: true, defaultTheme: '', accountName: '烨笙总Yes', accountAvatar: '' })
     await assert.rejects(settings.update({ exportDir: 123 }), /导出位置无效/)
     await settings.update({ language: 'zh' })
     assert.equal((await settings.read()).language, 'zh')
-    // 署名:写入、截断与剔除都按上限来
     await settings.update({ accountName: '测试号'.repeat(30), accountAvatar: 'writing-desk/files/f1.png' })
     const byline = await settings.read()
-    assert.equal(byline.accountName, '测试号'.repeat(20)) // 60 字截断
+    assert.equal(byline.accountName, '测试号'.repeat(20))
     assert.equal(byline.accountAvatar, 'writing-desk/files/f1.png')
   } finally {
     await rm(dir, { recursive: true, force: true })
@@ -225,10 +215,8 @@ test('saveProduction 写出文章、封面和配图，标题里的路径字符�
     const article = await readFile(join(saved.path, '文章.md'), 'utf8')
     assert.match(article, /^# \.\.\/危险/)
     assert.match(article, /这里要改。\n\n!\[配图\]\(配图1\.jpg\)/)
-    // 再存一次写回同一个文件夹
     p.savedPath = saved.path
     assert.equal((await saveProduction({ ...p, title: '改名了' }, { filesDir, exportDir: join(dir, 'out') })).path, saved.path)
-    // 用户在系统选择器里另选了文件夹:显式 target 优先于 savedPath
     const picked = join(dir, 'picked')
     assert.equal((await saveProduction(p, { filesDir, exportDir: join(dir, 'out'), target: picked })).path, picked)
     assert.ok(existsSync(join(picked, '文章.md')))
@@ -278,7 +266,6 @@ test('风格预设：旧模板换成新预设，清空示例也不会删预设',
   assert.equal(old.styles[0].name, '我的')
   assert.equal(old.styles.filter(row => row.preset).length, STYLE_PRESETS.length)
 
-  // 预设删过之后不再补回来
   const deleted = migrateState({ items: [], sampleCleared: true })
   assert.equal(deleted.styles.length, STYLE_PRESETS.length)
   applyOps(deleted, [{ op: 'delete_style', id: 'preset_news' }])
@@ -295,7 +282,6 @@ test('风格预设：旧模板换成新预设，清空示例也不会删预设',
 })
 
 test('migrateState: 旧版 writing-desk 的空结构迁移成新版完整结构，不丢字段', () => {
-  // 重构前 state.json 是这套字段：cards/boxes/drafts/works…，客户端新版全用 items 等。
   const legacy = JSON.parse('{"version":1,"cards":[],"boxes":[],"copies":[],"drafts":[],"mergeRecords":[],"upgradeIntents":[],"works":[],"undoHistory":[],"actions":[],"templates":[],"updatedAt":"2026-11-16T03:02:36.957Z"}')
   const migrated = migrateState(legacy)
   for (const key of ['items', 'people', 'angles', 'skills', 'styles']) {
@@ -303,7 +289,6 @@ test('migrateState: 旧版 writing-desk 的空结构迁移成新版完整结构�
   }
   assert.equal(typeof migrated.sampleCleared, 'boolean')
   assert.ok(migrated.sampleLang === 'zh' || migrated.sampleLang === 'en')
-  // 客户端 header 用 state.items.some，迁移后不得再是 undefined
   assert.doesNotThrow(() => migrated.items.some(() => false))
 })
 
@@ -321,18 +306,15 @@ test('排期：排上日历是大纲/待发布，取消排期退回灵感/草稿
   const state = seed()
   const [ideaR, doneR] = applyOps(state, [{ op: 'add_item', title: '只有灵感' }, { op: 'add_item', title: '写成作品的' }]).receipts
   const done = state.items.find(row => row.id === doneR.target)
-  // 作品承载正文(ADR 0013):素材本身没有成稿字段
   const work = applyOps(state, [{ op: 'create_work', itemIds: [doneR.target] }]).receipts[0]
   state.works[0].current = { title: '写成作品的', article: '正文', rev: 1 }
   applyOps(state, [{ op: 'schedule_item', id: ideaR.target, scheduledAt: '2026-12-01T12:00:00Z' }, { op: 'schedule_item', id: doneR.target, scheduledAt: '2026-12-01T12:00:00Z' }])
   assert.equal(state.items.find(row => row.id === ideaR.target).status, 'outline')
-  // 已排期的素材状态由用户与排期决定,不再由成稿产物推出来
   assert.equal(done.status, 'outline')
   applyOps(state, [{ op: 'set_status', id: doneR.target, status: 'draft' }])
   assert.equal(done.status, 'ready', '已排期的草稿自愈成待发布')
   applyOps(state, [{ op: 'schedule_item', id: doneR.target, scheduledAt: null }])
   assert.equal(done.status, 'draft')
-  // 「已发布」不是素材阶段:写进去自愈回草稿,发布只落在作品上
   applyOps(state, [{ op: 'update_item', id: doneR.target, status: 'published' }])
   assert.equal(done.status, 'draft')
   assert.equal(done.publishedAt, undefined)
@@ -349,13 +331,9 @@ test('撤销只撤回那一步：之后生成的成稿和画好的图不受影�
     const store = new Store(dir)
     const state = await store.read()
     const id = state.items[0].id
-    // 1. 切换风格（可撤销）
     await store.mutate('切换风格', (draft) => { draft.activeStyleId = 'preset_travel' })
-    // 2. 之后开始成稿（不可撤销的后台写入）
     await store.mutate('成稿', (draft) => { draft.works = [{ id: 'w_1', sourceItemIds: [id], current: { title: '原标题', images: [{ no: 1, prompt: 'a', status: 'done', src: 'old.png' }], rev: 0 }, publication: { status: 'draft' } }] }, { undoable: false })
-    // 3. 对话改了标题和第 1 镜的画面（可撤销）
     await store.mutate('对话', (draft) => { const p = draft.works[0].current; p.title = '新标题'; p.images[0].prompt = 'b'; p.images[0].status = 'running' })
-    // 4. 第 1 镜重画完成（不可撤销）
     await store.mutate('成稿', (draft) => { const pic = draft.works[0].current.images[0]; pic.status = 'done'; pic.src = 'new.png' }, { undoable: false })
 
     assert.equal(await store.undoLast(), '对话')
@@ -371,11 +349,9 @@ test('撤销只撤回那一步：之后生成的成稿和画好的图不受影�
     p = after.works[0].current
     assert.equal(p.title, '原标题', '撤销切换风格不能抹掉作品')
 
-    // 什么都没改的操作不进撤销栈
     await store.mutate('空操作', () => {})
     assert.equal(store.undo.length, 0)
 
-    // 新增和删除也能撤回，删掉的行回到原位
     const removed = after.items[1]
     await store.mutate('删除', (draft) => { draft.items.splice(1, 1) })
     await store.mutate('新增', (draft) => { draft.items.unshift({ id: 'new_1', title: '新灵感' }) })
@@ -399,11 +375,9 @@ test('状态规则：发布时间只属于作品、排期与取消排期、清�
   assert.equal(item.status, 'outline')
   applyOps(state, [{ op: 'schedule_item', id: item.id, scheduledAt: null }])
   assert.equal(item.status, 'idea', '没成稿的灵感取消排期回到灵感')
-  // 素材不再承载发布状态:写 published 自愈回草稿,也不会记发布时间(见 ADR 0013)
   applyOps(state, [{ op: 'update_item', id: item.id, status: 'published' }])
   assert.equal(item.status, 'draft')
   assert.equal(item.publishedAt, undefined, '素材上没有发布时间')
-  // 发布时间落在作品的发布稿上
   const [work] = applyOps(state, [{ op: 'create_work', itemIds: [item.id] }]).receipts
   applyOps(state, [{ op: 'update_work', id: work.target, rev: 0, title: '标题', article: '正文' }])
   applyOps(state, [{ op: 'publish_work', id: work.target }])

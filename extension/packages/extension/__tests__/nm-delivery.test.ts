@@ -1,16 +1,8 @@
-/**
- * 投递管线接口级测试:只走 processPendingTasks/runTask,依赖全部注入——
- * 假 NM host(经真实 NativeTransport 驱动)、类型对齐的假 performSync、
- * 记录型假呈现,不打实现内部。
- * 覆盖:分片反复失败整任务失败并写失败回执、任务空列表退出循环、
- * 并发调用串行化、stage→performSync→receipt→clear 时序与进度转发。
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DeliveryPipeline, type TaskPresentation } from '../src/bridge/delivery'
 import { NativeTransport, type NativeMessagingHost } from '../src/bridge/transport'
 import type { PendingSyncTask } from '../src/bridge/task-presentation'
 
-// 仅类型:依赖注入的构造面,运行时不 import sync-service
 type PerformSync = typeof import('../src/background/sync-service').performSync
 
 const chromeMock = (global as any).chrome as Record<string, any>
@@ -28,7 +20,6 @@ const TASK_META = {
 const ARTICLE_MD = '# 正文标题'
 const ARTICLE_B64 = Buffer.from(ARTICLE_MD, 'utf8').toString('base64')
 
-// 管线只走短请求,长端口在这里不应被触碰
 function makeHost(handler: NativeHandler): NativeMessagingHost {
   return {
     sendNativeMessage: (_hostName, request, callback) => handler(request, callback),
@@ -62,7 +53,6 @@ function makePipeline(handler: NativeHandler, performSyncImpl?: PerformSync) {
 }
 
 beforeEach(() => {
-  // 进度转发走 chrome.runtime.sendMessage(返回 Promise 才能挂 .catch)
   chromeMock.runtime.sendMessage = vi.fn(() => Promise.resolve({}))
 })
 
@@ -85,7 +75,6 @@ describe('Delivery pipeline:失败路径', () => {
     })
     await pipeline.runTask(TASK_META)
 
-    // 单分片 1+SHARD_RETRIES 次尝试全部失败,任务中止
     expect(contentCalls).toBe(3)
     expect(performSync).not.toHaveBeenCalled()
     expect(staged).toHaveLength(0)
@@ -159,7 +148,6 @@ describe('Delivery pipeline:任务循环', () => {
         { platform: 'juejin', ok: false, error: 'no result' },
       ],
     }])
-    // 投递即弹对话框:performSync 前先落暂存并呈现,终了清理自己的 syncId
     expect(staged).toHaveLength(1)
     expect(staged[0].syncId).toBe('sync-x')
     expect(staged[0].task.title).toBe('工作台的稿子')

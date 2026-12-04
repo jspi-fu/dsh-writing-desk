@@ -1,5 +1,3 @@
-// 状态机 reducer 的模块层测试:素材只剩排期与阶段,(ADR 0013)成稿/发布已迁到作品。
-// 与 host.test.js 同一层:只直接调用领域模块,不启 HTTP、不渲染 UI。
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
@@ -13,7 +11,6 @@ function item(overrides = {}) {
   return { id: 'it_1', kind: 'note', title: '测试灵感', body: '', tags: [], status: 'idea', createdAt: NOW, scheduledAt: null, ...overrides }
 }
 
-// 事件时间一律显式携带,断言不依赖真实时钟。
 function run(entry, event) {
   return reduce({ items: [entry], works: [] }, { id: entry.id, at: NOW, ...event })
 }
@@ -23,7 +20,6 @@ test('state.js 零依赖,Host 与 Client(经 esbuild 打包)都能直接引用',
   assert.doesNotMatch(source, /^\s*(import\s|export\s+.+\sfrom\s|require\()/m)
 })
 
-// 双轨写法不许回来:旧状态推演函数与遗留草稿字段都已下线,src/ 里任何一处出现都算残留。
 test('src/ 内不再有旧状态口径的残留', () => {
   for (const file of readdirSync(new URL('../src/', import.meta.url))) {
     if (!file.endsWith('.js')) continue
@@ -76,7 +72,6 @@ test('手动改阶段:允许灵感到草稿;待发布没有排期就自愈回草
   assert.equal(run(item(), { type: 'setStatus', status: 'outline' }).status, 'outline')
   const drafted = run(item(), { type: 'setStatus', status: 'draft' })
   assert.equal(drafted.status, 'draft')
-  // 「已发布」不再是素材状态:写进去也会被自愈拉回草稿
   const published = run(item(), { type: 'setStatus', status: 'published' })
   assert.equal(published.status, 'draft')
   assert.throws(() => run(item(), { type: 'setStatus', status: 'nope' }), /状态无效/)
@@ -89,22 +84,17 @@ test('到点该提醒:排期已过、没关提示、没确认过才亮', () => {
   assert.equal(reminderDue(item({ scheduledAt: null }), new Date(NOW)), false, '没排期')
   assert.equal(reminderDue({ ...due, reminder: false }, new Date(NOW)), false, '用户关了系统提示')
   assert.equal(reminderDue({ ...due, remindedAt: '2026-11-17T09:30:00.000Z' }, new Date(NOW)), false, '已经知道了')
-  // 改了排期时间,旧回执不再算数
   assert.equal(reminderDue({ ...due, remindedAt: '2026-11-17T08:30:00.000Z' }, new Date(NOW)), true, '回执早于这一次排期')
 })
 
 test('待排期:没父条目、没排期、也没被任何作品引用', () => {
   const state = { items: [{ ...item({ id: 'it_a' }) }, { ...item({ id: 'it_b' }) }], works: [] }
   assert.equal(awaitingSchedule(state, state.items[0]), true)
-  // 有父条目(胶囊成员的线索)不进待排期
   assert.equal(awaitingSchedule(state, { ...state.items[0], parentId: 'it_parent' }), false)
-  // 排了期就不在待排期
   assert.equal(awaitingSchedule(state, { ...state.items[0], scheduledAt: '2026-12-01T10:00:00.000Z' }), false)
-  // 被作品引用 = 已用素材,从托盘收起
   state.works = [{ id: 'w1', sourceItemIds: ['it_a'], current: { rev: 0 } }]
   assert.equal(awaitingSchedule(state, state.items[0]), false)
   assert.equal(awaitingSchedule(state, state.items[1]), true)
-  // 归档与已用解耦(ADR 0023):引用它的作品归档了,素材照样算已用
   state.works = [{ id: 'w1', sourceItemIds: ['it_a'], archivedAt: NOW, current: { rev: 0 } }]
   assert.equal(awaitingSchedule(state, state.items[0]), false)
 })
@@ -119,11 +109,9 @@ test('migrateState 无害清除旧数据里的遗留草稿字段与 production',
   migrateState(state)
   assert.equal(state.items[0].drafts, undefined)
   assert.equal(state.items[0].production, undefined)
-  // 自动成稿/自动投递已删除(ADR 0013 修订),旧状态里的开关不再保留
   assert.equal(state.items[0].autoProduce, undefined)
   assert.equal(state.items[0].autoDispatch, undefined)
   assert.equal(state.items[0].title, '旧数据')
-  // 存量成稿转成作品(ADR 0013),素材本身不再有 production
   assert.equal(state.works.length, 1)
   assert.equal(state.works[0].current.article, '旧成稿')
   assert.equal(state.works[0].publication.status, 'published')
@@ -138,7 +126,6 @@ test('migrateState:历史「已投递」归一成已发布,没有可确认的冻
     ],
   }
   migrateState(state)
-  // 投递即发布(ADR 0023):submitted 退场后按已发布读
   assert.equal(state.works[0].publication.status, 'published')
   assert.equal(state.works[0].published, undefined, '没有可确认的发布稿就不伪造')
   assert.equal(hasUnpublishedChange(state.works[0]), false, '降级为「没有未发布改动」')

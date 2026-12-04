@@ -1,9 +1,3 @@
-/**
- * Sync Service - 同步服务模块
- *
- * 提供完整的文章同步功能，支持 DSL 平台和 CMS 账户。
- * background/index.ts 的消息处理器和本地服务客户端共用此模块。
- */
 import {
   syncToMultiplePlatforms,
   getAllPlatformMetas,
@@ -144,8 +138,6 @@ export async function performSync(
   const platformNameById = new Map(allPlatformMetas.map(meta => [meta.id, meta.name]))
   const syncId = passedSyncId || generateSyncId()
 
-  // 展开保留原字段（source/rawHtml 等），微信→微信快路径依赖 source.platform + rawHtml
-  // 只有 markdown 时转成 HTML，避免 CMS 等依赖 HTML 的链路拿到空正文
   const fallbackHtml = !article.content && !article.html && article.markdown
     ? markdownToHtml(article.markdown)
     : ''
@@ -187,7 +179,6 @@ export async function performSync(
     const platformsToPreprocess = dslPlatformIds.filter((id: string) => id !== sourcePlatform)
     if (platformsToPreprocess.length > 0) {
       const configs = getPlatformPreprocessConfigs(platformsToPreprocess)
-      // 用户设置覆盖 normalizeViaMarkdown，微信来源始终跳过
       for (const key of Object.keys(configs)) {
         configs[key] = {
           ...configs[key],
@@ -236,12 +227,10 @@ export async function performSync(
     })
   }
 
-  // CMS 内容也需要源平台链接清理，走 content script 预处理
   let cmsArticle = normalizedArticle
   if (cmsPlatformIds.length > 0) {
     const rawHtml = normalizedArticle.html || normalizedArticle.content || ''
     if (rawHtml) {
-      // CMS 只需要源平台链接清理，关闭破坏性选项（旧版 CMS 内容是原样直传的）
       const cmsConfigs: Record<string, unknown> = {
         _cms: {
           ...DEFAULT_PREPROCESS_CONFIG,

@@ -36,7 +36,6 @@ test('英文请求下生成英文示例，结构和中文版完全一致', async
   assert.equal(zh.sampleLang, 'zh')
   assert.equal(en.sampleLang, 'en')
   assert.deepEqual(en.items.map(row => [row.id, row.kind, row.status, row.platform, row.scheduledAt, row.media?.src ?? null]), zh.items.map(row => [row.id, row.kind, row.status, row.platform, row.scheduledAt, ({ seed_7: 'writing-desk/assets/poster-en.jpg', seed_20: 'writing-desk/assets/emboss-en.jpg' })[row.id] ?? row.media?.src ?? null]))
-  // 图上印着中文的那张，英文版换成英文图；切回中文换回来
   const back = localizeSamples(structuredClone(en), 'zh')
   assert.equal(back.items.find(row => row.id === 'seed_7').media.src, 'writing-desk/assets/poster.jpg')
   assert.deepEqual(en.styles.map(row => [row.id, row.category, row.icon]), zh.styles.map(row => [row.id, row.category, row.icon]))
@@ -44,7 +43,6 @@ test('英文请求下生成英文示例，结构和中文版完全一致', async
   for (const key of ['people', 'angles', 'skills']) assert.ok(!CJK.test(JSON.stringify(en[key])), key)
   for (const row of en.styles) assert.ok(!CJK.test(JSON.stringify({ ...row, category: '' })), row.id)
 
-  // Store 在请求里第一次建库时也按请求语言写示例
   const dir = await mkdtemp(join(tmpdir(), 'writing-desk-'))
   try {
     const state = await withLang('en', () => new Store(dir).read())
@@ -78,7 +76,6 @@ test('localizeSamples：中英来回切换只换示例文字，用户内容和�
   assert.ok(!CJK.test(item('seed_1').title))
   assert.equal(item('seed_2').status, 'draft', '素材不承载发布状态')
   assert.equal(item('seed_2').publishedAt, undefined)
-  // 中文标题先收起来，英文下显示英文示例
   assert.ok(!CJK.test(item('seed_2').title))
   assert.ok(!CJK.test(item('seed_3').title))
   assert.ok(!CJK.test(item('seed_3').body))
@@ -89,17 +86,14 @@ test('localizeSamples：中英来回切换只换示例文字，用户内容和�
   assert.equal(state.styles.find(row => row.name === '我的风格').tone, '原样')
   assert.equal(state.people.find(row => row.id === 'newbie').role, 'Target reader')
 
-  // 重复调用不再改动
   const once = JSON.stringify(state)
   localizeSamples(state, 'en')
   assert.equal(JSON.stringify(state), once)
 
-  // 切回中文，回到切换前的样子
   localizeSamples(state, 'zh')
   const withoutStash = clone(state)
   for (const row of withoutStash.items) delete row.otherLang
   assert.deepEqual(withoutStash, { ...before, sampleLang: 'zh' })
-  // 英文那份也留着：在英文下改过的内容切回英文还在
   localizeSamples(state, 'en')
   item('seed_4').title = 'My English edit'
   localizeSamples(state, 'zh')
@@ -180,8 +174,6 @@ test('旧的英文数据：示例上残留的中文成稿迁成作品，切回�
   assert.equal(work.current.title, '中文成稿', '作品不是示例文字，切语言不动')
 })
 
-// 词典一致性:src 里每个 tr('…') 字面量都要在 en.js 里有英文词条。
-// 桥回执会原样展示给扩展端,缺键等于英文用户看到中文报错——这种腐化在这里拦住。
 test('en.js 覆盖 src 里所有 tr() 字面量', () => {
   const dir = new URL('../src/', import.meta.url)
   const literals = new Set()

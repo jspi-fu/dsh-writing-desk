@@ -1,4 +1,3 @@
-// 缩略图那排分三段:本周 / 其余已排期 / 未排期。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { railOrder } from '../client/rail-order.js'

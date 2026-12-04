@@ -1,4 +1,3 @@
-/** 阿里云开发者社区：使用网页编辑器接口新建 Markdown 草稿。 */
 import { CodeAdapter } from '../code-adapter'
 import { uploadMarkdownImages } from '../../lib/markdown-image-upload'
 import type { PublishOptions } from '../types'
@@ -65,7 +64,6 @@ export class AliyunAdapter extends CodeAdapter {
     return this.withAliyunHeaders(async () => {
       if (!(await this.checkAuthRequest()).isAuthenticated)
         throw new Error('请先登录阿里云开发者社区')
-      // 每次读取当前编辑页配置，避免登录变化后复用旧 CSRF。
       const csrf = await this.getCsrfConfig()
       const content = await uploadMarkdownImages(
         article.markdown,
@@ -79,9 +77,7 @@ export class AliyunAdapter extends CodeAdapter {
           abstractContent: article.summary || '',
           content,
           contentRender: '',
-          // format:4 是语雀 lake；Markdown 编辑器使用 null。
           format: null,
-          // 绝不复用前一次同步的 aid，避免覆盖用户已编辑的草稿。
           aid: null,
           productTags: [],
           freeTierVOS: [],
@@ -145,7 +141,6 @@ export class AliyunAdapter extends CodeAdapter {
       }
       return await action()
     } finally {
-      // 注册中心会复用实例；并发操作只移除各自创建的规则。
       for (const id of ids) await rules?.remove(id)
     }
   }
@@ -176,7 +171,6 @@ export class AliyunAdapter extends CodeAdapter {
     ) {
       throw new Error('图片上传失败：上传凭证不完整')
     }
-    // 官方编辑器将 OSS 地址切换到当前页面的 HTTPS 协议。
     const uploadUrl = this.httpsUrl(info.uploadUrl)
     const imageUrl = this.httpsUrl(info.imageUrl)
     await this.fetchChecked(
@@ -246,7 +240,6 @@ export class AliyunAdapter extends CodeAdapter {
     try {
       response = await this.runtime.fetch(url, options)
     } catch {
-      // runtime 的异常可能含 CSRF 或 OSS 签名 URL，不传入同步日志。
       throw new Error(`${operation}失败：网络请求失败`)
     }
     if (!response.ok) throw new Error(`${operation}失败：HTTP ${response.status}`)

@@ -1,6 +1,3 @@
-/**
- * 微信公众号适配器
- */
 import { CodeAdapter, type ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta, CoverCrop, CoverCrops } from '../../types'
 import type { PublishOptions } from '../types'
@@ -36,7 +33,6 @@ interface WeixinMeta {
   avatar: string
 }
 
-// 微信公众号的默认 CSS 样式
 const WEIXIN_CSS = `
 p {
   color: rgb(51, 51, 51);
@@ -62,7 +58,6 @@ i, cite, em, var, address { font-style: italic; }
 b, strong { font-weight: bolder; }
 `
 
-/** 取景框校验:四项有限数值、两端排序、夹到 0~1;任一边 < 0.02 视为不合法。 */
 function lockCrop(rect?: CoverCrop): CoverCrop | null {
   if (!rect) return null
   const { x1, y1, x2, y2 } = rect
@@ -84,7 +79,6 @@ export class WeixinAdapter extends CodeAdapter {
     capabilities: ['article', 'draft', 'image_upload'],
   }
 
-  /** 预处理配置: 微信公众号使用 HTML 格式，移除非微信域名链接，压缩标签间空白避免 ProseMirror 产生空节点 */
   readonly preprocessConfig = {
     outputFormat: 'html' as const,
     removeLinks: true,
@@ -94,7 +88,6 @@ export class WeixinAdapter extends CodeAdapter {
 
   private weixinMeta: WeixinMeta | null = null
 
-  /** 微信公众号 API 需要的 Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: '*://mp.weixin.qq.com/cgi-bin/*',
@@ -174,7 +167,6 @@ export class WeixinAdapter extends CodeAdapter {
         }
       }
 
-      // 微信到微信：使用原始 HTML，跳过所有处理
       const rawHtml = (article as Article & { rawHtml?: string }).rawHtml
       const content = (article.source?.platform === 'weixin' && rawHtml) || article.html || ''
       let images = { content, retained: 0, missing: 0 }
@@ -193,8 +185,6 @@ export class WeixinAdapter extends CodeAdapter {
         images.content = this.processContent(images.content)
       }
 
-      // 封面与摘要:cover 是 data URI(桥接侧已把资产引用内联)或 http(s) 地址,
-      // 上传后按公众号两个真实封面比例(2.35:1 / 1:1)裁剪回填表单;失败只跳过封面。
       let coverFields: Record<string, string> = {}
       let coverWarning: string | undefined
       if (article.source?.platform !== 'weixin' && article.cover) {
@@ -213,7 +203,6 @@ export class WeixinAdapter extends CodeAdapter {
         }
       }
 
-      // 摘要:有 digest 用 digest(公众号上限 120 字)并关掉自动生成;没有保持自动生成
       const digest = (article as { digest?: string }).digest?.trim() ?? ''
       const digestFields = digest
         ? { digest0: digest.slice(0, 120), auto_gen_digest0: '0' }
@@ -398,42 +387,29 @@ export class WeixinAdapter extends CodeAdapter {
     return juice.inlineContent(wrapped, WEIXIN_CSS)
   }
 
-  /**
-   * 移除外部链接（微信不允许非 mp.weixin.qq.com 域名的链接）
-   * 将 <a href="外部链接">文字</a> 转换为 文字
-   */
   private stripExternalLinks(content: string): string {
-    // 匹配 <a> 标签，保留微信域名的链接
     return content.replace(
       /<a\s+[^>]*href=["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi,
       (match, href, text) => {
-        // 保留微信域名的链接
         if (href && (
           href.includes('mp.weixin.qq.com') ||
           href.includes('weixin.qq.com') ||
-          href.startsWith('#') ||  // 锚点链接
-          href.startsWith('javascript:')  // JS 链接
+          href.startsWith('#') ||
+          href.startsWith('javascript:')
         )) {
           return match
         }
-        // 外部链接只保留文字
         return text
       }
     )
   }
 
-  /**
-   * 裁剪封面成公众号图文的两个真实比例(2.35:1 头图 / 1:1 转发卡片)。
-   * 每种比例各有一块已锁定比例的取景框,直接按它裁;某块缺失或不合法时,
-   * 退化成整图里该比例的最大居中框。
-   */
   private async uploadCoverWithCrops(
     coverUri: string,
     coverCrops?: CoverCrops,
   ): Promise<{
     cdn235: string
     cdn11: string
-    /** 实际用到的裁剪矩形,回填 crop_list0(公众号按它记住两个封面位的裁切) */
     rects: Array<{ ratio: string; x1: number; y1: number; x2: number; y2: number }>
   }> {
     if (!this.weixinMeta) throw new Error('未登录')
@@ -461,7 +437,6 @@ export class WeixinAdapter extends CodeAdapter {
       return { x1, y1, x2: x1 + w, y2: y1 + h }
     })
 
-    // 2) crop_multi 一次裁出两个比例
     const formData = new FormData()
     formData.append('imgurl', upload.url)
     formData.append('size_count', String(crops.length))

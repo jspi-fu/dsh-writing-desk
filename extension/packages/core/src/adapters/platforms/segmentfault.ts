@@ -1,7 +1,3 @@
-/**
- * 思否 (Segmentfault) 适配器
- * https://segmentfault.com
- */
 import { CodeAdapter, ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 export class SegmentfaultAdapter extends CodeAdapter {
@@ -13,14 +9,12 @@ export class SegmentfaultAdapter extends CodeAdapter {
     capabilities: ['article', 'draft', 'image_upload'],
   }
 
-  /** 预处理配置: 思否使用 Markdown 格式 */
   readonly preprocessConfig = {
     outputFormat: 'markdown' as const,
   }
 
   private sessionToken: string | null = null
 
-  /** 思否 API 需要的 Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: '*://segmentfault.com/gateway/*',
@@ -32,9 +26,6 @@ export class SegmentfaultAdapter extends CodeAdapter {
     },
   ]
 
-  /**
-   * 检查登录状态
-   */
   async checkAuth(): Promise<AuthResult> {
     try {
       const response = await this.runtime.fetch('https://segmentfault.com/user/settings', {
@@ -42,7 +33,6 @@ export class SegmentfaultAdapter extends CodeAdapter {
       })
       const html = await response.text()
 
-      // 匹配用户链接 href="/u/username"
       const userLinkMatch = html.match(/href="\/u\/([^"]+)"/)
       if (!userLinkMatch) {
         return { isAuthenticated: false, error: '未登录' }
@@ -50,7 +40,6 @@ export class SegmentfaultAdapter extends CodeAdapter {
 
       const uid = userLinkMatch[1]
 
-      // 匹配头像 URL (avatar-static.segmentfault.com)
       const avatarMatch = html.match(/src="(https:\/\/avatar-static\.segmentfault\.com\/[^"]+)"/)
       const avatar = avatarMatch ? avatarMatch[1] : undefined
 
@@ -65,22 +54,17 @@ export class SegmentfaultAdapter extends CodeAdapter {
     }
   }
 
-  /**
-   * 获取 session token
-   */
   private async getSessionToken(): Promise<string> {
     const response = await this.runtime.fetch('https://segmentfault.com/write', {
       credentials: 'include',
     })
     const html = await response.text()
 
-    // 新版 token 格式: serverData":{"Token":"xxx"
     const tokenMatch = html.match(/serverData":\s*\{\s*"Token"\s*:\s*"([^"]+)"/)
     if (tokenMatch) {
       return tokenMatch[1]
     }
 
-    // 兼容旧版格式
     const markStr = 'window.g_initialProps = '
     const authIndex = html.indexOf(markStr)
     if (authIndex === -1) {
@@ -106,19 +90,14 @@ export class SegmentfaultAdapter extends CodeAdapter {
     }
   }
 
-  /**
-   * 上传图片
-   */
   async uploadImageByUrl(url: string): Promise<ImageUploadResult> {
     if (!this.sessionToken) {
       throw new Error('未获取 token')
     }
 
-    // 下载图片
     const imageResponse = await this.runtime.fetch(url)
     const blob = await imageResponse.blob()
 
-    // 构建 FormData
     const formData = new FormData()
     formData.append('image', blob)
 
@@ -134,7 +113,6 @@ export class SegmentfaultAdapter extends CodeAdapter {
       }
     )
 
-    // 处理异常响应
     const text = await response.text()
     if (text === 'Unauthorized' || text.includes('禁言') || text.includes('锁定')) {
       throw new Error(text === 'Unauthorized' ? '未授权' : text)
@@ -147,8 +125,6 @@ export class SegmentfaultAdapter extends CodeAdapter {
       throw new Error('图片上传失败: ' + text)
     }
 
-    // 新版返回格式: { url: "/img/xxx", result: "https://..." }
-    // 旧版返回格式: [0, url, id] 或 [1, error_message]
     const imageUrl = res.result || (Array.isArray(res) ? (res[0] === 1 ? null : res[1] || `https://image-static.segmentfault.com/${res[2]}`) : null)
     if (!imageUrl) {
       throw new Error(Array.isArray(res) ? (res[1] || '图片上传失败') : '图片上传失败')
@@ -156,16 +132,11 @@ export class SegmentfaultAdapter extends CodeAdapter {
     return { url: imageUrl }
   }
 
-  /**
-   * 发布文章
-   */
   async publish(article: Article): Promise<SyncResult> {
     const now = Date.now()
     return this.withHeaderRules(this.HEADER_RULES, async () => {
-      // 获取 session token
       this.sessionToken = await this.getSessionToken()
 
-      // 优先使用 markdown，处理图片
       let content = article.markdown || article.html || ''
       content = await this.processImages(content, (src) => this.uploadImageByUrl(src))
 
@@ -188,7 +159,6 @@ export class SegmentfaultAdapter extends CodeAdapter {
         body: JSON.stringify(postData),
       })
 
-      // 处理异常响应
       const text = await response.text()
       if (text === 'Unauthorized' || text.includes('禁言') || text.includes('锁定')) {
         throw new Error(text === 'Unauthorized' ? '未授权' : text)
@@ -201,12 +171,10 @@ export class SegmentfaultAdapter extends CodeAdapter {
         throw new Error('发布失败: ' + text)
       }
 
-      // 处理数组格式响应 [1, "error_message"]
       if (Array.isArray(res)) {
         if (res[0] === 1) {
           throw new Error(res[1] || '发布失败')
         }
-        // [0, data] 成功格式
         const data = res[1]
         if (data?.id) {
           return {
@@ -221,7 +189,6 @@ export class SegmentfaultAdapter extends CodeAdapter {
       }
 
       if (!res.id) {
-        // 尝试多种错误字段
         const errorMsg = res.message || res.msg || res.error || res.errMsg || JSON.stringify(res)
         throw new Error(errorMsg)
       }

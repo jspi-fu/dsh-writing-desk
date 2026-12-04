@@ -1,8 +1,3 @@
-// 排期只做一件事：到点在应用里提醒（ADR 0013 修订）。
-// 它是编辑弹层标题行右侧的一枚小按钮：日历图标 + 已排时间/未排期；点开就地展开
-// 时间、系统提示和取消排期，没有平台、没有自动成稿/自动发布，也不叠二级弹层。
-// 胶囊成员的排期属于整张胶囊，所以这里只说明「整张胶囊一起排期」；保存仍走
-// schedule_item，由 Host 把时间与提醒开关同步给胶囊的全部成员。
 import React from 'react'
 import { dispatchOps, EMPTY_LIST, useDesk } from './desk.js'
 import { t } from './i18n.js'
@@ -26,7 +21,6 @@ export function ScheduleBox({ item, variant = 'inline' }) {
     return () => window.removeEventListener('pointerdown', onPointerDown, true)
   }, [variant, open])
 
-  // 每次展开都从这条灵感现在的值重新铺一遍，避免上次没保存的草稿留在面板里
   const expand = () => {
     if (open) {
       setOpen(false)
@@ -41,7 +35,6 @@ export function ScheduleBox({ item, variant = 'inline' }) {
     const date = new Date(at)
     if (Number.isNaN(date.getTime())) return
     setBusy(true)
-    // 排期设置没有平台选择:不传字段,旧数据上的平台原样保留,不做无声清空
     await dispatchOps([{ op: 'schedule_item', id: item.id, scheduledAt: date.toISOString(), reminder: true }], { label: t('排期') })
     setBusy(false)
     setOpen(false)

@@ -9,9 +9,6 @@
 import { markdownToDraft as mdToDraft } from 'markdown-draft-js'
 import { Remarkable } from 'remarkable'
 
-/**
- * 图片数据接口 - 豆瓣需要完整的图片信息
- */
 export interface DoubanImageData {
   id: string
   url: string
@@ -22,9 +19,6 @@ export interface DoubanImageData {
   file_size?: number
 }
 
-/**
- * 豆瓣图片 Block 解析器 - 处理 ![]() 格式的图片
- */
 const ImageRegexp = /^!\[([^\]]*)]\s*\(([^)"]+)( "([^)"]+)")?\)/
 
 const imageBlockPlugin = (remarkable: Remarkable) => {
@@ -59,14 +53,7 @@ const imageBlockPlugin = (remarkable: Remarkable) => {
   })
 }
 
-/**
- * 将 Markdown 转换为 Draft.js 格式 (豆瓣专用)
- * @param markdown Markdown 内容
- * @param imageDataMap 图片 URL 到完整数据的映射
- * @returns Draft.js JSON 字符串
- */
 export function markdownToDraft(markdown: string, imageDataMap: Map<string, DoubanImageData> = new Map()): string {
-  // 保证图片换行
   const processedMarkdown = markdown.split('\n').map(line => {
     const imageBlocks = line.split('![]')
     return imageBlocks.length > 1 ? imageBlocks.join('\n![]') : line
@@ -82,12 +69,10 @@ export function markdownToDraft(markdown: string, imageDataMap: Map<string, Doub
         const key = generateUniqueKey()
         const blockEntities: Record<number, any> = {}
 
-        // 解析 ?# 格式获取原始 URL 和 ID
         const sourcePair = item.src ? item.src.split('?#') : ['', '']
         const rawSrc = sourcePair[0]
         const sourceId = sourcePair[1] || ''
 
-        // 从 imageDataMap 获取完整图片数据
         const imgData = imageDataMap.get(item.src) || imageDataMap.get(rawSrc)
 
         const imageTemplate = imgData ? {
@@ -127,7 +112,6 @@ export function markdownToDraft(markdown: string, imageDataMap: Map<string, Doub
         const rawSrc = sourcePair[0]
         const sourceId = sourcePair[1] || ''
 
-        // 从 imageDataMap 获取完整图片数据
         const imgData = imageDataMap.get(item.src) || imageDataMap.get(rawSrc)
 
         if (imgData) {
@@ -159,7 +143,6 @@ export function markdownToDraft(markdown: string, imageDataMap: Map<string, Doub
     }
   })
 
-  // 将 block.blockEntities 合并到顶层 entityMap (参考 mtd.js)
   if (draftState.blocks) {
     for (const block of draftState.blocks) {
       if (block.blockEntities) {

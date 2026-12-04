@@ -19,10 +19,6 @@ const LOGIN_HOME_HTML = `<!doctype html><html><body><script>
     var wx = { commonData: { data: { t: "TOKEN123", nick_name: "测试号", ticket: "TICKET123", user_name: "gh_test", time: "1700000000" } } };
   </script></body></html>`
 
-/**
- * 假 runtime:按 URL 分支返回公众号各接口的响应,并记录 operate_appmsg 的表单体。
- * checkAuth 的首页 HTML 带 token/ticket/user_name 等,让适配器免登录态直通。
- */
 function createRuntime() {
   const homeHtml = LOGIN_HOME_HTML
   const uploadResponse = vi.fn(() => json({ base_resp: { err_msg: 'ok', ret: 0 }, cdn_url: 'https://mmbiz.qpic.cn/cdn-uploaded', content: '42' }))
@@ -36,7 +32,6 @@ function createRuntime() {
   const calls: { url: string; body?: string }[] = []
   const fetch = vi.fn(async (url: string, options?: RequestInit): Promise<Response> => {
     const target = String(url)
-    // URLSearchParams 直接 String 化;FormData 用构造器逐项转(URLSearchParams 能吃 entries 形状)
     calls.push({ url: target, body: serializeBody(options?.body) })
     if (target === 'https://mp.weixin.qq.com/') return new Response(homeHtml)
     if (target.includes('filetransfer')) return uploadResponse()
@@ -59,7 +54,6 @@ const squareCover = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAA
 const tallCover = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAACCAIAAAAW4yFwAAAAC0lEQVR4nGNggAAAAAgAAbdYc5UAAAAASUVORK5CYII='
 const fetchData = globalThis.fetch
 
-/** 请求体统一转成 k=v 串:URLSearchParams 原生,FormData 逐项展开。 */
 function serializeBody(body: unknown): string | undefined {
   if (body == null) return undefined
   if (typeof body === 'string') return body
@@ -73,7 +67,6 @@ function serializeBody(body: unknown): string | undefined {
   return undefined
 }
 
-/** 从表单体里取某个字段值:URLSearchParams 按 k=v 解析,FormData 直接 get。 */
 function field(body: string | FormData | undefined, key: string): string {
   if (body instanceof FormData) {
     const value = body.get(key)
@@ -126,20 +119,15 @@ describe('WeixinAdapter 封面与摘要', () => {
     expect(create).toBeTruthy()
     const crop = port.calls.find(call => call.url.includes('cropimage'))
     expect(crop).toBeTruthy()
-    // 一次裁剪请求带两个比例(公众号图文只有 2.35:1 与 1:1)
     expect(field(crop?.body, 'size_count')).toBe('2')
-    // 封面两个真实比例与默认位都回填
     expect(field(create?.body, 'cdn_url0')).toBe('https://mmbiz.qpic.cn/crop-235')
     expect(field(create?.body, 'cdn_1_1_url0')).toBe('https://mmbiz.qpic.cn/crop-11')
     expect(field(create?.body, 'cdn_235_1_url0')).toBe('https://mmbiz.qpic.cn/crop-235')
     expect(field(create?.body, 'cdn_url_back0')).toBe('https://mmbiz.qpic.cn/crop-11')
-    // crop_list0 带 2_35_1/1_1 两个裁剪比
     const cropList = JSON.parse(field(create?.body, 'crop_list0') || '{}')
     expect(cropList.crop_list?.map((row: { ratio: string }) => row.ratio)).toEqual(['2_35_1', '1_1'])
-    // 摘要:digest0=摘要,auto_gen_digest0=0
     expect(field(create?.body, 'digest0')).toBe('这是我认真写的摘要')
     expect(field(create?.body, 'auto_gen_digest0')).toBe('0')
-    // 封面上传先于裁剪,裁剪先于建文
     const uploadIdx = port.calls.findIndex(call => call.url.includes('filetransfer'))
     const cropIdx = port.calls.findIndex(call => call.url.includes('cropimage'))
     const createIdx = port.calls.findIndex(call => call.url.includes('operate_appmsg'))
@@ -177,20 +165,16 @@ describe('WeixinAdapter 封面与摘要', () => {
     expect(crop).toBeTruthy()
     expect(field(crop?.body, 'size_count')).toBe('2')
     const create = port.calls.find(call => call.url.includes('operate_appmsg'))
-    // 方形图整图取景:2.35 满宽、高 1/2.35,纵向居中
     expect(Number(field(crop?.body, 'size0_x1'))).toBeCloseTo(0, 6)
     expect(Number(field(crop?.body, 'size0_x2'))).toBeCloseTo(1, 6)
     expect(Number(field(crop?.body, 'size0_y2')) - Number(field(crop?.body, 'size0_y1'))).toBeCloseTo(1 / 2.35, 6)
-    // 1:1 满整图
     expect(Number(field(crop?.body, 'size1_x1'))).toBeCloseTo(0, 6)
     expect(Number(field(crop?.body, 'size1_y2'))).toBeCloseTo(1, 6)
-    // 表单回填两个真实位,16:9 / 3:4 不再出现
     expect(field(create?.body, 'cdn_url0')).toBe('https://mmbiz.qpic.cn/crop-235')
     expect(field(create?.body, 'cdn_235_1_url0')).toBe('https://mmbiz.qpic.cn/crop-235')
     expect(field(create?.body, 'cdn_1_1_url0')).toBe('https://mmbiz.qpic.cn/crop-11')
     expect(Object.keys(Object.fromEntries(new URLSearchParams(create?.body ?? '')))).not.toContain('cdn_16_9_url0')
     expect(Object.keys(Object.fromEntries(new URLSearchParams(create?.body ?? '')))).not.toContain('cdn_3_4_url0')
-    // crop_list0 记的是真实用到的两个矩形
     const cropList = JSON.parse(field(create?.body, 'crop_list0') || '{}')
     expect(cropList.crop_list?.map((row: { ratio: string }) => row.ratio)).toEqual(['2_35_1', '1_1'])
     expect(Number(cropList.crop_list[0].x2) - Number(cropList.crop_list[0].x1)).toBeCloseTo(1, 6)
@@ -208,17 +192,14 @@ describe('WeixinAdapter 封面与摘要', () => {
     await adapter.publish(article)
     const crop = port.calls.find(call => call.url.includes('cropimage'))
     expect(crop).toBeTruthy()
-    // 2.35:1 头图直接用 head 那块
     expect(Number(field(crop?.body, 'size0_x1'))).toBeCloseTo(0.1, 6)
     expect(Number(field(crop?.body, 'size0_y1'))).toBeCloseTo(0.2, 6)
     expect(Number(field(crop?.body, 'size0_x2'))).toBeCloseTo(0.9, 6)
     expect(Number(field(crop?.body, 'size0_y2'))).toBeCloseTo(0.6, 6)
-    // 1:1 转发卡片直接用 card 那块
     expect(Number(field(crop?.body, 'size1_x1'))).toBeCloseTo(0.25, 6)
     expect(Number(field(crop?.body, 'size1_y1'))).toBeCloseTo(0.25, 6)
     expect(Number(field(crop?.body, 'size1_x2'))).toBeCloseTo(0.75, 6)
     expect(Number(field(crop?.body, 'size1_y2'))).toBeCloseTo(0.75, 6)
-    // crop_list0 记的是同一对矩形
     const create = port.calls.find(call => call.url.includes('operate_appmsg'))
     const cropList = JSON.parse(field(create?.body, 'crop_list0') || '{}')
     expect(cropList.crop_list?.[0]).toMatchObject({ ratio: '2_35_1', x1: 0.1, y1: 0.2, x2: 0.9, y2: 0.6 })
@@ -236,7 +217,6 @@ describe('WeixinAdapter 封面与摘要', () => {
     expect(crop).toBeTruthy()
     expect(Number(field(crop?.body, 'size0_x1'))).toBeCloseTo(0.1, 6)
     expect(Number(field(crop?.body, 'size0_y2'))).toBeCloseTo(0.5, 6)
-    // card 兜底:宽 1、高 900/1800 = 0.5,纵向居中 y1 = 0.25
     expect(Number(field(crop?.body, 'size1_x1'))).toBeCloseTo(0, 6)
     expect(Number(field(crop?.body, 'size1_x2'))).toBeCloseTo(1, 6)
     expect(Number(field(crop?.body, 'size1_y1'))).toBeCloseTo(0.25, 6)
@@ -248,16 +228,14 @@ describe('WeixinAdapter 封面与摘要', () => {
       ...baseArticle,
       cover: tallCover,
       coverCrops: {
-        head: { x1: 0.5, y1: 0.5, x2: 0.51, y2: 0.51 }, // 两边都不到 0.02
+        head: { x1: 0.5, y1: 0.5, x2: 0.51, y2: 0.51 },
         card: { x1: Number.NaN, y1: 0, x2: 1, y2: 1 },
       },
     })
     const crop = port.calls.find(call => call.url.includes('cropimage'))
-    // head 兜底:宽满 1、高 = (1 * 0.5) / 2.35
     expect(Number(field(crop?.body, 'size0_x1'))).toBeCloseTo(0, 6)
     expect(Number(field(crop?.body, 'size0_x2'))).toBeCloseTo(1, 6)
     expect(Number(field(crop?.body, 'size0_y2')) - Number(field(crop?.body, 'size0_y1'))).toBeCloseTo(0.5 / 2.35, 6)
-    // card 兜底:同超高图的 1:1 居中框
     expect(Number(field(crop?.body, 'size1_y1'))).toBeCloseTo(0.25, 6)
     expect(Number(field(crop?.body, 'size1_y2'))).toBeCloseTo(0.75, 6)
   })
@@ -322,7 +300,6 @@ describe('WeixinAdapter 封面与摘要', () => {
     expect(result.error).toContain('封面未添加')
     expect(port.calls.filter(call => call.url.includes('operate_appmsg'))).toHaveLength(1)
   })
-
   it.each([
     { response: { ret: 40164, errmsg: 'invalid ip 203.0.113.7, not in whitelist rid: fixture-private' }, ip: '203.0.113.7' },
     { response: { errcode: 40164, errmsg: 'invalid ip 192.0.2.3' }, ip: '192.0.2.3' },

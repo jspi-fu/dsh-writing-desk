@@ -66,15 +66,9 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; 
   )
 }
 
-/**
- * StashDock-style single-column capture form. The background owns extraction
- * and the Desk socket; this page keeps the editable draft and the conflict /
- * offline fallback states.
- */
 export function StashPage() {
   const navigate = useNavigate()
   const { t } = useI18n()
-  // 侧栏默认读活动标签；fallback 窗口/测试入口可用 ?tab=<id> 指定原页面。
   const sourceTabId = useRef<number | undefined>((() => {
     const raw = new URLSearchParams(window.location.search).get('tab')
     const id = Number(raw)
@@ -111,7 +105,6 @@ export function StashPage() {
   const [coverError, setCoverError] = useState(false)
   const [notice, setNotice] = useState('')
 
-  // Per-field dirty guards: a background refresh must not overwrite edits.
   const dirty = useRef({ title: false, body: false, tags: false, cover: false })
   const urlRef = useRef('')
   const requestId = useRef(0)
@@ -305,7 +298,6 @@ export function StashPage() {
           urls: { ...previous.urls, [url]: itemId },
         }))
       }
-      // DSH 没开着:收录已原子落盘,启动后上墙(ADR 0012,不再降级复制 Markdown)
       if (response.dshActive === false) showNotice('已收录。图文创作台没在运行，它下次启动后会出现在灵感墙')
       return
     }
@@ -363,8 +355,6 @@ export function StashPage() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [conflictOpen])
 
-  // 收录回执实时回推(长端口,ADR 0012):DSH 在跑时卡片几秒内上墙,这里把 itemId
-  // 记下来供冲突判断;消化失败或判重也如实告知,不让「已收录」冒充成功。
   useEffect(() => {
     const listener = (message: unknown) => {
       const msg = message as { type?: unknown; payload?: Record<string, unknown> }
@@ -409,7 +399,6 @@ export function StashPage() {
               <div className="min-w-0 flex-1">
                 <h2 className="text-[17px] font-semibold tracking-tight">{t('收录当前页')}</h2>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground" title={hostLabel}>
-                  {/* 错误态下方有完整错误卡,副题只在有信息时出现 */}
                   {hostLabel || (status === 'loading' ? t('正在读取当前标签页…') : status === 'ready' ? t('尚未读取页面') : '')}
                 </p>
               </div>

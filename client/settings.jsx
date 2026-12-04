@@ -1,4 +1,3 @@
-// 设置：界面语言、导出位置、桥接(浏览器扩展)与数据导入导出。写作与生图都发生在创作会话侧(ADR 0006)。
 import React from 'react'
 import { dispatchOps, fetchBridgeStatus, importData, migrateMediaDesk, pickFolder, pickImageFile, previewMediaDesk, report, saveSettings, setDesk, toast, uploadFile, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
@@ -9,7 +8,6 @@ import { AVATAR_URI } from './avatar.js'
 import { absoluteUrl } from './util.js'
 import { initialMigrateState, isGroupOn, migrateSelectionPayload, toggleEntry, toggleGroup, toggleIdeasSection } from './migrate-selection.js'
 
-// 中文和 English 各用自己的语言写，切错了也认得出来
 const LANGUAGES = [
   { value: 'auto', label: () => t('跟随 DeepSeek Harness') },
   { value: 'zh', label: () => '中文' },
@@ -18,7 +16,6 @@ const LANGUAGES = [
 
 const DATA_COLLECTIONS = ['items', 'capsules', 'works', 'people', 'angles', 'skills', 'styles']
 
-/** 导出载荷：内容集合原样带走，示例数据默认不导出；设置与本机路径不打包。 */
 function buildExport(state, includeSamples) {
   const data = {}
   for (const key of DATA_COLLECTIONS) {
@@ -103,7 +100,6 @@ function MigrateSection({ id, title, hint, checked, known, onToggleAll, children
 
 export function MigrationStep({ migration, includeSamples, partial, onChoosePartial, onBack, onDone }) {
   const entries = migration?.entries
-  // 旧 Host 没有逐条清单：null 表示「未知」，这时只能整组开关，点击照样生效。
   const rows = React.useMemo(() => {
     const rowsOf = name => {
       const list = Array.isArray(entries?.[name]) ? entries[name] : null
@@ -350,7 +346,6 @@ function SampleCleanup() {
   )
 }
 
-// 设置里的头像引用转成浏览器可加载地址:预览同款素材库引用,直接落宿主文件服务
 function accountAvatarUrl(ref) {
   return /^images\//.test(ref)
     ? absoluteUrl(`writing-desk/files/${ref.slice('images/'.length)}`)

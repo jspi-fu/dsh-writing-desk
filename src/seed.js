@@ -1,4 +1,3 @@
-// 首次打开时的示例数据。全部带 sample 标记，界面上有一键清空入口。
 import { currentLang, normalizeLang, tr } from './i18n.js'
 import { buildDemo } from './demo.js'
 import { PRESET_VERSION, migratePresets, presetText, seedPresets } from './style-presets.js'
@@ -34,7 +33,6 @@ const RAW = [
   { k: 'image', img: ['blush', 800, 800], t: '给焦虑的新手写一封信', b: '不教方法，只讲第一年真实会发生什么。', tags: ['新手', '共情'], a: 'story', p: ['newbie'], day: -16, src: '读者来信' },
 ]
 
-/** RAW 的英文文字，顺序和 RAW 一一对应：[标题, 补充, 标签, 来源]。 */
 const RAW_EN = [
   ['Why your first AI side project never makes a dollar', 'It\'s not the prompts. It\'s not knowing what your first sellable thing should look like. Break that step down in three images.', ['AI', 'Monetization'], 'Thought on a walk'],
   ['Good topics aren\'t dreamed up. They\'re the things you keep complaining about.', 'Log a week of complaints. Anything that comes up three times is a topic.', ['Method'], 'Reading notes'],
@@ -111,7 +109,6 @@ const SKILLS_EN = [
   ['Use readers\' words in the title', 'Lift exact phrases from the comments into the title. They get more clicks than your own summary.', 'Example: needs more data to confirm'],
 ]
 
-/** 旧成稿产物(挂在素材上的 production)迁成独立作品:ADR 0013 的一次性整批迁移。 */
 function migrateWorks(state) {
   const hasText = value => typeof value === 'string' && value.trim().length > 0
   const works = []
@@ -128,7 +125,6 @@ function migrateWorks(state) {
       ...(production.review ? { review: production.review } : {}),
       rev: production.rev ?? 1,
     }
-    // 旧版本把发布回执与状态挂在素材上,迁进作品的发布记录(ADR 0013)
     const dispatches = Array.isArray(item.dispatches) ? item.dispatches.slice(-20) : []
     const okDispatch = dispatches.find(row => row?.ok === true)
     const published = item.status === 'published' || Boolean(item.publishedAt)
@@ -140,8 +136,6 @@ function migrateWorks(state) {
       sourceSnapshot: [{ itemId: item.id, title: item.title ?? '', kind: item.kind ?? 'note' }],
       current,
       publication: {
-        // 投递即发布(ADR 0023):旧数据里「投过递」与「人工确认过」现在都算已发布。
-        // 没确认过的没有冻结稿,不伪造——hasUnpublishedChange 对无 published 的作品返回 false。
         status: published || okDispatch ? 'published' : 'draft',
         ...(published && item.publishedAt ? { publishedAt: item.publishedAt } : {}),
         ...(dispatches.length ? { dispatches } : {}),
@@ -152,7 +146,6 @@ function migrateWorks(state) {
     if (published) work.published = { ...current, publishedAt: item.publishedAt ?? null }
     works.push(work)
   }
-  // 素材上不再留成稿字段:内容只在作品里(ADR 0013),旧快照与 AI 原稿丢弃(ADR 0014)
   for (const item of state.items ?? []) {
     delete item.production
     delete item.dispatches
@@ -162,7 +155,6 @@ function migrateWorks(state) {
   return works
 }
 
-/** 胶囊旧数据迁移:去重归属、少于两个成员的胶囊解散;旧版遗留的坐标字段顺手清掉。 */
 function migrateCapsules(state) {
   const seen = new Set()
   for (const capsule of [...state.capsules]) {
@@ -231,45 +223,31 @@ function migrateV1(state) {
 export function migrateState(state) {
   if (!Array.isArray(state?.items)) return migrateV1(state)
   if (state.version !== undefined && state.version !== 1) unsupported('version')
-  // 旧手写稿字段已整体下线（工单 #7）：写方（旧的手写稿 op）与读方（面板谓词）都移除了，
-  // 存量数据里读到就无害删掉，不让废弃字段跟着状态一起活下来。自动成稿/自动投递同样
-  // 已删除（ADR 0013 修订），旧状态里残留的两个开关一并清掉。
   for (const item of state.items) {
     delete item.drafts
     delete item.autoProduce
     delete item.autoDispatch
   }
   if (state.activeStyleId === undefined) state.activeStyleId = null
-  // 胶囊是后来才有的实体:旧状态文件补一个空集合,避免读取方对着 undefined
   if (!Array.isArray(state.capsules)) state.capsules = []
   migrateCapsules(state)
-  // 作品是第一位实体(ADR 0013):旧成稿产物整批迁成 Work,素材只留原始输入。
-  // 迁移一次性:works 已经在数组里就不再迁,避免重复搬家把用户新写的作品冲掉。
   if (!Array.isArray(state.works)) state.works = []
-  // 旧数据的素材上还挂着 production:迁成作品(已迁过的不重复建,按作品 id 去重)
   if (state.items.some(row => row.production)) {
     const existing = new Set(state.works.map(row => row.id))
     state.works = [...migrateWorks(state).filter(row => !existing.has(row.id)), ...state.works]
   }
-  // 投递即发布(ADR 0023):旧的「已投递」一律按已发布读。那时没有冻结过发布稿,
-  // 这里也不伪造——没有 published 时 hasUnpublishedChange 返回 false,是可接受的降级。
   for (const work of state.works) {
     if (work?.publication?.status === 'submitted') work.publication.status = 'published'
   }
-  // 示例数据早先自带排期与已发布,用户以为胶囊天生就该被整体排期、成稿、发布。
-  // 一次性把还没被用户动过的示例条目退回「灵感 / 待排期」;已经写成作品的素材不动(那是真实产物),
-  // 自建条目一概不动。标记落库,所以用户之后自己的排期不会被重新清掉。
   if (state.sampleScheduleReset !== true) {
     for (const item of state.items) {
       if (item.sample !== true || isUsed(state, item.id)) continue
       item.status = 'idea'
       item.scheduledAt = null
-      // 素材不再承载发布状态(ADR 0013),示例上残留的发布时间一并清掉
       delete item.publishedAt
     }
     state.sampleScheduleReset = true
   }
-  // 加入英文之前的数据都是中文示例
   if (state.sampleLang === undefined) state.sampleLang = 'zh'
   if (state.sampleLang === 'en') stashChineseLeftovers(state)
   return migratePresets(state)
@@ -282,12 +260,6 @@ function shift(base, days, hour = 10, minute = 0) {
   return d.toISOString()
 }
 
-/**
- * 以 now 为基准生成示例状态，让日历和排期始终落在当前日期附近。
- * @param {Date} now - 基准时间。
- * @param {'zh'|'en'} [lang] - 示例用哪种语言写，默认跟随当前请求。
- * @returns {object} 完整状态。
- */
 function mediaOf(row) {
   return row.img
     ? { src: A(`${row.img[0]}.jpg`), w: row.img[1], h: row.img[2] }
@@ -296,7 +268,6 @@ function mediaOf(row) {
       : null
 }
 
-// 图里印着中文的示例，英文界面换一张英文版
 const MEDIA_EN = { seed_7: 'poster-en', seed_20: 'emboss-en' }
 
 export function buildSeed(now, lang = currentLang()) {
@@ -309,7 +280,6 @@ export function buildSeed(now, lang = currentLang()) {
       title: row.t,
       body: row.b,
       tags: row.tags,
-      // 原始灵感示例从「灵感 / 待排期」开始；完整 demo 另行展示排期与作品状态。
       status: 'idea',
       angleId: row.a,
       personaIds: row.p,
@@ -323,13 +293,11 @@ export function buildSeed(now, lang = currentLang()) {
     }
   })
 
-  // 保留原始 seed_* 的顺序，完整 demo 追加在后；两种示例共用清空入口。
   const demo = buildDemo(now, lang)
   const state = {
     version: 1,
     sampleCleared: false,
     sampleLang: 'zh',
-    // 新库本来就要展示 demo 排期，不能再跑旧示例的一次性排期清理迁移。
     sampleScheduleReset: true,
     items: [...items, ...demo.items],
     capsules: demo.capsules,
@@ -344,7 +312,6 @@ export function buildSeed(now, lang = currentLang()) {
   return normalizeLang(lang) === 'en' ? localizeSamples(state, 'en') : state
 }
 
-// 示例文字的两种语言版本：集合 → id → 字段。只有这些字段会随界面语言切换。
 function textTables(lang) {
   const en = lang === 'en'
   return {
@@ -371,7 +338,6 @@ const TABLES = { zh: textTables('zh'), en: textTables('en') }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
-/** 字段还是某种语言的原文时才换成目标语言，用户改过的不动。返回是否改了。 */
 function swapFields(row, original, target) {
   let changed = false
   for (const [field, value] of Object.entries(target)) {
@@ -383,12 +349,10 @@ function swapFields(row, original, target) {
   return changed
 }
 
-// 示例卡片在每种语言下各有一份：标题、正文和封面。成稿正文已迁到作品(ADR 0013),这里不再收。
 const ITEM_FIELDS = ['title', 'body', 'tags', 'source', 'media']
 
 const CJK = /[\u4e00-\u9fff]/
 
-// 2.6.0 切到英文时，示例上生成过的中文成稿和改过的中文标题会留在英文界面里。把它们收进中文那份。
 function stashChineseLeftovers(state) {
   if (state.sampleCleared) return
   for (const row of state.items ?? []) {
@@ -420,23 +384,10 @@ function swapItem(row, from, target, text) {
   row.otherLang = stash
 }
 
-/**
- * 界面语言和示例数据的语言不一致时需要换一遍。
- * @param {object} state - 当前状态。
- * @param {string} lang - 界面语言。
- * @returns {boolean} 是否需要调用 localizeSamples。
- */
 export function samplesNeedLocale(state, lang) {
   return (state?.sampleLang ?? 'zh') !== normalizeLang(lang)
 }
 
-/**
- * 把还是示例的行（sample: true）和没改过的内置预设换成另一种语言。
- * 示例卡片的文字、成稿和草稿每种语言各存一份，来回切换不会丢；状态、排期、数据和用户自己的内容都不碰。按 id 对应，可以重复调用。
- * @param {object} state - 会被就地修改的状态。
- * @param {string} lang - 目标语言。
- * @returns {object} 同一个 state。
- */
 export function localizeSamples(state, lang) {
   const target = normalizeLang(lang)
   const from = normalizeLang(state.sampleLang ?? 'zh')

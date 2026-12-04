@@ -1,4 +1,3 @@
-/* 排期提醒:宿主 overlay 独立样式,左下角细条,不遮输入框。 */
 .md-reminder {
   --ink: var(--dsw-alias-label-primary, #1b1b1f);
   --ink2: var(--dsw-alias-label-secondary, #4e5560);

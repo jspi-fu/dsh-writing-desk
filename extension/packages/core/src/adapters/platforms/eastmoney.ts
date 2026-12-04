@@ -1,6 +1,3 @@
-/**
- * 东方财富适配器
- */
 import { CodeAdapter, type ImageUploadResult } from "../code-adapter";
 import type {
   Article,
@@ -44,7 +41,6 @@ export class EastmoneyAdapter extends CodeAdapter {
     capabilities: ["article", "draft", "image_upload", "cover"],
   };
 
-  /** 预处理配置 */
   readonly preprocessConfig = {
     outputFormat: "html" as const,
     removeComments: true,
@@ -67,7 +63,6 @@ export class EastmoneyAdapter extends CodeAdapter {
   private utoken: string = "";
   private deviceId: string = "";
 
-  /** 获取或生成持久化 deviceId（32位大写 hex） */
   private async getDeviceId(): Promise<string> {
     if (this.deviceId) return this.deviceId;
     const stored = await this.runtime.storage.get<string>("eastmoney_deviceId");
@@ -84,7 +79,6 @@ export class EastmoneyAdapter extends CodeAdapter {
     return this.deviceId;
   }
 
-  /** API Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: "*://mp.eastmoney.com/*",
@@ -134,7 +128,6 @@ export class EastmoneyAdapter extends CodeAdapter {
     }
   }
 
-  /** 从 cookie 读取 token */
   private async fetchToken(): Promise<void> {
     if (!this.runtime.getCookie) {
       throw new Error("Cookie API 不可用，请先登录东方财富");
@@ -159,11 +152,9 @@ export class EastmoneyAdapter extends CodeAdapter {
       await this.fetchToken();
       logger.info("Starting publish to eastmoney...");
 
-      // 1. 创建空草稿，获取 draft_id
       const draftId = await this.createDraft(article.title);
       logger.debug("Draft created:", draftId);
 
-      // 2. 处理图片（基于预处理后的 HTML）
       const content = await this.processImages(
         article.html || "",
         (src) => this.uploadImageByUrl(src),
@@ -173,7 +164,6 @@ export class EastmoneyAdapter extends CodeAdapter {
         },
       );
 
-      // 3. 更新草稿内容
       await this.updateDraft(draftId, article.title, content);
       logger.debug("Draft updated");
 
@@ -191,7 +181,6 @@ export class EastmoneyAdapter extends CodeAdapter {
     );
   }
 
-  /** 构造 API 参数 */
   private async buildParm(params: {
     draftid?: string;
     title: string;
@@ -225,7 +214,6 @@ export class EastmoneyAdapter extends CodeAdapter {
     ];
   }
 
-  /** 调用草稿 API */
   private async callDraftApi(parm: object[], draftId?: string): Promise<DraftResult> {
     const pageUrl = draftId
       ? `https://mp.eastmoney.com/collect/pc_article/index.html#/?id=${draftId}`
@@ -308,16 +296,13 @@ export class EastmoneyAdapter extends CodeAdapter {
     await this.callDraftApi(parm, draftId);
   }
 
-  /** URL 上传图片 */
   protected async uploadImageByUrl(src: string): Promise<ImageUploadResult> {
-    // data URI 使用二进制上传
     if (src.startsWith("data:")) {
       logger.debug("Detected data URI, using binary upload");
       const blob = await this.dataUriToBlob(src);
       return this.uploadImageBlob(blob);
     }
 
-    // 远程 URL 使用链接上传接口
     const response = await this.runtime.fetch(
       "https://gbapi.eastmoney.com/iimage/image/byLink?platform=",
       {
@@ -342,7 +327,6 @@ export class EastmoneyAdapter extends CodeAdapter {
     );
   }
 
-  /** 上传图片 Blob */
   private async uploadImageBlob(file: Blob): Promise<ImageUploadResult> {
     const ext = file.type.split("/")[1] || "png";
     const filename = `${Date.now()}.${ext}`;

@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildStyleMaterial, collectStyleReadings, formatTranscript, messagesFromEvents } from '../src/style-material.js'
 
-/** 一篇有正文的作品;默认已发布、没有未发布改动。 */
 function work(over = {}) {
   return {
     id: 'w1',
@@ -40,7 +39,6 @@ test('messagesFromEvents 只取用户与 AI 的文字,丢掉工具调用与系�
     { role: 'assistant', text: '改成先给结论。' },
     { role: 'user', text: '第二段再具体一点。' },
   ])
-  // 没有 content 的系统/空消息直接跳过
   assert.deepEqual(messagesFromEvents([{ type: 'user/message' }, null]), [])
 })
 
@@ -123,7 +121,6 @@ test('buildStyleMaterial 带上发布稿、发布后改动与创作对话;判断
   assert.match(material, /待确认规则「待确认规则」:少用形容词/)
   assert.match(material, /<material>/)
   assert.doesNotMatch(material, /预设腔|空稿/)
-  // 材料只给材料:指令、字段形状、卡名都归 skill 与工具,不再往 prompt 里塞散文(ADR 0028)
   assert.doesNotMatch(material, /门槛|writing_desk_add_rule|writing_desk_add_style|activate|风格卡名字/)
 })
 

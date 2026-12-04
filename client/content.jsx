@@ -1,6 +1,3 @@
-// 内容栏目(ADR 0023):只有两个页签——未发布 / 归档,页签就是页题。
-// 未发布是工作清单:一行一件,先看见「还有哪几篇没发出去」,按最近更新倒序。
-// 归档是作品集:已发布是事实,只有这里值得用杂志的仪式感(卷首主打 + 编号目录)。
 import React from 'react'
 import { hasUnpublishedChange, isArchived, PUBLICATION_LABEL, workHasText, workState, workTitle } from '../src/work.js'
 import { archiveWork, createWork, deleteWork, EMPTY_LIST, openWork, seenRevOf, setDesk, useDesk } from './desk.js'
@@ -10,7 +7,6 @@ import { relativeDay } from './util.js'
 
 const byUpdatedDesc = (a, b) => Date.parse(b.updatedAt ?? b.createdAt ?? 0) - Date.parse(a.updatedAt ?? a.createdAt ?? 0)
 
-/** 封面:作品自己的封面优先,没有就落回第一份来源素材的图。 */
 function coverOfWork(work) {
   const src = work.current?.cover?.src
   if (src) return src
@@ -20,14 +16,12 @@ function coverOfWork(work) {
   return null
 }
 
-/** 搜索只认标题与来源;胶囊名已经不在作品上,不拿来凑匹配。 */
 function matchesQuery(work, needle) {
   if (!needle) return true
   const fields = [workTitle(work), ...(work.sourceSnapshot ?? []).map(source => source.title)]
   return fields.some(value => String(value ?? '').toLowerCase().includes(needle))
 }
 
-/** 投递成功且带回执链接的那一行:归档卡据此给「去草稿箱」,没有就不出现。 */
 function draftUrlOf(work) {
   const rows = work.publication?.dispatches ?? []
   for (let index = rows.length - 1; index >= 0; index -= 1) {
@@ -42,7 +36,6 @@ function useWorks() {
   const settings = useDesk(s => s.settings)
   const query = useDesk(s => s.query).trim().toLowerCase()
   return React.useMemo(() => {
-    // 自动归档在发布时固化;当前开关只作为旧数据缺少快照时的回退。
     const flag = { autoArchive: settings?.autoArchive !== false }
     const all = [...works].sort(byUpdatedDesc)
     return {
@@ -87,7 +80,6 @@ function WorksTabs({ tab, counts, onChange }) {
   )
 }
 
-/** 搜索作用于当前页签;一件作品都没有时整个框不出现,免得给出打不出结果的入口。 */
 function WorksSearch({ query }) {
   return (
     <label className="md-search md-works-search">
@@ -107,7 +99,6 @@ function WorksSearch({ query }) {
   )
 }
 
-/** 归档卡上的两种注记:改过但没重新发布、以及还停在平台草稿箱里的那一趟。 */
 function ArchiveNotes({ work }) {
   const url = draftUrlOf(work)
   return (
@@ -131,7 +122,6 @@ function ArchiveNotes({ work }) {
   )
 }
 
-/** 未发布的一行:封面缩略 → 标题 → 状态与时间,右侧归档与删除悬浮显现(≤3 个操作不收菜单)。 */
 function WorkRow({ work, onDelete }) {
   const poster = coverOfWork(work)
   const title = workTitle(work) || t('（无标题）')
@@ -182,7 +172,6 @@ function WorkCard({ work, index }) {
       aria-label={t('打开作品《{title}》', { title })}
       onClick={open}
       onKeyDown={event => {
-        // 卡里还有外链与菜单:只有焦点在卡本身时才把回车当成打开
         if (event.target !== event.currentTarget) return
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
@@ -215,7 +204,6 @@ function WorkCard({ work, index }) {
   )
 }
 
-/** 最近更新的一篇占卷首主打位;状态、日期、来源与目录卡保持同一语义。 */
 function WorkFeature({ work }) {
   const poster = coverOfWork(work)
   const title = workTitle(work) || t('（无标题）')
@@ -296,7 +284,6 @@ function NoResults() {
   )
 }
 
-/** 未发布空态:先给「写一篇」(无来源的空作品直接进编辑器),再给「去灵感墙」。 */
 function EmptyUnpublished() {
   const write = async () => {
     const id = await createWork({})
@@ -319,7 +306,6 @@ function EmptyUnpublished() {
   )
 }
 
-/** 归档空态只说明这里会收到什么:发布是动作,不是这一页的待办。 */
 function EmptyArchive() {
   return (
     <div className="md-works-empty">
@@ -353,7 +339,6 @@ export function DeleteWorkDialog({ work, title = workTitle(work), onClose }) {
 
 export function ContentView() {
   useLang()
-  // 默认停在「未发布」:没发出去的那几篇才是这一页的活儿
   const [tab, setTab] = React.useState('unpublished')
   const [pendingDelete, setPendingDelete] = React.useState(null)
   const { unpublished, archive, search } = useWorks()

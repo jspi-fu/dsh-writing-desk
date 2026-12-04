@@ -1,4 +1,3 @@
-// 自媒体工作台迁移的领域测试:不启 HTTP,直接喂 state.json 形状的数据。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { migrateMediaDesk, summarizeMediaDesk } from '../src/migrate.js'
@@ -59,7 +58,6 @@ test('迁移条目:保留时间/状态/标签并重映射角度与读者;重复�
   assert.equal(quote.url, 'https://example.com/post')
   assert.equal(quote.media, null)
   assert.equal(quote.sample, false)
-  // 再跑一次:同源 id 已经存在,跳过
   const again = migrateMediaDesk(state, source(), { media, now: '2026-11-19T00:00:00.000Z', includeSamples: true })
   assert.deepEqual(again, { added: 0, skipped: 2, missingMedia: 0 })
   assert.equal(state.items.filter(item => item.id.startsWith('md-')).length, 2)

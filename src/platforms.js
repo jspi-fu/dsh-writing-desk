@@ -1,16 +1,6 @@
-// 平台清单的唯一来源:排期平台与桥投递适配器都是纯数据,Host 与 Client 半片
-// 共用这一份,改平台名单不用再跨文件同步(此前的三份副本已经收敛到这里)。
-// 自建站是动态目标,不在静态表里:扩展经本地助手上报 bridge/targets.json(ADR 0017)。
-// 不 import 任何模块:client 经 esbuild 打进浏览器,这里必须保持零依赖。
-
-/** 排期可选的平台(灵感/胶囊的 platform 字段取值)。 */
 export const PLATFORMS = ['公众号', '小红书', '知乎']
 
-// 一批回执必须放得进同一作品的最近投递记录（ADR 0031）。
 export const MAX_DISPATCH_TARGETS = 20
-
-// 平台与适配器 id 的映射:与 extension/packages/core/src/adapters/platforms 的
-// 内容适配器一致(20 个内容平台,排除 zip-download;xiaohongshu 为页面自动化草稿)。
 export const BRIDGE_ADAPTERS = {
   weixin: '公众号',
   zhihu: '知乎',

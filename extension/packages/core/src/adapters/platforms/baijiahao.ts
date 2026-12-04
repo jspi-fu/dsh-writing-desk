@@ -1,6 +1,3 @@
-/**
- * 百家号适配器
- */
 import { CodeAdapter, type ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 import type { PublishOptions } from '../types'
@@ -23,7 +20,6 @@ export class BaijiahaoAdapter extends CodeAdapter {
     capabilities: ['article', 'draft', 'image_upload'],
   }
 
-  /** 预处理配置: 百家号使用 HTML 格式 */
   readonly preprocessConfig = {
     outputFormat: 'html' as const,
   }
@@ -31,7 +27,6 @@ export class BaijiahaoAdapter extends CodeAdapter {
   private userInfo: BaijiahaoUserInfo | null = null
   private authToken: string = ''
 
-  /** 百家号 API 需要的 Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: '*://baijiahao.baidu.com/*',
@@ -99,7 +94,6 @@ export class BaijiahaoAdapter extends CodeAdapter {
 
       this.authToken = await this.fetchAuthToken()
 
-      // Use pre-processed HTML content directly
       let content = article.html || ''
 
       content = await this.processImages(

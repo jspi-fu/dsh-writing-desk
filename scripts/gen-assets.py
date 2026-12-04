@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""生成示例卡片用的程序化配图与循环视频，输出到 assets/。不依赖任何外部素材。"""
 import os
 import shutil
 import subprocess
@@ -10,7 +9,6 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets')
 os.makedirs(OUT, exist_ok=True)
-# macOS 系统字体是默认配方;其他平台用 WD_SONGTI / WD_DIDOT 指向等价字体,或干脆跳过绘制
 SONGTI = os.environ.get('WD_SONGTI', '/System/Library/Fonts/Supplemental/Songti.ttc')
 DIDOT = os.environ.get('WD_DIDOT', '/System/Library/Fonts/Supplemental/Didot.ttc')
 

@@ -1,9 +1,3 @@
-/**
- * 微信公众号后台编辑器页面 Content Script(ADR 0017)
- *
- * 只保留提取:通用提取器把公众号后台页交给这里。页面上的「同步助手」FAB 与
- * iframe 对话框已退役,收录入口在侧栏。
- */
 import { createLogger } from '../lib/logger'
 import { htmlToMarkdownNative } from '@wechatsync/core'
 import { preprocessContentString, cloneArticleContent } from '../lib/content-processor'
@@ -18,7 +12,6 @@ function isEditorPage(): boolean {
          (url.includes('action=edit') || url.includes('appmsg_edit'))
 }
 
-// Respond to popup's article extraction request
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === 'EXTRACT_ARTICLE' && isEditorPage()) {
     ;(async () => {
@@ -31,8 +24,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true
   }
 })
-
-// ── Article extraction (unchanged) ──
 
 async function extractArticle(): Promise<any | null> {
   try {
@@ -52,7 +43,6 @@ async function extractArticle(): Promise<any | null> {
 
     let content = ''
 
-    // Try iframe editor (UEditor)
     const frameSelectors = [
       '#ueditor_0', 'iframe[id^="ueditor"]',
       '.edui-editor iframe', 'iframe.edui-body-container',
@@ -68,10 +58,9 @@ async function extractArticle(): Promise<any | null> {
             break
           }
         }
-      } catch { /* cross-origin */ }
+      } catch {}
     }
 
-    // Try page containers
     if (!content) {
       const containerSelectors = ['.edui-body-container', '.rich_media_content', '#js_content', '.appmsg-edit-content']
       for (const sel of containerSelectors) {
@@ -83,7 +72,6 @@ async function extractArticle(): Promise<any | null> {
       }
     }
 
-    // Try API fetch
     const appmsgid = new URLSearchParams(window.location.search).get('appmsgid')
     if (appmsgid && (!content || !title)) {
       const article = await fetchArticleByApi(appmsgid)
@@ -92,7 +80,6 @@ async function extractArticle(): Promise<any | null> {
 
     if (!title || !content) return null
 
-    // Cover
     const coverSelectors = ['.appmsg_thumb img', '.js_cover img', '.cover-img img', '.appmsg_thumb_wrap img']
     let cover = ''
     for (const sel of coverSelectors) {
@@ -100,7 +87,6 @@ async function extractArticle(): Promise<any | null> {
       if (img?.src && !img.src.includes('data:')) { cover = img.src; break }
     }
 
-    // Summary
     const digestSelectors = ['[name="digest"]', '#digest', 'textarea.digest', '.appmsg_desc textarea']
     let summary = ''
     for (const sel of digestSelectors) {

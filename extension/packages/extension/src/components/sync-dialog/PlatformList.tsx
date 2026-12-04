@@ -13,10 +13,6 @@ interface PlatformListProps {
   selectedPlatforms: string[]
 }
 
-/**
- * 投递进度列表(ADR 0017):只呈现工作台任务选中的平台,不再有勾选/全选。
- * 进度与结果仍按 PlatformList 的既有分层渲染。
- */
 export function PlatformList({
   platforms,
   status,
@@ -26,13 +22,11 @@ export function PlatformList({
 }: PlatformListProps) {
   const { t } = useI18n()
   const isSyncing = status === 'syncing'
-  // 完成/失败/取消都是终态，共用完成态的汇总头部和结果行渲染
   const isFinished = status === 'completed' || status === 'failed' || status === 'cancelled'
 
   const successCount = results.filter(r => r.success).length
   const failedCount = results.filter(r => !r.success).length
 
-  // 按阶段加权计算进度：只同步一个平台时，完成前也能看到在推进，而不是一直停在 0%
   const stageWeight = (id: string) => {
     if (results.some(r => r.platform === id)) return 1
     const p = platformProgress.get(id)
@@ -53,7 +47,6 @@ export function PlatformList({
 
   return (
     <div className="space-y-2">
-      {/* Header */}
       <div className="flex items-center justify-between px-1">
         {isSyncing && (
           <>
@@ -87,7 +80,6 @@ export function PlatformList({
         )}
       </div>
 
-      {/* Progress bar (syncing only) */}
       {isSyncing && selectedPlatforms.length > 0 && (
         <div className="h-1 bg-muted rounded-full overflow-hidden">
           <div
@@ -97,7 +89,6 @@ export function PlatformList({
         </div>
       )}
 
-      {/* Platform rows */}
       <div className="space-y-0.5">
         {visiblePlatforms.map(platform => {
           const result = results.find(r => r.platform === platform.id)
@@ -119,8 +110,6 @@ export function PlatformList({
     </div>
   )
 }
-
-// ── Single platform row ──
 
 function PlatformRow({
   platform,
@@ -176,8 +165,6 @@ function PlatformRow({
   )
 }
 
-// ── Left indicator (spinner / check / x) ──
-
 function RowIndicator({
   isWaiting,
   isInProgress,
@@ -202,13 +189,10 @@ function RowIndicator({
     return <Loader2 className="w-4 h-4 animate-spin text-primary flex-shrink-0" strokeWidth={1.6} />
   }
   if (isWaiting) {
-    // 等待中的呼吸环:与终态的结果图标靠动效区分
     return <div className="w-4 h-4 rounded-full border-2 border-muted-foreground/50 animate-pulse flex-shrink-0" />
   }
   return <div className="w-4 h-4 rounded-full border-2 border-border flex-shrink-0" />
 }
-
-// ── Right side info (stage / link / error) ──
 
 function RowInfo({
   isWaiting,
@@ -225,7 +209,6 @@ function RowInfo({
 }) {
   const { t } = useI18n()
 
-  // Done
   if (result) {
     if (result.success && result.postUrl) {
       return (
@@ -249,7 +232,6 @@ function RowInfo({
     }
     if (!result.success) {
       return (
-        // 失败原因是关键诊断,行内完整给出,不藏进 hover
         <span className="text-xs text-status-danger text-right flex-shrink-0 min-w-0">
           {translateAdapterError(result.error) || t('失败')}
         </span>
@@ -258,7 +240,6 @@ function RowInfo({
     return <span className="text-xs text-status-published flex-shrink-0">{t('完成')}</span>
   }
 
-  // In progress
   if (isInProgress && progress) {
     const stageText = {
       starting: t('准备中'),
@@ -288,12 +269,10 @@ function RowInfo({
     )
   }
 
-  // 终态但未执行（取消/失败时未跑到的平台）
   if (isSkipped) {
     return <span className="text-xs text-muted-foreground flex-shrink-0">{t('未执行')}</span>
   }
 
-  // Waiting
   if (isWaiting) {
     return <span className="text-xs text-muted-foreground flex-shrink-0">{t('等待中')}</span>
   }

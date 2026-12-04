@@ -1,10 +1,7 @@
-// 风格:把一个人的写法固定成一张卡。写回会话与风格源文件都经 styleToVoice 变成写作要求。
 import { currentLang } from './i18n.js'
 
-/** 把风格卡变成写作要求。 */
 export function styleToVoice(style) {
   if (!style) return ''
-  // 这段也会写进导出的 Skill 文件，英文界面时用英文标签
   const en = currentLang() === 'en'
   const [overall, tone, sentences, opening, structure, logic, story, flow, words, avoid, samples, sep] = en
     ? ['Overall: ', 'Tone: ', 'Sentences: ', 'Opening: ', 'Structure: ', 'Reasoning: ', 'Storytelling: ', 'Transitions: ', 'Go-to words: ', 'Never: ', 'Sample lines (study the rhythm, write your own):', ', ']
@@ -21,7 +18,6 @@ export function styleToVoice(style) {
     style.words?.length && `${words}${style.words.join(sep)}`,
     style.avoid?.length && `${avoid}${style.avoid.join(sep)}`,
     style.samples?.length && `${samples}\n${style.samples.map(row => `- ${row}`).join('\n')}`,
-    // 风格文件里字段之外的手写散文：原样交给模型，不去解释它。
     Array.isArray(style.prose) && style.prose.length && style.prose.join('\n'),
   ]
   return lines.filter(Boolean).join('\n')

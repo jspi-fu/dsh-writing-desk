@@ -22,7 +22,6 @@ test('index.json：官方校验器接受，安装地址指向 npm 上的 dsh-wri
   const [plugin] = parsed.plugins
   assert.equal(plugin.name, 'dsh-writing-desk')
   const [version] = plugin.versions
-  // 版本号每次发版都会变，这里只认格式
   assert.match(marketInstallTarget(plugin.name, version).spec, /^dsh-writing-desk@\d+\.\d+\.\d+$/)
 })
 

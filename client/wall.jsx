@@ -1,6 +1,3 @@
-// 灵感墙:按参考项目 StashDock 的货架重做(C 路线:参考骨架 + 稿面衬线 + 四色状态点)。
-// 从上到下:搜索 + 排序 / 缩略图那排(按排期先后,未排期的接在后面) / 卡片货架 / 类型切换 + 标签抽屉 + 新建。
-// 卡片点击是编辑,黑胶囊是创作入口;多选走封面左上圆钮,不再依赖右键。
 import React from 'react'
 import { Card, openCapture } from './card.jsx'
 import { CapsuleCard } from './capsule.jsx'
@@ -15,7 +12,6 @@ import { capsuleMembers, categoryOf, isIdea, itemIcon, posterOf } from './util.j
 const CATEGORY_OPTIONS = [{ value: 'all', label: '全部' }, { value: 'note', label: '笔记' }, { value: 'file', label: '文件' }, { value: 'link', label: '链接' }]
 const SORT_OPTIONS = [{ value: 'new', label: '最近添加' }, { value: 'old', label: '最早添加' }, { value: 'title', label: '按标题' }]
 
-/** 一面墙共用的筛选口径:分类、标签、搜索词三者叠加(AND)。 */
 function makeFilter({ category, tag, query }) {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   return (item) => {
@@ -27,7 +23,6 @@ function makeFilter({ category, tag, query }) {
   }
 }
 
-/** 缩略图:胶囊画四格底片,灵感画封面或类型图标。 */
 function Thumb({ entry }) {
   if (entry.type === 'capsule') {
     return (
@@ -46,9 +41,6 @@ function Thumb({ entry }) {
   return <span className={`md-rail-glyph is-${categoryOf(entry.item)}`} aria-hidden="true"><Icon name={itemIcon(entry.item)} size={15} /></span>
 }
 
-/** 第二行:邮票风格的缩略图。跟排期界面一个口径——已排期的按日期先后排在前面,
- * 没排期的接在后面;整体分为「本周 / 其余已排期 / 未排期」三段。
- * 左右可滑,两侧渐隐提示到头;悬停出箭头,键盘切到哪张就把它滚到正中。 */
 function ThumbRail({ entries, cuts, onOpen, total }) {
   const scroll = React.useRef(null)
   const groups = [
@@ -81,7 +73,6 @@ function ThumbRail({ entries, cuts, onOpen, total }) {
     el.scrollBy({ left: direction * Math.max(200, Math.round(el.clientWidth * 0.8)), behavior: 'smooth' })
   }
 
-  // 键盘切换时把当前缩略图完整滚出来并居中,两侧自然留出箭头的位置
   const reveal = (node) => {
     const el = scroll.current
     if (!el || !node) return
@@ -104,7 +95,6 @@ function ThumbRail({ entries, cuts, onOpen, total }) {
     if (event.target.classList?.contains('md-rail')) reveal(event.target)
   }
 
-  // 箭头只在悬停时露面;鼠标还停在箭头上时先变灰禁用,移开再一起消失
   const arrow = (side) => {
     const disabled = side === 'left' ? !edges.left : !edges.right
     const shown = hover === side || (side === 'left' ? edges.left : edges.right)
@@ -172,9 +162,6 @@ function ThumbRail({ entries, cuts, onOpen, total }) {
   )
 }
 
-/** 标签筛选:锚在底栏按钮上的小面板,单选、带计数;行尾在 hover/聚焦时直接显示重命名与删除。
- * 与参考项目 StashDock 的 ShelfTagFilter 同一套信息(All tags + 每项计数 + 勾),
- * 但这里从按钮上方展开,不覆盖下半屏。 */
 function TagFilter({ shelf, total }) {
   const open = useDesk(s => s.wallTagsOpen)
   const tag = useDesk(s => s.tagFilter)
@@ -240,7 +227,6 @@ function TagFilter({ shelf, total }) {
   )
 }
 
-/** 多选条:挂在底栏上方,和参考项目的选择条同一组动作。 */
 function SelectionBar({ selection, allItems, allCapsules }) {
   const [confirming, setConfirming] = React.useState(false)
   const pickedItems = selection.items
@@ -316,7 +302,6 @@ export function Wall() {
 
   const matches = React.useMemo(() => makeFilter({ category, tag, query }), [category, tag, query])
 
-  // 墙面上的两种卡:灵感与胶囊(成员不再单独出现,被并入胶囊的灵感不重复计数)
   const entries = React.useMemo(() => {
     const list = []
     for (const item of items) {
@@ -341,12 +326,10 @@ export function Wall() {
 
   const allItemsIds = entries.filter(entry => entry.type === 'item').map(entry => entry.id)
   const allCapsuleIds = entries.filter(entry => entry.type === 'capsule').map(entry => entry.id)
-  // 缩略图那排固定按排期先后走,不跟墙上的排序
   const rail = React.useMemo(() => railOrder(entries), [entries])
   const shelf = React.useMemo(() => entryTagShelf(entries), [entries])
   const openEntry = (entry) => { if (entry.type === 'capsule') openCapsule(entry.id); else openItem(entry.id) }
 
-  // 卡到卡:把一张灵感拖到另一张上就合成胶囊,和「多选后点合成胶囊」是同一个 op
   const [mergeOver, setMergeOver] = React.useState(null)
   const hasItemDrag = (event) => Array.from(event.dataTransfer?.types ?? []).includes('application/x-writing-desk-items')
   const mergeProps = (entry) => {
@@ -370,7 +353,7 @@ export function Wall() {
         try {
           const parsed = JSON.parse(event.dataTransfer.getData('application/x-writing-desk-items'))
           if (Array.isArray(parsed)) ids = parsed.filter(id => typeof id === 'string')
-        } catch { /* 来源没按约定写数据,就当没拖 */ }
+        } catch {  }
         const fresh = ids.filter(id => id !== entry.item.id)
         if (!fresh.length) return
         dispatchOps([{ op: 'add_capsule', itemIds: [entry.item.id, ...fresh] }], { label: t('合成胶囊') }).then(clearSelection)
@@ -378,7 +361,6 @@ export function Wall() {
     }
   }
 
-  // 框选:从墙面的空白处按下拖动,碰到哪张卡就选哪张(按住 Shift 追加)。
   const wallRef = React.useRef(null)
   const bandCleanup = React.useRef(null)
   React.useEffect(() => () => bandCleanup.current?.(), [])

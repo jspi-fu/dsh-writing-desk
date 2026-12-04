@@ -1,15 +1,10 @@
-// 收下：把剪贴板里的文件、从系统拖进来的文件或一段文字直接变成灵感，不弹编辑界面。
-// 落点决定去向：拖到日历某天即排那天，拖进胶囊浮层即成成员，落到别处即新建在灵感墙。
 import { dispatchOps, getDesk, previewUrl, report, toast, uploadFile } from './desk.js'
 import { t } from './i18n.js'
 import { fileTitle, fmtDate } from './util.js'
 import { nextSlot } from './schedule-time.js'
 
-// 去重键：文件名 + 字节数 + 修改时间三项全对才算同一份文件。
-// 墙面数据不存后两项，所以登记表留在浏览器里；超出条数就丢最早的。
 const TAKEN_KEY = 'writing-desk-taken'
 const TAKEN_MAX = 500
-// 剪贴板里的位图没有真文件名（浏览器给 image.png 这种），也就没法用它判重
 const SCREENSHOT_NAME = /^image\.(png|jpe?g|webp|gif)$/i
 
 
@@ -31,14 +26,13 @@ function writeTaken(map) {
   const trimmed = keys.length > TAKEN_MAX ? keys.slice(keys.length - TAKEN_MAX) : keys
   const next = {}
   for (const key of trimmed) next[key] = map[key]
-  try { localStorage.setItem(TAKEN_KEY, JSON.stringify(next)) } catch { /* 隐私模式等存不进就少一层去重 */ }
+  try { localStorage.setItem(TAKEN_KEY, JSON.stringify(next)) } catch {  }
 }
 
 function atSlot(day) {
   return nextSlot(new Date(), day).toISOString()
 }
 
-// 截图没有文件名，用「粘贴的截图 HH:MM」当标题；同一分钟多张加序号
 function screenshotTitle(offset) {
   const now = new Date()
   const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
@@ -48,10 +42,6 @@ function screenshotTitle(offset) {
   return same ? `${base} (${same + 1})` : base
 }
 
-/**
- * 收下一批文件。origin 只影响标题（paste 的位图叫截图），
- * day 把新灵感直接排到那天 09:00，capsuleId 让新灵感直接成为胶囊成员。
- */
 export async function takeInFiles(files, { origin = 'drop', day = null, capsuleId = null } = {}) {
   const list = [...(files ?? [])].filter(Boolean)
   if (!list.length) return []
@@ -116,7 +106,6 @@ export async function takeInFiles(files, { origin = 'drop', day = null, capsuleI
   return ids
 }
 
-/** 收下一段文字：单个 URL 收成链接卡，其余收成笔记。 */
 export async function takeInText(text) {
   const value = String(text ?? '').trim()
   if (!value) return null
@@ -134,10 +123,6 @@ export async function takeInText(text) {
   return dispatchOps([{ op: 'add_item', kind: 'note', body: value, contentOrigin: 'user' }], { label: t('收下') })
 }
 
-/**
- * 在工作台根节点上接窗口级的粘贴与拖入。
- * 焦点在输入框且有文字时让给输入框；日历、胶囊浮层、托盘自己处理过的落点（preventDefault）不再接。
- */
 export function attachTakeIn(root) {
   if (!root) return () => {}
   const typing = () => {
@@ -145,7 +130,6 @@ export function attachTakeIn(root) {
     return Boolean(el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable))
   }
   const hasFiles = (dataTransfer) => Array.from(dataTransfer?.types ?? []).includes('Files')
-  // 舞台不一定填满页面：没聚焦时粘贴事件的 target 是 body，不能因此当成「在舞台外」
   const inside = (node) => !node || node === document || node === document.body || node === document.documentElement || root.contains(node)
   const clearDrop = () => root.classList.remove('is-dropping')
 

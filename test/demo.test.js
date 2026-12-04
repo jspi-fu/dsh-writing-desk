@@ -56,7 +56,6 @@ test('buildSeed 首次自动包含完整 demo、两种作品状态、整体排�
   }
 
   assert.deepEqual(demo.works.map(workState).sort(), ['draft', 'published', 'published'])
-  // 已发布的示例都带着冻结稿(ADR 0023):投递成功那篇也一样,归档页据此判断有没有改动
   for (const work of demo.works.filter(row => workState(row) === 'published')) assert.ok(work.published, `${work.id} 有冻结稿`)
   for (const work of demo.works) {
     for (const field of ['title', 'coverText', 'article']) assert.ok(work.current[field].trim(), `${work.id}.${field}`)

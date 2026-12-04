@@ -1,4 +1,3 @@
-// 版本检查：比版本号、registry 挂了换镜像、结果按 TTL 缓存。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createVersionCheck, currentVersion, isNewerRelease, parseVersion } from '../src/version.js'

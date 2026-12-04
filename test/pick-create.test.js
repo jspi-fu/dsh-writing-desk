@@ -42,7 +42,6 @@ test('pickCommit：高亮项 > 完全同名复用 > 部分命中仍新建 > 空�
   assert.equal(pickCommit('测试', partial, 0, nameOf).kind, 'pick')
   assert.equal(pickCommit('测试', partial, 0, nameOf).name, '测试腔')
 
-  // 没按上下键：部分命中不自动套用候选名，直接建输入的名字
   const create = pickCommit('测试', partial, -1, nameOf)
   assert.deepEqual(create, { kind: 'create', name: '测试' })
 

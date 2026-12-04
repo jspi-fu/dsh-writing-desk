@@ -1,8 +1,3 @@
-/**
- * NM 传输模块接口级测试:只走 request/setWatched/getStatus/事件订阅接口,
- * 通过注入假 NM host 驱动(不打实现内部,不戳私有字段)。
- * 覆盖:15s 超时路径、长端口断线重连与归零清理、事件订阅、状态缓存。
- */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NativeTransport, type NativeMessagingHost } from '../src/bridge/transport'
 
@@ -24,7 +19,6 @@ function makePort() {
   return port
 }
 
-// 假 NM host:sendNativeMessage/connectNative 都可断言;lastError 沿用 chrome 约定
 function makeHost(handler: NativeHandler = () => {}) {
   return {
     sendNativeMessage: vi.fn((_hostName: string, request: any, callback: (response?: any) => void) => {
@@ -54,7 +48,6 @@ describe('NM transport:短请求', () => {
     vi.advanceTimersByTime(15_000)
     await assertion
     expect(transport.getLastError()).toContain('超时')
-    // 超时后迟到的助手响应被 settled 挡住,不改写错误状态
     callbacks[0]?.({ ok: true })
     expect(transport.getLastError()).toContain('超时')
   })
@@ -84,7 +77,6 @@ describe('NM transport:长端口', () => {
     transport.setWatched(true)
     expect(host.connectNative).toHaveBeenCalledTimes(1)
     expect(host.connectNative).toHaveBeenCalledWith('app.dswritesync.plugin')
-    // 助手只在收到 connect 握手后才进入长端口模式(推事件帧)
     expect(activePort.postMessage).toHaveBeenCalledWith({ method: 'connect' })
     transport.setWatched(true)
     expect(host.connectNative).toHaveBeenCalledTimes(1)
@@ -101,10 +93,8 @@ describe('NM transport:长端口', () => {
     transport.setWatched(true)
     activePort.die()
     expect(transport.isConnected()).toBe(false)
-    // 面板还开着:5 秒重连计时到点拉起新端口
     vi.advanceTimersByTime(5_000)
     expect(host.connectNative).toHaveBeenCalledTimes(2)
-    // 归零断开:重连计时器被清理,时间推进也不再拉起
     activePort.die()
     transport.setWatched(false)
     vi.advanceTimersByTime(60_000)
@@ -139,7 +129,6 @@ describe('NM transport:长端口', () => {
     expect(status.dshActive).toBe(true)
     activePort.emit({ event: 'heartbeat', dshActive: false })
     expect((await transport.getStatus()).dshActive).toBe(false)
-    // 旧助手的心跳帧没有 dshActive 字段:保持原值,不误翻
     activePort.emit({ event: 'heartbeat' })
     expect((await transport.getStatus()).dshActive).toBe(false)
   })

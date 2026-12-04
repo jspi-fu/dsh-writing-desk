@@ -1,9 +1,3 @@
-/**
- * DOM 预处理页面
- *
- * 当没有可用的 http/https tab 时，Service Worker 创建此页面的临时 tab 做 DOM 预处理。
- * 处理完后 tab 自动关闭。
- */
 import { preprocessForPlatform, preprocessContentDOM, type PreprocessResult } from '../lib/content-processor'
 import { htmlToMarkdownNative, type PreprocessConfig } from '@wechatsync/core'
 

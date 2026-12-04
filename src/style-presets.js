@@ -1,5 +1,3 @@
-// 风格预设：按博主类型分板块，开箱即用。用户可以直接改，也可以抓自己的账号生成专属风格。
-/** 六张色纸：风格的「身份色」。值取自 DESIGN.md 的 tone-* 登记，不新增品牌色。 */
 export const STYLE_TONES = [
   { id: 'tone-0', name: '暖橙', paper: '#f6e2d5' },
   { id: 'tone-1', name: '雾蓝', paper: '#dfe7fb' },
@@ -13,7 +11,6 @@ export const STYLE_TONE_IDS = STYLE_TONES.map(row => row.id)
 
 export const STYLE_CATEGORIES = ['科技数码', '旅行探店', 'Vlog 生活', '观点认知', '干货教程', '种草测评', '情感故事', '热点资讯']
 
-// 分类图标：键与 STYLE_CATEGORIES 一一对应，值是 lucide 图标名，前端按名字渲染。
 export const STYLE_CATEGORY_ICONS = {
   '科技数码': 'cpu',
   '旅行探店': 'map-pin',
@@ -133,7 +130,6 @@ export const STYLE_PRESETS = [
   },
 ]
 
-/** 预设的英文版，字段和中文一一对应；id、分类和图标两种语言共用。 */
 const PRESET_EN = {
   ai_tech: {
     name: 'AI tech creator', summary: 'Turns complex tech into one analogy you can follow, then tells you why it matters to you.',
@@ -242,15 +238,8 @@ const PRESET_EN = {
   },
 }
 
-/** 预设里随语言变化的字段。分类是界面用来分组的键，保持中文。 */
 export const PRESET_TEXT_FIELDS = ['name', 'summary', 'tone', 'sentences', 'opening', 'structure', 'words', 'avoid', 'samples', 'source']
 
-/**
- * 某个预设在指定语言下的文字。
- * @param {string} id - 预设 id，带不带 preset_ 前缀都行。
- * @param {'zh'|'en'} lang - 语言。
- * @returns {object|null} 只含文字字段；不是内置预设时返回 null。
- */
 export function presetText(id, lang) {
   const key = String(id).replace(/^preset_/, '')
   const row = STYLE_PRESETS.find(entry => entry.id === key)
@@ -265,12 +254,10 @@ export function seedPresets(lang = 'zh') {
   return STYLE_PRESETS.map(row => ({ ...row, id: `preset_${row.id}`, source: '预设', preset: true, createdAt: DATE, ...(lang === 'en' ? presetText(row.id, 'en') : {}) }))
 }
 
-/** 旧版的三个模板换成新预设，正在用的也跟着换。 */
 const OLD_TEMPLATES = { seed_style_calm: 'preset_business', seed_style_story: 'preset_story', seed_style_sharp: 'preset_career' }
 
 export const PRESET_VERSION = 2
 
-/** 预设 v1 自己的 emoji：只有图标还是它，才说明用户没动过，可以换成 lucide 名。 */
 const LEGACY_EMOJI = {
   ai_tech: '🤖', gadget: '📱', travel: '✈️', food: '🍜',
   vlog: '🎬', home: '🏡', reading: '📚', career: '💼',
@@ -283,8 +270,6 @@ export function migratePresets(state) {
   const kept = (state.styles ?? []).filter(row => !(row.id in OLD_TEMPLATES))
   const known = new Set(kept.map(row => row.id))
   state.styles = [...kept, ...seedPresets(state.sampleLang).filter(row => !known.has(row.id))]
-  // v2：预设图标从 emoji 换成 lucide 名。只换仍是这一档预设原始 emoji 的行：
-  // 用户自己挑过的图标（包括换成了另一个 emoji）是用户的决定，迁移不该覆盖它。
   for (const row of state.styles) {
     if (!row.preset) continue
     const id = String(row.id).replace(/^preset_/, '')

@@ -21,7 +21,6 @@ function useConnectionState(): ConnectionState {
   const [state, setState] = useState<ConnectionState>('unknown')
 
   useEffect(() => {
-    // 面板打开期间开 NM 长端口(ADR 0012):投递与收录回执近实时,离开时归还
     chrome.runtime.sendMessage({ type: 'BRIDGE_WATCH_START' }).catch(() => {})
     let mounted = true
     const poll = async () => {
@@ -30,7 +29,6 @@ function useConnectionState(): ConnectionState {
         if (!mounted || !response || response.error) return
         setState(response.connected ? 'on' : response.paired ? 'waiting' : 'off')
       } catch {
-        // 桥状态轮询失败不打断面板
       }
     }
     void poll()
@@ -48,7 +46,6 @@ function useConnectionState(): ConnectionState {
 function ConnectionStatus() {
   const { t } = useI18n()
   const state = useConnectionState()
-  // 词汇与设置页同一组:未配对 / 连接中 / 已连接,同一时刻全应用只有一个说法
   const label = state === 'unknown'
     ? t('检查中')
     : state === 'on'
@@ -73,10 +70,6 @@ function ConnectionStatus() {
   )
 }
 
-/**
- * Side-panel shell: brand header, connection state, settings gear and the four
- * top-level tabs. Settings lives behind the gear instead of taking a tab.
- */
 export function AppShell() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -90,8 +83,6 @@ export function AppShell() {
     document.title = `${pageName} · DSH创作助手`
   }, [pageName])
 
-  // The FAB used to ask the service worker to open /sync; older storage may
-  // still hold that path. Normalise it to the dispatch route.
   const normalizeRoute = (route: unknown): string | null => {
     if (typeof route !== 'string' || !route.startsWith('/')) return null
     return route === '/sync' || route === '/history' ? '/dispatch' : route
@@ -107,7 +98,6 @@ export function AppShell() {
           navigate(route, { replace: true })
         }
       } catch {
-        // 路由恢复失败不影响面板默认页
       }
     })()
 
@@ -124,7 +114,6 @@ export function AppShell() {
 
   return (
     <div className="flex h-full flex-col bg-background text-foreground">
-      {/* 浏览器侧栏标题栏已有品牌,页内不再重复:一行放下切换栏 + 连接状态 + 设置 */}
       <header className="flex flex-none items-center gap-1.5 border-b border-border/70 px-2.5 py-2.5">
         <nav className="flex min-w-0 flex-1 rounded-xl bg-muted p-0.5">
           {tabs.map(tab => (

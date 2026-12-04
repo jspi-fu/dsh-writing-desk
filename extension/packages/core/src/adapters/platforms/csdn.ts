@@ -1,6 +1,3 @@
-/**
- * CSDN 适配器
- */
 import { CodeAdapter, type ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 import type { PublishOptions } from '../types'
@@ -23,18 +20,15 @@ export class CSDNAdapter extends CodeAdapter {
     capabilities: ['article', 'draft', 'image_upload'],
   }
 
-  /** 预处理配置: CSDN 使用 Markdown 格式 */
   readonly preprocessConfig = {
     outputFormat: 'markdown' as const,
   }
 
   private userInfo: CSDNUserInfo | null = null
 
-  // CSDN API 签名密钥
   private readonly API_KEY = '203803574'
   private readonly API_SECRET = '9znpamsyl2c7cdrr9sas0le9vbc3r6ba'
 
-  /** CSDN API 需要的 Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: '*://bizapi.csdn.net/*',
@@ -64,7 +58,6 @@ export class CSDNAdapter extends CodeAdapter {
 
   async checkAuth(): Promise<AuthResult> {
     try {
-      // 使用带签名的 API
       const apiPath = '/blog-console-api/v3/editor/getBaseInfo'
       const headers = await this.signRequest(apiPath, 'GET')
 
@@ -110,9 +103,6 @@ export class CSDNAdapter extends CodeAdapter {
     }
   }
 
-  /**
-   * 生成 UUID
-   */
   private createUuid(): string {
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
       const r = Math.random() * 16 | 0
@@ -121,9 +111,6 @@ export class CSDNAdapter extends CodeAdapter {
     })
   }
 
-  /**
-   * HMAC-SHA256 签名 (使用 Web Crypto API)
-   */
   private async hmacSha256(message: string, secret: string): Promise<string> {
     const encoder = new TextEncoder()
     const keyData = encoder.encode(secret)
@@ -139,7 +126,6 @@ export class CSDNAdapter extends CodeAdapter {
 
     const signature = await crypto.subtle.sign('HMAC', cryptoKey, messageData)
 
-    // 转换为 Base64
     const bytes = new Uint8Array(signature)
     let binary = ''
     for (let i = 0; i < bytes.byteLength; i++) {
@@ -148,15 +134,9 @@ export class CSDNAdapter extends CodeAdapter {
     return btoa(binary)
   }
 
-  /**
-   * 生成 CSDN API 签名
-   * 签名格式: METHOD\nAccept\nContent-MD5\nContent-Type\n\nHeaders\nPath
-   */
   private async signRequest(apiPath: string, method: 'GET' | 'POST' = 'POST'): Promise<Record<string, string>> {
     const nonce = this.createUuid()
 
-    // GET: 没有 Content-Type，所以那一行为空
-    // POST: Content-Type 为 application/json
     const signStr = method === 'GET'
       ? `GET\n*/*\n\n\n\nx-ca-key:${this.API_KEY}\nx-ca-nonce:${nonce}\n${apiPath}`
       : `POST\n*/*\n\napplication/json\n\nx-ca-key:${this.API_KEY}\nx-ca-nonce:${nonce}\n${apiPath}`
@@ -184,7 +164,6 @@ export class CSDNAdapter extends CodeAdapter {
     return this.withHeaderRules(this.HEADER_RULES, async () => {
       logger.info('Starting publish...')
 
-      // 1. 确保已登录
       if (!this.userInfo) {
         const auth = await this.checkAuth()
         if (!auth.isAuthenticated) {
@@ -192,10 +171,8 @@ export class CSDNAdapter extends CodeAdapter {
         }
       }
 
-      // Use pre-processed markdown content directly
       let markdown = article.markdown || ''
 
-      // Process images in markdown
       markdown = await this.processImages(
         markdown,
         (src) => this.uploadImageByUrl(src),
@@ -205,10 +182,8 @@ export class CSDNAdapter extends CodeAdapter {
         }
       )
 
-      // Get HTML content (CSDN API needs both markdown and HTML)
       const htmlContent = article.html || ''
 
-      // Generate signature and save article
       const apiPath = '/blog-console-api/v3/mdeditor/saveArticle'
       const headers = await this.signRequest(apiPath)
 
@@ -225,7 +200,7 @@ export class CSDNAdapter extends CodeAdapter {
             readType: 'public',
             level: 0,
             tags: '',
-            status: 2, // 草稿
+            status: 2,
             categories: '',
             type: 'original',
             original_link: '',
@@ -269,13 +244,8 @@ export class CSDNAdapter extends CodeAdapter {
     }))
   }
 
-  /**
-   * 通过 Blob 上传图片（覆盖基类方法）
-   * 需要设置动态请求头规则以支持扩展桥调用
-   */
   async uploadImage(file: Blob, _filename?: string): Promise<string> {
     return this.withHeaderRules(this.HEADER_RULES, async () => {
-      // 转为 data URI 然后调用 uploadImageByUrl
       const dataUri = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader()
         reader.onload = () => resolve(reader.result as string)
@@ -287,22 +257,16 @@ export class CSDNAdapter extends CodeAdapter {
     })
   }
 
-  /**
-   * 通过 URL 上传图片
-   */
   protected async uploadImageByUrl(src: string): Promise<ImageUploadResult> {
-    // 1. 下载图片
     const imageResponse = await fetch(src)
     if (!imageResponse.ok) {
       throw new Error('图片下载失败: ' + src)
     }
     const imageBlob = await imageResponse.blob()
 
-    // 2. 获取文件扩展名
     const ext = src.split('.').pop()?.toLowerCase()?.split('?')[0] || 'jpg'
     const validExt = ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext) ? ext : 'jpg'
 
-    // 3. 获取上传签名 (新 API: bizapi.csdn.net)
     const apiPath = '/resource-api/v1/image/direct/upload/signature'
     const headers = await this.signRequest(apiPath, 'POST')
 
@@ -353,7 +317,6 @@ export class CSDNAdapter extends CodeAdapter {
     const uploadData = signatureData.data
     const customParam = uploadData.customParam
 
-    // 4. 上传到华为云 OBS
     const formData = new FormData()
     formData.append('key', uploadData.filePath)
     formData.append('policy', uploadData.policy)

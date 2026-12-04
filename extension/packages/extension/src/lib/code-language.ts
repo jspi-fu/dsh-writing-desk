@@ -1,4 +1,3 @@
-/** 从 pre/code 的 class 或 data-lang 中提取语言标识。 */
 export function detectCodeLang(pre: Element): string | null {
   const elements = [pre, pre.querySelector('code')].filter(Boolean) as Element[]
 

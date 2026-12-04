@@ -56,7 +56,6 @@ function Switch({ checked, label, onChange }: { checked: boolean; label: string;
       aria-checked={checked}
       aria-label={label}
       onClick={onChange}
-      // 18px 控件纪律(ADR 0010):全高黑药丸太重,收窄轨道与滑块的比例
       className={cn(
         'relative h-5 w-9 flex-shrink-0 rounded-full transition-colors',
         checked ? 'bg-primary' : 'bg-muted-foreground/30'
@@ -72,10 +71,6 @@ function Switch({ checked, label, onChange }: { checked: boolean; label: string;
   )
 }
 
-/**
- * Shared settings page, reached from the header gear. Capture and sync both
- * read the same preferences.
- */
 export function SettingsPage() {
   const { t, preference, setPreference } = useI18n()
   const [view, setView] = useState<'main' | 'platforms'>('main')
@@ -116,7 +111,6 @@ export function SettingsPage() {
       }
     )
 
-    // 先渲染缓存，再等登录态检查回包
     chrome.storage.local.get('platformListCache', result => {
       if (result.platformListCache?.length) {
         setAllPlatforms(prev => prev.length ? prev : result.platformListCache
@@ -140,7 +134,6 @@ export function SettingsPage() {
     )
   }, [])
 
-  // 设置页打开期间开长端口并轮询状态;离开时归还引用计数
   useEffect(() => {
     chrome.runtime.sendMessage({ type: 'BRIDGE_WATCH_START' })
     const interval = setInterval(refreshBridgeStatus, 3000)
@@ -185,7 +178,6 @@ export function SettingsPage() {
     chrome.storage.local.set({ [HIDDEN_PLATFORMS_KEY]: Array.from(all) }).then(refreshTargets)
   }
 
-  // 按当前列表过滤计算，避免 hiddenPlatforms 含已下线平台时计数偏小甚至为负
   const shownCount = allPlatforms.filter(p => !hiddenPlatforms.has(p.id)).length
 
   const connectionStatus = !bridgeStatus.paired

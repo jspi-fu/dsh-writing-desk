@@ -15,7 +15,6 @@
     --card-foreground: 0 0% 12%;
     --border: 0 0% 92.5%;
     --input: 0 0% 88%;
-    /* 墨黑主按钮:与工作台 DESIGN.md 的 primary #17181c 同源 */
     --primary: 228 10% 10%;
     --primary-foreground: 0 0% 100%;
     --secondary: 0 0% 96%;
@@ -26,7 +25,6 @@
     --destructive-foreground: 0 0% 100%;
     --ring: 228 10% 10%;
     --radius: 1.125rem;
-    /* 四状态色:与工作台状态色同源(outline/draft/published/danger),全系统唯一的高饱和色 */
     --status-outline: 40 65% 50%;
     --status-draft: 221 77% 58%;
     --status-published: 152 55% 41%;
@@ -76,13 +74,11 @@
     @apply bg-background text-foreground;
     width: 100%;
     margin: 0;
-    /* Operate 纪律:系统字体,不引外部字体;中文按平台默认落到苹方/雅黑 */
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
       "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
     -webkit-font-smoothing: antialiased;
     overscroll-behavior: none;
   }
-  /* 衬线只给被采集的标题与成稿标题(书桌语言的签名约定) */
   .font-article-serif {
     font-family: Georgia, "Songti SC", SimSun, "Noto Serif SC", serif;
   }

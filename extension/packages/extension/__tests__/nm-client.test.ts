@@ -1,22 +1,9 @@
-/**
- * NM 客户端单测(ADR 0012):mock chrome.runtime(sendNativeMessage /
- * connectNative)与 sync-service,覆盖任务分片拉取组装、单分片失败重试、
- * 长端口事件分发、未配对路径。
- *
- * 拆深模块后不再戳单例私有字段(旧 resetClientState 正是"测试面不是接口"的
- * 实证):每个用例通过注入假 NM host 构造全新 BridgeClient 组合——chrome NM
- * 与假件两个适配器构成真缝,状态隔离由新实例天然保证。
- */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-// 静态导入让 vi.mock 在模块图装载前生效
 import { BridgeClient } from '../src/bridge/client'
 import { performSync } from '../src/background/sync-service'
 
-// chrome 全局由 vitest.setup.ts 挂好,这里只取引用(vitest.setup 不能当模块 import:
-// 其顶层 vi.mock 会在测试模块图里重复注册,把 worker 卡死)
 const chromeMock = (global as any).chrome as Record<string, any>
 
-// performSync 不在单测里真跑;进度回调与本文件无关
 vi.mock('../src/background/sync-service', () => ({
   generateSyncId: () => 'sync-test-1',
   performSync: vi.fn(async () => ({
@@ -45,8 +32,6 @@ function makePort() {
   return port
 }
 
-// 假 NM host:消息面仍走 chromeMock.runtime(便于按帧断言),lastError 沿用
-// chrome"回调存续期"约定就地读取
 function makeBridge(): BridgeClient {
   return new BridgeClient({
     host: {
@@ -58,7 +43,6 @@ function makeBridge(): BridgeClient {
   })
 }
 
-// tasks → claim → content(正文 + 图片)→ receipt 全链路模拟
 const TASK_META = {
   operationId: 'pub-1',
   itemId: 'it_1',
@@ -73,11 +57,6 @@ const IMAGE_B64 = Buffer.from('PNGDATA', 'utf8').toString('base64')
 
 let lastReceipt: any = null
 
-/**
- * 有状态的助手 mock:认领过的任务不再出现在 tasks 列表里——processPendingTasks
- * 的 for(;;) 只有在 tasks 为空才退出,无状态 mock 会让它变成纯微任务死循环,
- * 饿死测试超时计时器。
- */
 function createResponder(options: { failFirstContent?: boolean } = {}): NativeHandler {
   const claimed = new Set<string>()
   let contentCalls = 0
@@ -112,7 +91,6 @@ function createResponder(options: { failFirstContent?: boolean } = {}): NativeHa
 }
 
 function install(handler: NativeHandler) {
-  // chrome.runtime.sendNativeMessage(extensionId, message, callback)——首参是 host 名
   sendNativeMessage.mockImplementation((_extensionId: string, request: any, callback: (response?: any) => void) => {
     handler(request, callback)
   })
@@ -152,12 +130,10 @@ describe('NM client:任务下发', () => {
       { platform: 'zhihu', ok: true, url: 'https://zhuanlan.zhihu.com/p/1/edit' },
       { platform: 'juejin', ok: false, error: '未登录' },
     ])
-    // performSync 收到的是分片拼回的完整正文,封面已替换成 data URI
     const article = (performSync as any).mock.calls[0][0]
     expect(article.markdown).toContain('# 正文标题')
     expect(article.markdown).toContain('data:image/png;base64,UE5HREFUQQ==')
     expect(article.markdown).not.toContain('(images/cover.png)')
-    // ADR 0017:没有已打开的侧栏时不弹窗,投递收据由工作台呈现
     expect(chromeMock.windows.create).not.toHaveBeenCalled()
   })
 
@@ -197,7 +173,6 @@ describe('NM client:长端口', () => {
     const client = makeBridge()
     client.setActivelyWatched(true)
     expect(chromeMock.runtime.connectNative).toHaveBeenCalledWith('app.dswritesync.plugin')
-    // 助手只在 connect 握手后才进入长端口模式(推事件帧)
     expect(activePort.postMessage).toHaveBeenCalledWith({ method: 'connect' })
     client.setActivelyWatched(true)
     expect(chromeMock.runtime.connectNative).toHaveBeenCalledTimes(1)
@@ -224,7 +199,6 @@ describe('NM client:长端口', () => {
       payload: { operationId: 'cap-1', ok: true, itemId: 'it_x' },
     })
 
-    // 面板还开着时断连:5 秒后自动重连(这里只断言清理与状态)
     activePort.die()
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(client.isConnected()).toBe(false)

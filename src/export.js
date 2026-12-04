@@ -1,4 +1,3 @@
-// 一键保存：把成稿写成一个普通文件夹，正文、封面和配图都在里面。
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
@@ -7,7 +6,6 @@ import { extname, join } from 'node:path'
 import { currentLang, tr } from './i18n.js'
 
 export function defaultExportDir() {
-  // 已经有中文文件夹的用户切到英文后继续用原来的文件夹
   const zh = join(homedir(), 'Documents', '图文创作台')
   if (currentLang() !== 'en' || existsSync(zh)) return zh
   return join(homedir(), 'Documents', 'Writing Desk')
@@ -19,13 +17,11 @@ export function resolveExportDir(value) {
   return dir.startsWith('~/') ? join(homedir(), dir.slice(2)) : dir
 }
 
-/** 标题清掉路径字符后当文件夹名;发布导出(工单 #9)与这里共用同一套命名。 */
 export function folderName(title) {
   const clean = String(title ?? '').replace(/[\\/:*?"<>|\n\r\t]/g, ' ').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 60)
   return clean || tr('未命名')
 }
 
-/** 第一次保存时找一个还没人用的文件夹，标题相同的两篇不会写到一起。 */
 export function freeFolder(exportDir, title) {
   const base = folderName(title)
   for (let n = 1; ; n++) {
@@ -43,7 +39,6 @@ function stamp(date) {
   return `${date.getFullYear()}${two(date.getMonth() + 1)}${two(date.getDate())}-${two(date.getHours())}${two(date.getMinutes())}${two(date.getSeconds())}`
 }
 
-/** 成稿素材按 files/ 的落盘方式原样复制到目标文件夹,返回文件名;没画出来的(无 src)返回 null。 */
 export async function copyAssetFile(asset, name, filesDir, dir) {
   const match = /^writing-desk\/files\/([\w.-]+)$/.exec(asset?.src ?? '')
   if (!match) return null
@@ -52,7 +47,6 @@ export async function copyAssetFile(asset, name, filesDir, dir) {
   return file
 }
 
-/** 配图放回对应小标题那一节的末尾;保存成稿与发布导出(工单 #9)共用同一套摆法。 */
 export function articleWithFigures(production, figures) {
   const sections = String(production.article ?? '').split(/\n(?=##\s)/)
   const unplaced = []
@@ -66,13 +60,7 @@ export function articleWithFigures(production, figures) {
   return `# ${production.title}\n\n${sections.join('\n')}${unplaced.join('')}\n`
 }
 
-/**
- * @param {object} production - 成稿。
- * @param {{filesDir: string, exportDir: string, target?: string}} options - 素材目录、默认保存位置,以及用户这次明确选定的文件夹。
- * @returns {Promise<{path: string, files: string[], hashes: Record<string, string>, backups: string[]}>} 文件夹路径、写入的文件名、稿子的指纹，以及这次留下的备份。
- */
 export async function saveProduction(production, { filesDir, exportDir, target: explicitTarget }) {
-  // 英文界面用纯 ASCII 文件名，方便在别的系统和工具里打开
   const en = currentLang() === 'en'
   const names = en
     ? { cover: 'cover-original', figure: i => `figure-${i}`, script: 'script.md' }
@@ -83,7 +71,6 @@ export async function saveProduction(production, { filesDir, exportDir, target: 
   const hashes = {}
   const backups = []
 
-  // 文件夹里的稿子和上次保存的不一样，说明在外面改过：先另存一份，再写新的
   const writeText = async (file, text) => {
     const path = join(target, file)
     const old = await readFile(path, 'utf8').catch(() => null)

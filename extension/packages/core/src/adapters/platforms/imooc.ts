@@ -1,7 +1,3 @@
-/**
- * 慕课网手记适配器
- * https://www.imooc.com
- */
 import { CodeAdapter, ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 export class ImoocAdapter extends CodeAdapter {
@@ -13,12 +9,10 @@ export class ImoocAdapter extends CodeAdapter {
     capabilities: ['article', 'draft', 'image_upload'],
   }
 
-  /** 预处理配置: 慕课网使用 Markdown 格式 */
   readonly preprocessConfig = {
     outputFormat: 'markdown' as const,
   }
 
-  /** 慕课网 API 需要的 Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: '*://www.imooc.com/article/*',
@@ -30,9 +24,6 @@ export class ImoocAdapter extends CodeAdapter {
     },
   ]
 
-  /**
-   * 检查登录状态
-   */
   async checkAuth(): Promise<AuthResult> {
     return this.withHeaderRules(this.HEADER_RULES, async () => {
       const response = await this.runtime.fetch('https://www.imooc.com/u/card', {
@@ -40,7 +31,6 @@ export class ImoocAdapter extends CodeAdapter {
       })
       let text = await response.text()
 
-      // 解析 JSONP 响应
       text = text.replace('jsonpcallback(', '').replace('})', '}')
       const result = JSON.parse(text)
 
@@ -57,15 +47,10 @@ export class ImoocAdapter extends CodeAdapter {
     }).catch((error) => ({ isAuthenticated: false, error: (error as Error).message }))
   }
 
-  /**
-   * 上传图片
-   */
   async uploadImageByUrl(url: string): Promise<ImageUploadResult> {
-    // 下载图片
     const imageResponse = await this.runtime.fetch(url)
     const blob = await imageResponse.blob()
 
-    // 构建 FormData
     const formData = new FormData()
     const filename = `${Date.now()}.jpg`
     const file = new File([blob], filename, { type: blob.type || 'image/jpeg' })
@@ -92,7 +77,6 @@ export class ImoocAdapter extends CodeAdapter {
       throw new Error(res.msg || '图片上传失败')
     }
 
-    // 处理协议相对 URL
     let imgUrl = res.data.imgpath
     if (imgUrl.startsWith('//')) {
       imgUrl = 'https:' + imgUrl
@@ -101,13 +85,9 @@ export class ImoocAdapter extends CodeAdapter {
     return { url: imgUrl }
   }
 
-  /**
-   * 发布文章
-   */
   async publish(article: Article): Promise<SyncResult> {
     const now = Date.now()
     return this.withHeaderRules(this.HEADER_RULES, async () => {
-      // 优先使用 markdown，处理图片
       let content = article.markdown || article.html || ''
       content = await this.processImages(content, (src) => this.uploadImageByUrl(src))
 

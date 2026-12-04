@@ -1,6 +1,3 @@
-// 排期焦点只读选择：过去与将来都按绝对时间差参与，胶囊始终折叠成一个主体。
-// 零依赖、零写回；浏览器与 node:test 共用同一份口径。
-
 function timeOf(value) {
   if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null
   if (typeof value !== 'string' && typeof value !== 'number') return null
@@ -29,11 +26,6 @@ function membersOf(capsule, byId) {
   return members
 }
 
-/**
- * 返回从近到远的全部焦点候选。同距离保留 items 中首次出现的顺序。
- * parentId 派生条不独立参选，也不替所属胶囊决定时间；胶囊成员列表仍保留它，
- * 这样张数与整体状态不会被焦点选择截断。胶囊时间取最靠近 now 的有效成员排期。
- */
 export function scheduleFocusCandidates(items = [], capsules = [], now) {
   const nowAt = timeOf(now)
   if (nowAt === null) return []
@@ -44,7 +36,6 @@ export function scheduleFocusCandidates(items = [], capsules = [], now) {
     if (hasId(item) && !byId.has(item.id)) byId.set(item.id, item)
   }
 
-  // 同一成员若被异常旧数据放进多个胶囊，沿用第一个胶囊；重复 capsule.id 也只取第一个。
   const membership = new Map()
   const capsuleByItem = new Map()
   for (const capsule of listOf(capsules)) {
@@ -76,7 +67,6 @@ export function scheduleFocusCandidates(items = [], capsules = [], now) {
       const distance = Math.abs(timestamp - nowAt)
       const existing = capsuleCandidates.get(capsule.id)
       if (existing) {
-        // 严格小于才替换：胶囊内部同距离也保持 items 中首次参选顺序。
         if (distance < existing.distance) {
           existing.item = item
           existing.scheduledAt = item.scheduledAt

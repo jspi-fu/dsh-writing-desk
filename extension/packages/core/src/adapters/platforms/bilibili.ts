@@ -1,6 +1,3 @@
-/**
- * B站适配器
- */
 import { CodeAdapter, type ImageUploadResult } from '../code-adapter'
 import type { Article, AuthResult, SyncResult, PlatformMeta } from '../../types'
 import type { PublishOptions } from '../types'
@@ -24,7 +21,6 @@ export class BilibiliAdapter extends CodeAdapter {
     capabilities: ['article', 'draft', 'image_upload'],
   }
 
-  /** 预处理配置: B站使用 HTML，移除外链 */
   readonly preprocessConfig = {
     outputFormat: 'html' as const,
     removeLinks: true,
@@ -33,7 +29,6 @@ export class BilibiliAdapter extends CodeAdapter {
   private userInfo: BilibiliUserInfo | null = null
   private csrf: string = ''
 
-  /** B站 API 需要的 Header 规则 */
   private readonly HEADER_RULES = [
     {
       urlFilter: '*://api.bilibili.com/*',
@@ -100,7 +95,6 @@ export class BilibiliAdapter extends CodeAdapter {
         throw new Error('获取 CSRF token 失败，请刷新页面后重试')
       }
 
-      // Use pre-processed HTML content directly
       let content = article.html || ''
 
       content = await this.processImages(
@@ -112,7 +106,6 @@ export class BilibiliAdapter extends CodeAdapter {
         }
       )
 
-      // B站要求所有图片必须在自家 CDN，移除上传失败仍保留原始 URL 的图片
       content = content.replace(/<img[^>]+src=(?:"([^"]*)"|'([^']*)'|((?:https?:)?\/\/[^\s>"']+|data:[^\s>"']+))[^>]*>/gi, (tag, s1, s2, s3) => {
         const src = s1 || s2 || s3 || ''
         return (src.includes('hdslb.com') || src.includes('bilibili.com') || src.includes('biliimg.com')) ? tag : ''

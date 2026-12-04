@@ -18,11 +18,9 @@ interface PlatformStatus {
 const cmsOptions: { id: CMSType; name: string; description: string; icon?: string }[] = [
   { id: 'wordpress', name: 'WordPress', description: '支持 XML-RPC 或 REST API', icon: 'https://s.w.org/style/images/about/WordPress-logotype-simplified.png' },
   { id: 'typecho', name: 'Typecho', description: '支持 XML-RPC 接口', icon: '/assets/typecho.ico' },
-  // metaweblog 是协议不是品牌,不冒用博客园 favicon,用中性 Globe
   { id: 'metaweblog', name: 'MetaWeblog API', description: '通用博客接口协议（博客园等）' },
 ]
 
-// ── Shared sub-page header ──
 function PageHeader({ title, onBack }: { title: string; onBack: () => void }) {
   return (
     <header className="flex-shrink-0 flex items-center gap-2 px-4 py-3 border-b">
@@ -34,7 +32,6 @@ function PageHeader({ title, onBack }: { title: string; onBack: () => void }) {
   )
 }
 
-// ── Platform row ──
 function PlatformRow({ platform, isLast }: { platform: PlatformStatus; isLast: boolean }) {
   const { t } = useI18n()
   const name = platformDisplayName(platform.id, platform.name)
@@ -96,19 +93,16 @@ export function AccountsPage() {
     finally { setResolving(false) }
   }
 
-  // CMS form state
   const [step, setStep] = useState<'list' | 'add-cms-select' | 'add-cms-config'>('list')
   const [selectedCMS, setSelectedCMS] = useState<CMSType | null>(null)
   const [config, setConfig] = useState({ url: '', username: '', password: '', name: '' })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  // 删除自建站点(连密码一起删)走两步确认:点垃圾桶进入确认态,防误触即永久丢失
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
   const [testingId, setTestingId] = useState<string | null>(null)
 
   const mapPlatforms = (list: any[]): PlatformStatus[] =>
     list
-      // CMS 站点只在「自建站点」区展示，避免重复出现且删除后残留
       .filter((p: any) => p.sourceType !== 'cms')
       .map((p: any) => ({
         id: p.id, name: p.name, icon: p.icon,
@@ -124,7 +118,6 @@ export function AccountsPage() {
         if (response?.platforms) {
           setPlatforms(mapPlatforms(response.platforms))
         } else if (response?.error) {
-          // background 把异常包成 { error } 返回，永远 resolve
           setPlatformsError(response.error)
         }
         setPlatformsLoading(false)
@@ -136,7 +129,6 @@ export function AccountsPage() {
   }
 
   useEffect(() => {
-    // Cache first, then live refresh（缓存回调不覆盖已到达的新回包）
     void loadAccounts()
     void readLegacy()
     chrome.storage.local.get('platformListCache', (result) => {
@@ -163,7 +155,6 @@ export function AccountsPage() {
     }
   }
 
-  // 测试已有站点:连接状态写回 storage,工作台的自建站目标随之更新
   const testCmsAccount = async (id: string) => {
     setTestingId(id)
     try {
@@ -197,7 +188,6 @@ export function AccountsPage() {
   const authed = platforms.filter(p => p.isAuthenticated)
   const unauthed = platforms.filter(p => !p.isAuthenticated)
 
-  // ── CMS config form ──
   if (step === 'add-cms-config' && selectedCMS) {
     return (
       <div className="flex flex-col h-full">
@@ -236,7 +226,6 @@ export function AccountsPage() {
     )
   }
 
-  // ── CMS type selection ──
   if (step === 'add-cms-select') {
     return (
       <div className="flex flex-col h-full">
@@ -270,10 +259,8 @@ export function AccountsPage() {
     )
   }
 
-  // ── Main list ──
   return (
     <div className="flex flex-col h-full">
-      {/* tab 高亮已标明位置,不再重复页标题;计数是本页唯一的头部信息 */}
       <header className="flex flex-shrink-0 items-center px-4 pb-1 pt-3">
         {!platformsLoading && (
           <span className="text-xs text-muted-foreground">
@@ -283,14 +270,12 @@ export function AccountsPage() {
       </header>
 
       <div className="flex-1 overflow-y-auto">
-        {/* Loading */}
         {platformsLoading && platforms.length === 0 && (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="w-5 h-5 animate-spin text-muted-foreground"  strokeWidth={1.6} />
           </div>
         )}
 
-        {/* Load error */}
         {!platformsLoading && platformsError && platforms.length === 0 && (
           <div className="text-center py-10">
             <p className="text-xs text-muted-foreground">{t('平台状态加载失败')}</p>
@@ -303,7 +288,6 @@ export function AccountsPage() {
           </div>
         )}
 
-        {/* Authenticated platforms */}
         {authed.length > 0 && (
           <div className="pt-2 pb-1">
             <h3 className="text-xs font-medium text-muted-foreground px-4 mb-1">{t('已登录')}</h3>
@@ -311,7 +295,6 @@ export function AccountsPage() {
           </div>
         )}
 
-        {/* Unauthenticated platforms */}
         {unauthed.length > 0 && (
           <div className="pt-3 pb-1">
             <h3 className="text-xs font-medium text-muted-foreground px-4 mb-1">{t('未登录')}</h3>
@@ -319,7 +302,6 @@ export function AccountsPage() {
           </div>
         )}
 
-        {/* Divider */}
         {platforms.length > 0 && <div className="mx-4 my-1 border-t" />}
 
         {(legacyError || unresolved.length > 0) && (
@@ -346,8 +328,7 @@ export function AccountsPage() {
             ))}
           </section>
         )}
-
-        {/* CMS accounts:平台状态未定时不同时渲染空态,避免「转圈 + 暂无」同屏 */}
+        {}
         {!platformsLoading && (
           <div className="px-4 pt-2 pb-4">
             <div className="flex items-center justify-between mb-1.5">

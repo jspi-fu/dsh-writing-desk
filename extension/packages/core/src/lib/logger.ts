@@ -1,7 +1,3 @@
-/**
- * 通用日志接口 - 不依赖浏览器 API
- */
-
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
 export interface Logger {
@@ -23,33 +19,22 @@ const LOG_LEVELS: Record<LogLevel, number> = {
   error: 3,
 }
 
-// 检测生产环境 (支持 Vite 和 Node.js)
 const isProd = typeof import.meta !== 'undefined' && (import.meta as unknown as { env?: { PROD?: boolean } }).env?.PROD
   || (typeof process !== 'undefined' && process.env?.NODE_ENV === 'production')
 
-// 默认配置：生产环境只输出 warn 和 error
 let globalConfig: LoggerConfig = {
   enabled: true,
   level: isProd ? 'warn' : 'debug',
 }
 
-/**
- * 设置全局日志配置
- */
 export function setLoggerConfig(config: Partial<LoggerConfig>) {
   globalConfig = { ...globalConfig, ...config }
 }
 
-/**
- * 获取当前配置
- */
 export function getLoggerConfig(): LoggerConfig {
   return { ...globalConfig }
 }
 
-/**
- * 创建带前缀的 logger
- */
 export function createLogger(prefix: string): Logger {
   const shouldLog = (level: LogLevel): boolean => {
     if (!globalConfig.enabled) return false

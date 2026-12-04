@@ -1,22 +1,14 @@
-// 英文词典（studio）。key 是中文原文，value 是英文。
 export const STUDIO = {
-  // 状态和类型（util.js 里的 STATUS_LABEL、KIND_LABEL）
 
-  // 平台
 
-  // 风格分类（util.js 里的 STYLE_CATEGORIES）
 
-  // 灵感墙首屏
   '灵感视图': 'Idea layout',
   '收进胶囊': 'Add to capsule',
 
-  // 卡片
   '{kind}：{title}': '{kind}: {title}',
 
-  // 素材接驳条（dock.jsx）
   '拖到这里，把素材写进对话': 'Drop here to add material to the conversation',
 
-  // 作品编辑器（work-editor.jsx）：顶栏只答「哪篇 / 发出去」，左写右看（ADR 0024）
   '作品': 'Work',
   '作品编辑器': 'Work editor',
   '返回': 'Back',
@@ -103,7 +95,6 @@ export const STUDIO = {
   '字': ' word{s}',
   '收起': 'Collapse',
 
-  // 作品页（content.jsx）：未发布清单 / 归档作品集两个页签（ADR 0023）
   '未发布': 'Unpublished',
   '归档': 'Archive',
   '归档作品': 'Archive work',
@@ -115,13 +106,11 @@ export const STUDIO = {
   '去草稿箱': 'Open drafts',
   '删除《{title}》？来源素材会留着，还能再成稿。': 'Delete “{title}”? Its sources stay and can start a new work.',
 
-  // 预览署名(设置页默认,作品可覆盖)
   '预览署名': 'Preview byline',
   '头像': 'Avatar',
   '上传头像': 'Upload avatar',
   '放大预览': 'Zoom preview',
   '烨笙总Yes': 'Yesheng Yes',
-  // 封面取景(每种比例各一块锁定比例的框;发布按同一份矩形裁)
   '2.35:1（看一看）': '2.35:1 (Explore)',
   '1:1（转发卡片）': '1:1 (Share card)',
   '拖动取景框调整封面取景': 'Drag the framing box to adjust the cover crop',
@@ -129,7 +118,6 @@ export const STUDIO = {
   '预览阅读视图头部显示的头像与名称；作品里也可以单独改名。': 'Avatar and name shown in the reading-view header; each work can override the name.',
   '图片': 'Images',
 
-  // 编辑界面（点开一条灵感进入的地方）
   '编辑灵感': 'Edit idea',
   '删除这条灵感': 'Delete this idea',
   '打开草稿': 'Open draft',
