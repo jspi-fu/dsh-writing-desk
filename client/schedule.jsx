@@ -3,7 +3,7 @@ import { awaitingSchedule } from '../src/state.js'
 import { selectScheduleFocus } from '../src/schedule-focus.js'
 import { dispatchOps, EMPTY_LIST, openCapsule, openItem, useDesk } from './desk.js'
 import focusCss from './schedule-focus.css'
-import { lang, t, useLang } from './i18n.js'
+import { t, useLang } from './i18n.js'
 import { takeInFiles } from './take-in.js'
 import { isBlessing, monthNotes } from './tips.js'
 import { Icon, IconButton, Dialog } from './ui.jsx'
@@ -522,9 +522,13 @@ function Rail({ state, items, capsules }) {
           unscheduleInto(items, capsules, event)
         }}
       >
-        <header className="md-tile-head"><h2>{t('待排期')}</h2><span className="md-tile-meta">{t('拖到日历或点 +')}</span></header>
+        <header className="md-tile-head">
+          <h2>{t('待排期')}</h2>
+          <span className="md-tile-meta">{t('拖到日历或点 +')}</span>
+          <span className="md-grow" />
+          <span className="md-tile-meta">{ideas.length + pendingCapsules.length}</span>
+        </header>
         <div className="md-tray-scroll">
-          <h3>{lang() === 'en' ? t('灵感（导航）') : '灵感'} <span>{ideas.length + pendingCapsules.length}</span></h3>
           {!ideas.length && !pendingCapsules.length ? <p className="md-tray-empty">{t('记下灵感或做好稿子后，从这里拖到日历上，或点右侧 + 排期。')}</p> : null}
           <div className="md-tray-list">
             {pendingCapsules.map(({ capsule, members, pending }) => {
