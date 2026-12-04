@@ -46,6 +46,7 @@
     "build": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",
     "test": "node --test test/*.test.js",
+    "lint:comments": "node scripts/comment-lint.mjs",
     "assets": "python3 scripts/gen-assets.py",
     "index": "node scripts/build-index.mjs",
     "prepack": "npm run build"
