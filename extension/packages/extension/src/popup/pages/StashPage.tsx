@@ -17,7 +17,13 @@ import {
 import { cn } from '@/lib/utils'
 import { translateAdapterError } from '@/lib/i18n'
 import { useI18n } from '../LocaleProvider'
-import { captureVisibleTabCover } from '../../lib/capture-cover'
+import { captureVisibleTabForTarget, createCoverFromCrop, isActiveScreenshotTarget } from '../../lib/capture-cover'
+import { mapSelectionToImage } from '../../lib/cover-crop'
+import {
+  cancelScreenshotSelection,
+  runScreenshotSelection,
+  type ScreenshotSelectionTarget,
+} from '../../lib/screenshot-selection'
 import {
   buildFallbackMarkdown,
   createOperationId,
@@ -74,6 +80,8 @@ export function StashPage() {
     const id = Number(raw)
     return Number.isInteger(id) && id > 0 ? id : undefined
   })())
+  const sourceTarget = useRef<ScreenshotSelectionTarget | null>(null)
+  const selectionSession = useRef<{ target: ScreenshotSelectionTarget; sessionId: string } | null>(null)
 
   const [status, setStatus] = useState<PageStatus>('loading')
   const [refreshing, setRefreshing] = useState(false)
@@ -102,6 +110,7 @@ export function StashPage() {
   const [replaceMode, setReplaceMode] = useState(false)
 
   const [capturing, setCapturing] = useState(false)
+  const [selectingCover, setSelectingCover] = useState(false)
   const [coverError, setCoverError] = useState('')
   const [notice, setNotice] = useState('')
 
@@ -112,8 +121,17 @@ export function StashPage() {
   const lastOperationId = useRef('')
   const noticeTimer = useRef<number | null>(null)
   const copyTimer = useRef<number | null>(null)
+  const mounted = useRef(false)
+  const cancelSelection = useRef<() => void>(() => {})
+  cancelSelection.current = () => {
+    const active = selectionSession.current
+    if (!active) return
+    selectionSession.current = null
+    void cancelScreenshotSelection(active.target, active.sessionId)
+    if (mounted.current) setSelectingCover(false)
+  }
 
-  const locked = saving || status !== 'ready'
+  const locked = saving || status !== 'ready' || capturing || selectingCover
 
   const showNotice = (text: string) => {
     setNotice(text)
@@ -150,6 +168,14 @@ export function StashPage() {
     }
 
     const entry = result.entry
+    const nextSource = result.source ? { ...result.source } : null
+    const previousSource = sourceTarget.current
+    const changedSource = previousSource?.tabId !== nextSource?.tabId
+      || previousSource?.windowId !== nextSource?.windowId
+      || previousSource?.url !== nextSource?.url
+    if (changedSource) cancelSelection.current()
+    sourceTarget.current = nextSource
+
     const changedUrl = entry.url !== urlRef.current
     if (changedUrl) dirty.current = { title: false, body: false, tags: false, cover: false }
     urlRef.current = entry.url
@@ -230,19 +256,109 @@ export function StashPage() {
   }
 
   const captureCover = async () => {
-    if (capturing || locked) return
-    setCapturing(true)
-    setCoverError('')
-    const result = await captureVisibleTabCover(sourceTabId.current)
-    setCapturing(false)
-    if (!result.dataUrl) {
-      setCoverError(result.reason || t('未知错误'))
+    if (locked) return
+    const target = sourceTarget.current
+    if (!target) {
+      setCoverError(t('无法确认来源标签页，请先刷新当前页。'))
       return
     }
 
-    dirty.current.cover = true
-    setCover(result.dataUrl)
-    markEdited()
+    let sourceChanged = false
+    const cancelForSourceChange = () => {
+      sourceChanged = true
+      cancelSelection.current()
+    }
+    const onActivated = (info: { tabId: number; windowId: number }) => {
+      if (info.windowId === target.windowId && info.tabId !== target.tabId) cancelForSourceChange()
+    }
+    const onFocusChanged = (windowId: number) => {
+      if (windowId !== target.windowId) cancelForSourceChange()
+    }
+    const onUpdated = (tabId: number, changeInfo: { status?: string; url?: string }) => {
+      if (tabId === target.tabId && (changeInfo.status === 'loading' || typeof changeInfo.url === 'string')) {
+        cancelForSourceChange()
+      }
+    }
+    const onRemoved = (tabId: number) => {
+      if (tabId === target.tabId) cancelForSourceChange()
+    }
+
+    chrome.tabs.onActivated.addListener(onActivated)
+    chrome.windows.onFocusChanged.addListener(onFocusChanged)
+    chrome.tabs.onUpdated.addListener(onUpdated)
+    chrome.tabs.onRemoved.addListener(onRemoved)
+    setCapturing(true)
+    setCoverError('')
+
+    try {
+      const screenshot = await captureVisibleTabForTarget(target)
+      if (!mounted.current) return
+      if (!screenshot.dataUrl || !screenshot.viewport) {
+        throw new Error(screenshot.reason || t('未知错误'))
+      }
+      if (sourceChanged || !await isActiveScreenshotTarget(target)) {
+        throw new Error(t('来源标签页已变化，请刷新后重试。'))
+      }
+
+      const sessionId = createOperationId()
+      selectionSession.current = { target, sessionId }
+      setCapturing(false)
+      setSelectingCover(true)
+      const selection = await runScreenshotSelection(
+        target,
+        sessionId,
+        screenshot.dataUrl,
+        screenshot.viewport,
+        {
+          instruction: t('拖动鼠标框选封面区域'),
+          adjustmentHint: t('拖动选区或边框调整，确认后使用'),
+          useArea: t('使用此区域'),
+          cancel: t('取消'),
+          tooSmall: t('选区太小，请重新框选'),
+          viewportChanged: t('页面视口已变化，请重新截取'),
+          sourceChanged: t('来源页面已变化，请重新截取'),
+          timeout: t('框选超时，请重试'),
+        },
+      )
+      if (selectionSession.current?.sessionId === sessionId) selectionSession.current = null
+      if (!mounted.current) return
+      setSelectingCover(false)
+
+      if (selection.status === 'cancelled') {
+        if (sourceChanged) setCoverError(t('来源标签页已变化，请刷新后重试。'))
+        return
+      }
+      if (selection.status === 'error') throw new Error(selection.reason)
+      if (sourceChanged || !await isActiveScreenshotTarget(target)) {
+        throw new Error(t('来源标签页已变化，请刷新后重试。'))
+      }
+
+      const crop = mapSelectionToImage(selection.rect, selection.viewport, {
+        width: screenshot.width,
+        height: screenshot.height,
+      })
+      const encoded = await createCoverFromCrop(screenshot.dataUrl, crop)
+      if (!encoded.dataUrl) throw new Error(encoded.reason || t('封面裁剪失败'))
+      if (sourceChanged || !await isActiveScreenshotTarget(target)) {
+        throw new Error(t('来源标签页已变化，请刷新后重试。'))
+      }
+      if (!mounted.current) return
+
+      dirty.current.cover = true
+      setCover(encoded.dataUrl)
+      markEdited()
+    } catch (error) {
+      if (mounted.current) setCoverError(error instanceof Error ? error.message : String(error))
+    } finally {
+      chrome.tabs.onActivated.removeListener(onActivated)
+      chrome.windows.onFocusChanged.removeListener(onFocusChanged)
+      chrome.tabs.onUpdated.removeListener(onUpdated)
+      chrome.tabs.onRemoved.removeListener(onRemoved)
+      if (mounted.current) {
+        setCapturing(false)
+        setSelectingCover(false)
+      }
+    }
   }
 
   const copyMarkdown = async () => {
@@ -308,7 +424,7 @@ export function StashPage() {
   }
 
   const handleSave = async () => {
-    if (saving || saved || status !== 'ready') return
+    if (saving || capturing || selectingCover || saved || status !== 'ready') return
     if (!title.trim()) return
 
     if (knownItemId && !replaceMode) {
@@ -335,6 +451,17 @@ export function StashPage() {
     setReplaceMode(true)
     void submitSave(replaceItemId)
   }
+
+  useEffect(() => {
+    mounted.current = true
+    const onPageHide = () => cancelSelection.current()
+    window.addEventListener('pagehide', onPageHide)
+    return () => {
+      mounted.current = false
+      window.removeEventListener('pagehide', onPageHide)
+      cancelSelection.current()
+    }
+  }, [])
 
   useEffect(() => {
     if (started.current) return
@@ -387,7 +514,7 @@ export function StashPage() {
   const suggestions = catalog.tags.filter(tag =>
     tag.length > 0 && tag.length <= MAX_TAG_LENGTH && !tags.includes(tag)
   )
-  const saveDisabled = saving || saved || status !== 'ready' || !title.trim()
+  const saveDisabled = saving || capturing || selectingCover || saved || status !== 'ready' || !title.trim()
   const refreshBusy = refreshing || status === 'loading'
 
   return (
@@ -405,7 +532,7 @@ export function StashPage() {
               <button
                 type="button"
                 onClick={() => void loadEntry(status === 'error' ? 'initial' : 'refresh')}
-                disabled={refreshBusy || saving || capturing}
+                disabled={refreshBusy || saving || capturing || selectingCover}
                 aria-label={t('刷新当前页')}
                 title={t('刷新')}
                 className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-full border border-border/70 bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
@@ -531,14 +658,14 @@ export function StashPage() {
                       disabled={locked || capturing}
                       className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
                     >
-                      {capturing ? <Loader2 className="h-3.5 w-3.5 animate-spin"  strokeWidth={1.6} /> : <Camera className="h-3.5 w-3.5"  strokeWidth={1.6} />}
-                      {capturing ? t('截取中…') : t('截取当前页')}
+                      {capturing || selectingCover ? <Loader2 className="h-3.5 w-3.5 animate-spin"  strokeWidth={1.6} /> : <Camera className="h-3.5 w-3.5"  strokeWidth={1.6} />}
+                      {capturing ? t('截取中…') : selectingCover ? t('正在页面上框选…') : t('截取当前页')}
                     </button>
                   </div>
                   <div className="relative aspect-video w-full overflow-hidden rounded-[18px] border border-border/70 bg-muted/40">
                     {cover ? (
                       <>
-                        <img src={cover} alt={t('封面预览')} className="h-full w-full object-cover" />
+                        <img src={cover} alt={t('封面预览')} className="h-full w-full object-contain" />
                         <button
                           type="button"
                           onClick={removeCover}

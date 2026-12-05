@@ -246,12 +246,17 @@ function buildCaptureMarkdown(payload: CapturePayload): string {
   return `# ${title}\n\n> ${url}\n\n${body}`
 }
 
-async function extractStashEntry(tabId?: number): Promise<{ ok: true; entry: StashEntry } | { ok: false; error: string }> {
+async function extractStashEntry(tabId?: number): Promise<
+  | { ok: true; entry: StashEntry; source: { tabId: number; windowId: number; url: string } }
+  | { ok: false; error: string }
+> {
   try {
     const explicitTab = Number.isInteger(tabId) ? await chrome.tabs.get(tabId!).catch(() => null) : null
     const [activeTab] = explicitTab ? [explicitTab] : await chrome.tabs.query({ active: true, currentWindow: true })
     const tab = activeTab
-    if (!tab?.id) return { ok: false, error: t('没有活动标签页') }
+    if (typeof tab?.id !== 'number' || typeof tab.windowId !== 'number') {
+      return { ok: false, error: t('没有活动标签页') }
+    }
 
     const pageUrl = tab.url || ''
     if (!/^https?:\/\//.test(pageUrl)) {
@@ -271,6 +276,7 @@ async function extractStashEntry(tabId?: number): Promise<{ ok: true; entry: Sta
     if (selectionBody.trim()) {
       return {
         ok: true,
+        source: { tabId: tab.id, windowId: tab.windowId, url: pageUrl },
         entry: buildStashEntry({
           url: firstString(selection?.url, pageUrl),
           title: firstString(selection?.title, tab.title),
@@ -297,6 +303,7 @@ async function extractStashEntry(tabId?: number): Promise<{ ok: true; entry: Sta
 
     return {
       ok: true,
+      source: { tabId: tab.id, windowId: tab.windowId, url: pageUrl },
       entry: buildStashEntry({
         url: firstString(article.source?.url, pageUrl),
         title: firstString(article.title, tab.title),

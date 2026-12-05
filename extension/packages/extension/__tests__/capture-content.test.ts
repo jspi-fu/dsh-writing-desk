@@ -31,7 +31,7 @@ beforeAll(async () => {
     sidePanel: { setPanelBehavior: async () => {} },
     declarativeNetRequest: { getDynamicRules: async () => [] },
     storage: { local: { get: async () => ({}), set: async () => {}, remove: async () => {} }, onChanged: event },
-    tabs: { query: async () => [{ id: 1, url }], sendMessage },
+    tabs: { query: async () => [{ id: 1, windowId: 1, active: true, url }], sendMessage },
   })
   vi.stubGlobal('document', page)
   vi.stubGlobal('window', { location: new URL(url), getSelection })

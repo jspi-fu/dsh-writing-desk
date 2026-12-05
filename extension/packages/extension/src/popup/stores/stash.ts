@@ -16,6 +16,12 @@ export interface StashCatalog {
   urls: Record<string, string>
 }
 
+export interface StashSource {
+  tabId: number
+  windowId: number
+  url: string
+}
+
 export interface StashSavePayload {
   operationId: string
   url: string
@@ -47,21 +53,34 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export async function requestStashEntry(tabId?: number): Promise<{ entry: StashEntry | null; error?: string }> {
+export async function requestStashEntry(tabId?: number): Promise<{ entry: StashEntry | null; source: StashSource | null; error?: string }> {
   try {
     const response: unknown = await chrome.runtime.sendMessage({
       type: 'STASH_EXTRACT',
       ...(tabId ? { payload: { tabId } } : {}),
     })
-    if (!isRecord(response)) return { entry: null, error: t('没有收到页面读取结果') }
+    if (!isRecord(response)) return { entry: null, source: null, error: t('没有收到页面读取结果') }
     if (response.ok === false) {
-      return { entry: null, error: typeof response.error === 'string' ? response.error : t('读取当前页失败') }
+      return { entry: null, source: null, error: typeof response.error === 'string' ? response.error : t('读取当前页失败') }
     }
 
     const raw = response.entry
-    if (!isRecord(raw)) return { entry: null, error: t('当前页没有可收录的内容') }
+    if (!isRecord(raw)) return { entry: null, source: null, error: t('当前页没有可收录的内容') }
+
+    const sourceValue = isRecord(response.source) ? response.source : null
+    const source = sourceValue
+      && Number.isInteger(sourceValue.tabId)
+      && Number.isInteger(sourceValue.windowId)
+      && typeof sourceValue.url === 'string'
+      ? {
+        tabId: sourceValue.tabId as number,
+        windowId: sourceValue.windowId as number,
+        url: sourceValue.url,
+      }
+      : null
 
     return {
+      source,
       entry: {
         url: typeof raw.url === 'string' ? raw.url : '',
         title: typeof raw.title === 'string' ? raw.title : '',
@@ -73,7 +92,7 @@ export async function requestStashEntry(tabId?: number): Promise<{ entry: StashE
       },
     }
   } catch (error) {
-    return { entry: null, error: (error as Error).message || t('读取当前页失败') }
+    return { entry: null, source: null, error: (error as Error).message || t('读取当前页失败') }
   }
 }
 
