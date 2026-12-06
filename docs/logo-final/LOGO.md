@@ -14,7 +14,7 @@
 
 ## 使用规则
 
-- 扩展 / 应用图标用 `icon-*.png`（已装入 `extension/packages/extension/assets/`，manifest 无需改动）。
+- 扩展 / 应用图标用 `icon-*.png`（已装入 `browser-extension/packages/extension/assets/`，manifest 无需改动）；DSH 插件包的 `icon-256.png` 复制自本目录。
 - 大图展示用 `logo.svg` / `logo.png`；需要收紧留白时用 `icon.svg`。
 - 不要改动构图与配色；不要给方块外加投影或描边。
 

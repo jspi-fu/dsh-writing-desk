@@ -37,7 +37,7 @@
 
 - JUNCTION 不再指向仓库根，改指向 `dsh-plugin/`；`scripts/dev-sandbox.sh:13-16` 的 `SPEC=$ROOT` 同步改。
 - 相对路径引用需逐一核对：`scripts/build.mjs` 随包迁入 `dsh-plugin/scripts/`，其 `../package.json` 自然指向插件包；`test/*.test.js` 随测试移入 `dsh-plugin/test/` 后 `../package.json` 自然指向插件包；`test/migrate-ui.test.js:25` 的 `join(process.cwd(), 'client')` 改为包内路径；`src/version.js:40` 读 `../package.json` 自动正确；`scripts/build-index.mjs:8` 改为读 `dsh-plugin/package.json`；`scripts/gen-assets.py:10` 的输出目录改为 `dsh-plugin/assets`。
-- 文档同步：两份 README 目录表、GLOSSARY 的路径描述、ADR 中旧路径仅在本次新增的说明里引用，旧 ADR 原文不改。
+- 文档同步：两份 README 目录表、GLOSSARY / PRODUCT.md / docs/logo-final/LOGO.md 的路径描述、ADR 中旧路径仅在本次新增的说明里引用，旧 ADR 原文不改。comment-lint 的 ratchet 用 `git diff --find-renames` 识别重命名，整目录搬迁不改变注释份额。
 - `pnpm-workspace.yaml` 的 `overrides.typescript: 5.9.3` 保留旧锁的 TypeScript 版本，vendored core 的类型检查不因换锁而失败。
 - 验收：旧路径全仓 grep + JSON 解析 + `node --check` + 全量单测 + `pnpm install/build/pack` + DSH 沙箱真实加载烟测。
 - 本 ADR 只定结构；文件搬迁经用户 `/implement` 授权后于 2026-12-06 执行，动手前先把既有改动提交为 `70e5135`。

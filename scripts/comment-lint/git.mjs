@@ -60,8 +60,25 @@ export function inventory(cwd, ref = null) {
   return { ref, tree, totals, files };
 }
 
-export function additions(before, after) {
-  const previous = new Map(before.files.map(file => [file.path, file.comments]));
+export function renames(cwd, ref) {
+  const fields = records(git(cwd, ['diff', '--name-status', '--find-renames', '-z', ref]));
+  const map = new Map();
+  for (let i = 0; i < fields.length;) {
+    const status = fields[i++];
+    if (status.startsWith('R') || status.startsWith('C')) {
+      if (i + 1 < fields.length) map.set(fields[i++], fields[i++]);
+    } else if (status === 'A' || status === 'M' || status === 'D' || status === 'T') i++;
+  }
+  return map;
+}
+
+export function additions(before, after, renameMap = new Map()) {
+  const previous = new Map();
+  for (const file of before.files) {
+    const path = renameMap.get(file.path) || file.path;
+    if (!previous.has(path)) previous.set(path, []);
+    previous.get(path).push(...file.comments);
+  }
   const added = [];
   const key = c => c.kind + '\0' + c.text.replace(/\r\n?/g, '\n');
   for (const file of after.files) {

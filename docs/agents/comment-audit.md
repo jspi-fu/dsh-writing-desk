@@ -2,7 +2,7 @@
 
 基准：[5ca1cac](https://github.com/jspi-fu/dsh-writing-desk/tree/5ca1cac19b082b4211c7fc65571267ddaa9189f4)。254 个源码、测试和配置文件中，218 个含有注释。逐条核对 3,613 条，工作树保留 248 条。以下原行号均链接到这个固定提交，不会随本次删除而失效。
 
-> 目录结构于 2026-12-06 调整为 `dsh-plugin/` + `browser-extension/`（[ADR 0040](../adr/0040-monorepo-two-top-level-packages.md)）。本文的行号与路径是对上述固定提交的审计快照，按原样保留，不代表当前目录位置。
+> 目录结构于 2026-12-06 调整为 `dsh-plugin/` + `browser-extension/`（[ADR 0040](../adr/0040-monorepo-two-top-level-packages.md)）。本文的行号与路径是对上述固定提交的审计快照，按原样保留，不代表当前目录位置。ratchet 会把 `git diff --find-renames` 识别出的重命名文件视为同一文件，其原有注释在新路径继续计入同一份额。
 
 ## 行数与范围
 
@@ -32,7 +32,7 @@ npm run lint:comments
 npm run lint:comments -- --base "$(git merge-base origin/main HEAD)"
 ```
 
-本地默认对比 HEAD 与工作树（含未忽略的新文件），已提交的 PR 由 [CI](../../.github/workflows/comment-lint.yml) 对比分叉点。旧注释只允许在同一文件内原样保留，次数不能增加，不能用删掉的数量抵扣新写、扩写或跨文件搬来的注释。删除落入主分支后，后续 PR 的基准随之降低，不维护一份可随手加大的限额。复用流程见 [/delete-comment](../../.agents/skills/delete-comment/SKILL.md)。
+本地默认对比 HEAD 与工作树（含未忽略的新文件），已提交的 PR 由 [CI](../../.github/workflows/comment-lint.yml) 对比分叉点。旧注释只允许在同一文件内原样保留，次数不能增加，不能用删掉的数量抵扣新写、扩写或跨文件搬来的注释；`git diff --find-renames` 识别的重命名视为同一文件，整目录搬迁不会因此新增注释份额。删除落入主分支后，后续 PR 的基准随之降低，不维护一份可随手加大的限额。复用流程见 [/delete-comment](../../.agents/skills/delete-comment/SKILL.md)。
 
 ## 借口对应的实际工单
 

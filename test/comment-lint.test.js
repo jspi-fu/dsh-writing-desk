@@ -107,6 +107,16 @@ test('ratchet only grants multiplicity of identical prior text and kind at the s
   assert.deepEqual(extra(docs(['f.py', '#!/bin/sh']), docs(['f.py', '#!/usr/bin/python'])).map(x => x[1]), ['#!/usr/bin/python']);
 });
 
+test('git-detected renames carry the prior comment budget to the new path', () => {
+  const old = docs(['src/old.js', '/* keep */\n// same\n']);
+  const renames = new Map([['src/old.js', 'dsh-plugin/src/old.js']]);
+  const moved = docs(['dsh-plugin/src/old.js', '// same\n/* keep */\n']);
+  assert.deepEqual(additions(old, moved, renames), []);
+  assert.deepEqual(additions(old, moved).map(c => c.path), ['dsh-plugin/src/old.js', 'dsh-plugin/src/old.js']);
+  const changed = docs(['dsh-plugin/src/old.js', '// same\n/* changed */\n']);
+  assert.deepEqual(additions(old, changed, renames).map(c => c.text), ['/* changed */']);
+});
+
 const cli = fileURLToPath(new URL('../scripts/comment-lint.mjs', import.meta.url));
 test('CLI covers dirty and untracked files, path changes, committed PRs, empty trees and invalid refs', t => {
   const dir = mkdtempSync(join(tmpdir(), 'comment-lint-'));
