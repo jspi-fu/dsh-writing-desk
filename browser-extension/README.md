@@ -13,9 +13,9 @@
 ## 构建与加载
 
 ```bash
-cd extension
+# 在仓库根执行
 pnpm install
-pnpm build:extension        # 产出 packages/extension/dist
+pnpm build:extension        # 产出 browser-extension/packages/extension/dist
 ```
 
 Edge/Chrome → 扩展 → 开发者模式 → 加载解压缩的扩展 → 选 `packages/extension/dist/`。点工具栏图标打开侧边栏。
@@ -24,7 +24,7 @@ Edge/Chrome → 扩展 → 开发者模式 → 加载解压缩的扩展 → 选 
 
 - manifest 固定 `key` 锚定扩展 ID（`hhkhkekbflmcnpbiiihpmgecpaicblbd`），配对零 token、零粘贴、零端口。
 - DSH 插件每次启动时进程内注册 NM host `app.dswritesync.plugin`（技术标识沿用旧名，host manifest + 逐浏览器 HKCU vendor 键，幂等，换安装路径自愈）。
-- 扩展经本地助手（主仓库 `native/` 的 helper）与投递箱三向读写：面板打开期间 `connectNative` 长端口近实时推送，SW 休眠期 `chrome.alarms`（30s 下限）一次性拉。
+- 扩展经本地助手（主仓库 `dsh-plugin/native/` 的 helper）与投递箱三向读写：面板打开期间 `connectNative` 长端口近实时推送，SW 休眠期 `chrome.alarms`（30s 下限）一次性拉。
 - 设置页显示配对状态与 last error；排障看 `~/.dsh/writing-desk/bridge/helper.log`。
 
 ## 数据流
@@ -40,6 +40,6 @@ Edge/Chrome → 扩展 → 开发者模式 → 加载解压缩的扩展 → 选 
 ## 许可与上游
 
 - 本目录是 Wechatsync v2（commit `1230678`，版本 2.0.10）的 vendored fork，按 **GPL-3.0** 发布；完整许可见 [`LICENSE`](LICENSE)，上游基线与修改见 [`UPSTREAM.md`](UPSTREAM.md) 与 [`NOTICE`](NOTICE)。
-- 主仓库其余部分同为 GPL-3.0；本地助手（`native/` helper）与 NM 注册器是主仓库 GPL-3.0 自研，`BRIDGE_*` 消息面与本目录按协议事实对齐、不拷贝。
+- 主仓库其余部分同为 GPL-3.0；本地助手（`dsh-plugin/native/` helper）与 NM 注册器是主仓库 GPL-3.0 自研，`BRIDGE_*` 消息面与本目录按协议事实对齐、不拷贝。
 - StashDock 仅作视觉与交互参考，未复制其 AGPL 代码。
 - 上游私有适配器子模块不在公开源码中；本分支自研的小红书页面自动化适配器位于 `packages/core/src/adapters/platforms/private/xiaohongshu.ts`（仅保存浏览器本地草稿，不点发布）。

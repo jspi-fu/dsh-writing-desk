@@ -12,9 +12,9 @@ prototype/
 
 参考项目/
 
-extension/*.zip
+browser-extension/*.zip
 
-native/app.dswritesync.plugin.json
+dsh-plugin/native/app.dswritesync.plugin.json
 
 tmp/
 

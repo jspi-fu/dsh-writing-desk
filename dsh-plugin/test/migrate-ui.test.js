@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { buildSync } from 'esbuild'
 
@@ -22,7 +23,7 @@ function renderer() {
   const dir = mkdtempSync(join(tmpdir(), 'wd-migrate-ui-'))
   writeFileSync(join(dir, 'entry.jsx'), ENTRY)
   buildSync({
-    stdin: { contents: ENTRY, resolveDir: join(process.cwd(), 'client'), loader: 'jsx', sourcefile: 'entry.jsx' },
+    stdin: { contents: ENTRY, resolveDir: fileURLToPath(new URL('../client/', import.meta.url)), loader: 'jsx', sourcefile: 'entry.jsx' },
     bundle: true,
     platform: 'node',
     format: 'cjs',

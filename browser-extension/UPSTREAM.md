@@ -15,15 +15,14 @@
 ## 保留的目录结构
 
 ```
-extension/
-  package.json              # pnpm workspace 根（构建脚本已改为 pnpm）
-  pnpm-workspace.yaml
-  pnpm-lock.yaml
+browser-extension/
   tsconfig.json
   LICENSE
   packages/core/            # @wechatsync/core
   packages/extension/       # @wechatsync/extension
 ```
+
+workspace 定义已上移到仓库根的 `pnpm-workspace.yaml` + `pnpm-lock.yaml`（见 ADR 0040）。
 
 - 上游 `packages/mcp-server/` 与 `packages/cli/` 均已移除（mcp-server 2026-11-19 并入当时的 CLI，CLI 2026-11-20 随 ADR 0012 整体退役，见文末）。
 - 两个包的 `src/`、构建配置、`package.json`、`manifest.json`、`assets/`、`__tests__/` 均按上游原样复制，作为 vendoring 基线。
@@ -71,7 +70,7 @@ extension/
 ## 桥从 CLI 平移为 Native Messaging(2026-11-20,ADR 0012)
 
 - 上游 Wechatsync 没有「工作台桥」这一层;ADR 0010 阶段的桥是 CLI(`dswritesync serve`,WS 9527 + 握手 token),2026-11-20 起整体退役。
-- 现行接入面:浏览器扩展 ↔ 本地助手(`native/helper.mjs`,主仓库 GPL-3.0 自研)经 Chrome Native Messaging(host `app.dswritesync.plugin`);扩展侧 `src/bridge/` 的 NM 客户端与 `BRIDGE_*` 消息面按协议事实与助手对齐,不拷贝任何上游或 StashDock 代码。
+- 现行接入面:浏览器扩展 ↔ 本地助手(`dsh-plugin/native/helper.mjs`,主仓库 GPL-3.0 自研)经 Chrome Native Messaging(host `app.dswritesync.plugin`);扩展侧 `src/bridge/` 的 NM 客户端与 `BRIDGE_*` 消息面按协议事实与助手对齐,不拷贝任何上游或 StashDock 代码。
 - 上游 `packages/cli` 目录随退役删除;WS/HTTP 端口、token、auth.json 概念不复存在,投递箱文件契约(inbox/outbox/receipts、原子 rename 认领、operationId 回执)不变。
 
 ## 收敛为工作台浏览器端(2026-11-24,ADR 0017)

@@ -1,77 +1,21 @@
 {
-  "name": "dsh-writing-desk",
+  "name": "dsh-writing-desk-workspace",
   "version": "0.7.0",
-  "description": "DeepSeek Harness 插件。一句话记灵感，一键做出图文正文、标题、封面首图和配图。",
+  "private": true,
+  "description": "DSH创作工作台单仓：DSH 插件与浏览器扩展两个独立包",
   "type": "module",
-  "main": "src/host.js",
-  "exports": {
-    ".": "./src/host.js",
-    "./client": "./dist/client.js",
-    "./preset-tool": "./src/preset-tool.js",
-    "./preset-skill": "./src/preset-skill.js",
-    "./cordis.patch.yml": "./cordis.patch.yml",
-    "./locale/*.json": "./locale/*.json",
-    "./icon": "./docs/logo-final/icon-256.png",
-    "./package.json": "./package.json"
-  },
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-conversation"
-      ]
-    }
-  },
-  "engines": {
-    "node": ">=20",
-    "dsh": ">=0.2.2-rc.2 <0.3.0"
-  },
-  "keywords": [
-    "dsh",
-    "deepseek-harness",
-    "dsh-plugin"
-  ],
   "license": "GPL-3.0",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/jspi-fu/dsh-writing-desk.git"
-  },
-  "homepage": "https://github.com/jspi-fu/dsh-writing-desk#readme",
-  "bugs": "https://github.com/jspi-fu/dsh-writing-desk/issues",
+  "packageManager": "pnpm@11.6.0",
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "watch": "node scripts/build.mjs --watch",
-    "test": "node --test test/*.test.js",
+    "build": "pnpm --filter dsh-writing-desk build",
+    "watch": "pnpm --filter dsh-writing-desk watch",
+    "test": "node --test test/comment-lint.test.js && pnpm -r --if-present test",
     "lint:comments": "node scripts/comment-lint.mjs",
     "assets": "python3 scripts/gen-assets.py",
     "index": "node scripts/build-index.mjs",
-    "prepack": "npm run build"
-  },
-  "devDependencies": {
-    "@codemirror/commands": "^6.11.1",
-    "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.43.15",
-    "@deepseek-ai/dsh-plugin-market-index": "^0.2.1-rc.2",
-    "esbuild": "^0.25.10",
-    "lucide-react": "^1.79.0",
-    "markdown-it": "^14.3.3",
-    "react-dom": "^19.3.1"
-  },
-  "files": [
-    "src",
-    "dist",
-    "client/cover-crop.js",
-    "assets",
-    "native/helper.bat",
-    "native/helper.mjs",
-    "cordis.patch.yml",
-    "locale/*.json",
-    "docs/logo-final/icon-256.png",
-    "README.md",
-    "LICENSE"
-  ]
+    "dev:extension": "pnpm --filter @wechatsync/extension dev",
+    "build:core": "pnpm --filter @wechatsync/core build",
+    "build:extension": "pnpm --filter @wechatsync/extension build",
+    "typecheck": "pnpm -r --if-present typecheck"
+  }
 }

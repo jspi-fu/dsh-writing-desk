@@ -15,7 +15,8 @@ test('the packed host loads outside the source tree without client dependencies'
   t.after(() => rm(dir, { recursive: true, force: true }))
   const args = ['pack', '--ignore-scripts', '--silent']
   const options = { cwd: root, env: { ...process.env, npm_config_pack_destination: dir } }
-  if (process.env.npm_execpath) await exec(process.execPath, [process.env.npm_execpath, ...args], options)
+  const execPath = process.env.npm_execpath ?? ''
+  if (/npm-cli\.js$/i.test(execPath)) await exec(process.execPath, [execPath, ...args], options)
   else if (process.platform === 'win32') await exec('cmd.exe', ['/d', '/c', 'npm', ...args], options)
   else await exec('npm', args, options)
   const archives = (await readdir(dir)).filter(name => name.endsWith('.tgz'))

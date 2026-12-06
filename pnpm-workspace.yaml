@@ -1,0 +1,9 @@
+packages:
+  - dsh-plugin
+  - browser-extension/packages/*
+
+allowBuilds:
+  esbuild: true
+
+overrides:
+  typescript: 5.9.3

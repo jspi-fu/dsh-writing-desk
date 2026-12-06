@@ -131,7 +131,7 @@ dsh plugin --profile web add dsh-writing-desk
 <summary><b>能直接发布吗？</b></summary>
 <br>
 
-能发到<b>草稿箱</b>。装上 <a href="extension/">DSH创作助手</a> 浏览器扩展即可：扩展与图文创作台经 Native Messaging 自动配对（插件在 DSH 启动时注册本地助手，零 token、零粘贴、零端口），作品编辑器一键把成稿投递到 21 个平台的草稿箱（公众号、知乎、掘金、微博、B 站、豆瓣、百家号、搜狐号、CSDN、思否、语雀、雪球、人人都是产品经理、51CTO、慕课手记、开源中国、博客园、东方财富、阿里云开发者社区、少数派、小红书；多数平台用你自己的登录态走官方 Web 接口，小红书走页面自动化，正文与图片由扩展转存）。各平台没有统一的正式发布接口，草稿到你确认后才算发布；小红书只保存到浏览器本地草稿箱，扩展不会点发布。
+能发到<b>草稿箱</b>。装上 <a href="browser-extension/">DSH创作助手</a> 浏览器扩展即可：扩展与图文创作台经 Native Messaging 自动配对（插件在 DSH 启动时注册本地助手，零 token、零粘贴、零端口），作品编辑器一键把成稿投递到 21 个平台的草稿箱（公众号、知乎、掘金、微博、B 站、豆瓣、百家号、搜狐号、CSDN、思否、语雀、雪球、人人都是产品经理、51CTO、慕课手记、开源中国、博客园、东方财富、阿里云开发者社区、少数派、小红书；多数平台用你自己的登录态走官方 Web 接口，小红书走页面自动化，正文与图片由扩展转存）。各平台没有统一的正式发布接口，草稿到你确认后才算发布；小红书只保存到浏览器本地草稿箱，扩展不会点发布。
 
 DSH创作助手 侧栏有「收录」（整页或选区一键收进灵感墙；DSH 没开着也照收，启动后自动出现在灵感墙）与「投递」（把工作台下发的成稿送到所选平台草稿箱，含 WordPress 等自建站）；两者共用同一个设置页。收录与投递执行是扩展的全部职责，它不再单独提供「同步当前网页」。
 
@@ -176,28 +176,27 @@ DSH创作助手 侧栏有「收录」（整页或选区一键收进灵感墙；D
 ## 开发
 
 ```bash
-npm install && npm test        # Host 逻辑测试
-npm run watch                  # 监听 client/ 并重新打包
-npm run index                  # 发布后更新 index.json 的版本和发布时间
-cd extension && pnpm install && pnpm build:extension  # 构建 DSH创作助手 扩展
+pnpm install && pnpm test      # 全仓安装与 Host 逻辑测试
+pnpm build                     # 打包 dsh-plugin/client/ → dist/client.js
+pnpm watch                     # 监听 client/ 并重新打包
+pnpm index                     # 发布后更新 index.json 的版本和发布时间
+pnpm build:extension           # 构建 DSH创作助手 扩展
 scripts/dev-sandbox.sh         # 在隔离的 DSH_HOME 里跑网页版，不碰 ~/.dsh
-npm pack                       # 打出可安装的 tgz
+cd dsh-plugin && npm pack      # 打出可安装的 tgz
 ```
 
 `index.json` 是插件市场索引，`npm run index` 会按 npm 上的最新发布刷新里面的版本号和发布时间，所以每次发版后跑一次，索引里才是新版本。
 
 | 目录 | 内容 |
 | --- | --- |
-| `client/` | 界面：灵感墙、作品页、排期、风格、作品编辑器、素材接驳条 |
-| `src/` | Host 接口、状态机、harness 工具与 skill、本地存储、桥接投递箱 |
-| `extension/` | DSH创作助手（原 DSwritesync）：Wechatsync 2.0.10 的 GPL-3.0 vendored fork + StashDock 式收录侧栏（在 `extension/packages/extension`） |
-| `native/` | 本地助手（helper.bat/helper.mjs）与 NM 注册器：浏览器扩展经 Native Messaging 与投递箱交换数据，主仓库 GPL-3.0 自研 |
-| `scripts/` | 打包、沙盒、示例素材生成、插件市场索引 |
-| `assets/` | 示例图片和视频，由 `scripts/gen-assets.py` 程序绘制（logo 为手工设计，存档见 `docs/logo-final/`） |
+| `dsh-plugin/` | DSH 插件 npm 包（包根即此目录）：`src/` Host 接口、状态机、harness 工具与 skill、本地存储、桥接投递箱；`client/` 界面；`native/` 本地助手与 NM 注册器；`dist/` 打包产物；`assets/` 示例素材；`locale/` 多语言 |
+| `browser-extension/` | DSH创作助手（原 DSwritesync）：Wechatsync 2.0.10 的 GPL-3.0 vendored fork + StashDock 式收录侧栏（在 `browser-extension/packages/extension`） |
+| `scripts/` | 打包、沙盒、示例素材生成、插件市场索引（仓库级） |
+| `docs/` | 术语表、产品说明、ADR、logo 存档与参考研究 |
 
-扩展不进 npm 插件包；`npm pack` 的产物是插件本体加 `native/` 本地助手。扩展接入面(Native Messaging 自动配对)见 [ADR 0012](docs/adr/0012-bridge-native-messaging.md)（Native Messaging 自动配对，CLI/token 已退役；投递箱数据契约仍循 ADR 0009/0010），参考项目的研究笔记在 [docs/research/](docs/research/)。全仓库统一按 GPL-3.0 发布。
+结构决策见 [ADR 0040](docs/adr/0040-monorepo-two-top-level-packages.md)。扩展不进 npm 插件包；在 `dsh-plugin/` 下 `npm pack` 的产物是插件本体加 `native/` 本地助手。扩展接入面(Native Messaging 自动配对)见 [ADR 0012](docs/adr/0012-bridge-native-messaging.md)（Native Messaging 自动配对，CLI/token 已退役；投递箱数据契约仍循 ADR 0009/0010），参考项目的研究笔记在 [docs/research/](docs/research/)。两个包各自独立发版，统一按 GPL-3.0 发布。
 
-改了 `src/` 要重启 DeepSeek Harness。
+改了 `dsh-plugin/src/` 要重启 DeepSeek Harness。
 
 **安全：** 每个接口都经过 Host 鉴权；模型输出和读到的外部内容只取固定字段、限制长度，操作走白名单；粘贴的链接不能访问本机和内网。漏洞请走 [Security Advisories](https://github.com/jspi-fu/dsh-writing-desk/security/advisories/new) 私下报告。
 
@@ -223,6 +222,6 @@ npm pack                       # 打出可安装的 tgz
 
 也感谢 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 团队提供了开放的插件系统。
 
-浏览器扩展 [DSH创作助手](extension/)（原 DSwritesync）基于 [Wechatsync](https://github.com/wechatsync/Wechatsync) v2（GPL-3.0）源码二次开发，收录侧栏的交互与视觉参考了 StashDock（AGPL-3.0，仅借鉴未复制代码）；两者 upstream 的贡献者同样值得致谢。
+浏览器扩展 [DSH创作助手](browser-extension/)（原 DSwritesync）基于 [Wechatsync](https://github.com/wechatsync/Wechatsync) v2（GPL-3.0）源码二次开发，收录侧栏的交互与视觉参考了 StashDock（AGPL-3.0，仅借鉴未复制代码）；两者 upstream 的贡献者同样值得致谢。
 
 <p align="center"><sub>Copyright (c) 2026 woniuniuniu (蜗牛的科技笔记) · <a href="LICENSE">GPL-3.0</a> · 社区插件，与 DeepSeek 无关。DeepSeek Harness 的名称和标识归其所有者所有。</sub></p>

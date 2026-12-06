@@ -5,7 +5,7 @@ import { latestMarketVersion, reconcileDistTags } from './index-entry.mjs'
 const INDEX_URL = 'https://raw.githubusercontent.com/jspi-fu/dsh-writing-desk/main/index.json'
 const root = new URL('..', import.meta.url)
 const indexPath = new URL('index.json', root)
-const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
+const manifest = JSON.parse(readFileSync(new URL('dsh-plugin/package.json', root), 'utf8'))
 const index = JSON.parse(readFileSync(indexPath, 'utf8'))
 
 const plugin = index.plugins?.find(entry => entry.name === manifest.name)

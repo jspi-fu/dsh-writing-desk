@@ -53,8 +53,8 @@ test('Client locale 与插件展示元数据走 DSH 公共面', () => {
 
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(pkg.exports['./locale/*.json'], './locale/*.json')
-  assert.equal(pkg.exports['./icon'], './docs/logo-final/icon-256.png')
-  assert.ok(readFileSync(new URL('../docs/logo-final/icon-256.png', import.meta.url)).length <= 256 * 1024, 'DSH 图标不能超过 256 KiB')
+  assert.equal(pkg.exports['./icon'], './assets/icon-256.png')
+  assert.ok(readFileSync(new URL('../assets/icon-256.png', import.meta.url)).length <= 256 * 1024, 'DSH 图标不能超过 256 KiB')
   for (const locale of ['zh', 'en']) {
     const dict = JSON.parse(readFileSync(new URL(`../locale/${locale}.json`, import.meta.url), 'utf8'))
     assert.ok(dict.meta.title?.trim(), `${locale} 缺少插件标题`)

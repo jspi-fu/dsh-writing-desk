@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createAIProcessor, type AIConfig } from '@wechatsync/core'
+import { createAIProcessor, type AIConfig } from '../index'
 
 describe('core AI 配置契约', () => {
   it.each([undefined, {}, { provider: 'none' }] satisfies (AIConfig | undefined)[])(

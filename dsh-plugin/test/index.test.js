@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { marketInstallTarget, parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index'
-import { latestMarketVersion, reconcileDistTags } from '../scripts/index-entry.mjs'
+import { latestMarketVersion, reconcileDistTags } from '../../scripts/index-entry.mjs'
 
 const INDEX_URL = 'https://raw.githubusercontent.com/jspi-fu/dsh-writing-desk/main/index.json'
 
@@ -16,7 +16,7 @@ const doc = (overrides = {}) => ({
 })
 
 test('index.json：官方校验器接受，安装地址指向 npm 上的 dsh-writing-desk', () => {
-  const index = JSON.parse(readFileSync(new URL('../index.json', import.meta.url), 'utf8'))
+  const index = JSON.parse(readFileSync(new URL('../../index.json', import.meta.url), 'utf8'))
   const parsed = parseMarketIndex(index, INDEX_URL)
   assert.equal(parsed.plugins.length, 1)
   const [plugin] = parsed.plugins
@@ -26,7 +26,7 @@ test('index.json：官方校验器接受，安装地址指向 npm 上的 dsh-wri
 })
 
 test('index.json：列表里的版本和 engines 与 package.json 一致', () => {
-  const index = JSON.parse(readFileSync(new URL('../index.json', import.meta.url), 'utf8'))
+  const index = JSON.parse(readFileSync(new URL('../../index.json', import.meta.url), 'utf8'))
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   const plugin = index.plugins.find(entry => entry.name === manifest.name)
   assert.ok(plugin, 'index.json 里没有当前包名')

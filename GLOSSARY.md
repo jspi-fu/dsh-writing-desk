@@ -270,7 +270,7 @@ _Avoid_: 同步平台、发布渠道
 _Avoid_: CMS、自定义站点（在指代目标时）、外部博客
 
 **本地助手（Local helper）**:
-浏览器扩展经 Native Messaging 启动的本地短进程/长端口助手（`native/helper.bat` + `helper.mjs`，主仓库 GPL-3.0 自研）：承担投递箱读写、outbox 任务分片下发与回执落盘；由插件在启动时注册为 NM host，鉴权靠固定扩展 ID 白名单与浏览器内核校验，零 token。
+浏览器扩展经 Native Messaging 启动的本地短进程/长端口助手（`dsh-plugin/native/helper.bat` + `helper.mjs`，主仓库 GPL-3.0 自研）：承担投递箱读写、outbox 任务分片下发与回执落盘；由插件在启动时注册为 NM host，鉴权靠固定扩展 ID 白名单与浏览器内核校验，零 token。
 _Avoid_: 桥（旧称）、CLI、本地服务（旧称，dswritesync serve 已于 2026-11-19 退役）、后端、服务器、MCP
 
 **配对（Pairing）**:

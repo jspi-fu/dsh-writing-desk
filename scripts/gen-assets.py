@@ -7,7 +7,7 @@ import tempfile
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets')
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'dsh-plugin', 'assets')
 os.makedirs(OUT, exist_ok=True)
 SONGTI = os.environ.get('WD_SONGTI', '/System/Library/Fonts/Supplemental/Songti.ttc')
 DIDOT = os.environ.get('WD_DIDOT', '/System/Library/Fonts/Supplemental/Didot.ttc')

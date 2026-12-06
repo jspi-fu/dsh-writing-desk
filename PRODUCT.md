@@ -29,7 +29,7 @@ web
 
 ## Capabilities and Constraints
 
-- **硬约束**：不做模型调用；只用宿主已配好的模型；DSH `>=0.2.2-rc.2 <0.3.0`；浏览器半片由 esbuild 打包成单个 `dist/client.js`；数据读写走 `src/ops.js` 的白名单与 `/writing-desk/ops` 路由，不新增 dsh 工具。
+- **硬约束**：不做模型调用；只用宿主已配好的模型；DSH `>=0.2.2-rc.2 <0.3.0`；浏览器半片由 esbuild 打包成单个 `dsh-plugin/dist/client.js`；数据读写走 `dsh-plugin/src/ops.js` 的白名单与 `/writing-desk/ops` 路由，不新增 dsh 工具。
 - **真源**：`SKILL.md`（全局写作规则的正文）与 `styles/<id>.md`（用户风格的正文）是人读的真源；`rules.meta.json` 是这些规则的机器字段（观察、证据、样本篇数）的真源。`state.json` 只是缓存，进程启动时按文件重建。
 - **两种知识的受众不同**：规则/风格正文是给人读、给模型读的 prose；篇数、原文出处是程序用的账本，不上屏。候选与已生效是两种**可见**状态（风格页的候选带与已生效列表），不靠数字表达。
 - **已定的产品判断**（2026-11-25）：机器账本落在 skill 包内的 `rules.meta.json`；风格卡正文继续存 `styles/<id>.md`；预设风格只改呈现、不搬迁。
@@ -43,8 +43,8 @@ web
 
 ## Evidence on Hand
 
-- 15 个博主预设与 8 个板块（`src/style-presets.js`），带示例语料。
-- 首次安装示例（`src/seed.js`）收敛一屏：笔记/文件/链接各一张、一张胶囊、一条安装次日 20:00 的排期演示，另留 3 件 demo 作品与 15 张风格预设；不是真实用户数据（[ADR 0039](docs/adr/0039-minimal-first-run-samples.md)）。
+- 15 个博主预设与 8 个板块（`dsh-plugin/src/style-presets.js`），带示例语料。
+- 首次安装示例（`dsh-plugin/src/seed.js`）收敛一屏：笔记/文件/链接各一张、一张胶囊、一条安装次日 20:00 的排期演示，另留 3 件 demo 作品与 15 张风格预设；不是真实用户数据（[ADR 0039](docs/adr/0039-minimal-first-run-samples.md)）。
 - 用户本人的真实文章样本（CSDN 导出）曾用于评估风格提炼质量，位于工作区之外，不入库；不得把它当成产品内证据或对外声称。
 - 没有对外可引用的用户量、转化或评测数据。
 
