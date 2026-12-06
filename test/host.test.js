@@ -56,10 +56,10 @@ test('applyOps 只留封面两块取景框:两块都合法才收,缺一块或窄
 
 test('applyOps 部分失败不影响其余操作', () => {
   const state = seed()
-  const { receipts, errors } = applyOps(state, [{ op: 'set_status', id: 'nope', status: 'draft' }, { op: 'set_status', id: 'seed_2', status: 'draft' }])
+  const { receipts, errors } = applyOps(state, [{ op: 'set_status', id: 'nope', status: 'draft' }, { op: 'set_status', id: 'seed_1', status: 'draft' }])
   assert.equal(errors.length, 1)
   assert.equal(receipts.length, 1)
-  assert.equal(state.items.find(i => i.id === 'seed_2').status, 'draft')
+  assert.equal(state.items.find(i => i.id === 'seed_1').status, 'draft')
 })
 
 test('删除父卡片时子卡片接到上一级', () => {

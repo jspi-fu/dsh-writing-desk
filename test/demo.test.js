@@ -31,30 +31,29 @@ function addOwnContent(state) {
   return { itemIds: [first, second], workId: work }
 }
 
-test('buildSeed 首次自动包含完整 demo、两种作品状态、整体排期与到点提醒', () => {
+test('buildSeed 首次每类仅一张示例卡、一个胶囊、三件作品与一条次日排期', () => {
   const state = buildSeed(NOW)
   const demo = buildDemo(NOW)
-  assert.equal(state.items[0].id, 'seed_1', '原始灵感示例保持既有顺序')
-  assert.equal(state.items.filter(row => !row.demo).length, 25, '原始 25 条首次示例保持不变')
-  assert.deepEqual(demoRows(state, 'items'), demo.items)
-  assert.deepEqual(demoRows(state, 'capsules'), demo.capsules)
+
+  assert.deepEqual(state.items.map(row => row.id), ['seed_1', 'seed_2', 'seed_3', 'seed_4', 'seed_5'])
+  assert.deepEqual(state.items.map(row => row.kind), ['note', 'image', 'web', 'image', 'quote'])
+  assert.equal(state.items.some(row => row.demo), false, '示例卡不再标记 demo')
+  assert.equal(state.items.some(row => row.angleId || row.personaIds.length), false, '示例卡不挂人设与角度')
+  assert.equal(state.items.filter(row => row.scheduledAt).length, 1, '只有一张卡有排期')
+  assert.deepEqual([state.people, state.angles, state.skills], [[], [], []], '人设、角度、规则示例已移除')
+  assert.equal(state.styles.length, 15, '风格预设保留')
+  assert.equal(state.styles.some(row => row.sample), false, '风格预设不是可清示例')
+
+  assert.equal(state.capsules.length, 1)
+  const capsule = state.capsules[0]
+  assert.deepEqual(capsule.itemIds, ['seed_4', 'seed_5'])
+  assert.equal(capsule.name, state.items.find(row => row.id === 'seed_4').title, '胶囊名取首位成员标题')
+  assert.equal(capsule.sample, true)
+  assert.equal(capsule.demo, undefined)
+
   assert.deepEqual(demoRows(state, 'works'), demo.works)
-  assert.equal(demo.items.length, 8)
-  assert.equal(demo.capsules.length, 2)
   assert.equal(demo.works.length, 3)
   assert.equal(state.sampleScheduleReset, true, '重开不会再跑旧示例排期清理迁移')
-
-  const ids = new Set()
-  for (const key of COLLECTIONS) {
-    for (const row of demo[key]) {
-      assert.match(row.id, /^demo_/)
-      assert.equal(row.sample, true, `${row.id} sample`)
-      assert.equal(row.demo, true, `${row.id} demo`)
-      assert.equal(ids.has(row.id), false, `${row.id} 全局唯一`)
-      ids.add(row.id)
-    }
-  }
-
   assert.deepEqual(demo.works.map(workState).sort(), ['draft', 'published', 'published'])
   for (const work of demo.works.filter(row => workState(row) === 'published')) assert.ok(work.published, `${work.id} 有冻结稿`)
   for (const work of demo.works) {
@@ -72,31 +71,28 @@ test('buildSeed 首次自动包含完整 demo、两种作品状态、整体排�
   assert.equal(published.published.rev, undefined)
   assert.equal(hasUnpublishedChange(published), false)
 
-  const scheduled = []
-  for (const capsule of demo.capsules) {
-    const rows = capsule.itemIds.map(id => demo.items.find(row => row.id === id))
-    assert.ok(rows.every(row => row?.scheduledAt), `${capsule.id} 全体成员有排期`)
-    assert.ok(rows.every(row => row.scheduledAt === rows[0].scheduledAt), `${capsule.id} 整体排期`)
-    scheduled.push(...rows)
-  }
-  const due = scheduled.filter(row => reminderDue(row, NOW))
-  assert.deepEqual(due.map(row => row.id), ['demo_item_01', 'demo_item_02'])
-  assert.ok(due.every(row => row.remindedAt == null && row.scheduledAt === at(NOW, -26)))
+  const scheduled = state.items.find(row => row.scheduledAt)
+  assert.equal(scheduled.id, 'seed_2')
+  assert.equal(scheduled.scheduledAt, at(NOW, 26), '文件卡排到安装次日 20:00')
+  assert.equal(scheduled.reminder, true)
+  assert.equal(scheduled.remindedAt, null)
+  assert.equal(reminderDue(scheduled, NOW), false)
+  assert.equal(reminderDue(scheduled, new Date(scheduled.scheduledAt)), true)
   const focus = selectScheduleFocus(state.items, state.capsules, NOW)
-  assert.equal(focus?.id, 'demo_capsule_02')
-  assert.equal(focus?.scheduledAt, at(NOW, 2))
-  assert.equal(demo.items.find(row => row.id === 'demo_item_08').scheduledAt, at(NOW, 30))
+  assert.equal(focus?.id, 'seed_2')
+  assert.equal(focus?.scheduledAt, at(NOW, 26))
 })
 
-test('clear_samples 一次清掉原始示例和完整 demo，所有用户实体与来源快照保留', () => {
+test('clear_samples 一次清掉示例卡、胶囊与作品，保留用户实体、来源快照与风格预设', () => {
   const state = buildSeed(NOW)
   const own = addOwnContent(state)
-  const sampleWorkId = applyOps(state, [{ op: 'create_work', itemIds: ['demo_item_05'] }]).receipts[0].target
+  const sampleWorkId = applyOps(state, [{ op: 'create_work', itemIds: ['seed_3'] }]).receipts[0].target
   applyOps(state, [{ op: 'update_work', id: sampleWorkId, article: '用户基于示例写成的正文' }])
   const childId = applyOps(state, [{ op: 'add_item', title: '挂在示例下的自己的内容' }]).receipts[0].target
   state.items.find(row => row.id === childId).parentId = 'seed_1'
   const expected = clone(userRows(state))
   expected.items.find(row => row.id === childId).parentId = null
+  const styleIds = state.styles.map(row => row.id)
 
   const { receipts, errors } = applyOps(state, [{ op: 'clear_samples' }])
   assert.deepEqual(errors, [])
@@ -105,7 +101,8 @@ test('clear_samples 一次清掉原始示例和完整 demo，所有用户实体�
   for (const key of SAMPLE_COLLECTIONS) assert.equal(state[key].some(row => row.sample), false, `${key} 不残留 sample`)
   assert.ok(state.items.some(row => row.id === own.itemIds[0]))
   assert.ok(state.works.some(row => row.id === own.workId))
-  assert.equal(state.works.find(row => row.id === sampleWorkId).sourceSnapshot[0].title, demoRows(buildSeed(NOW), 'items').find(row => row.id === 'demo_item_05').title)
+  assert.equal(state.works.find(row => row.id === sampleWorkId).sourceSnapshot[0].title, buildSeed(NOW).items.find(row => row.id === 'seed_3').title)
+  assert.deepEqual(state.styles.map(row => row.id), styleIds, '风格预设不受清空影响')
   assert.equal(state.sampleCleared, true)
 
   const once = clone(state)
@@ -117,7 +114,7 @@ test('clear_samples 一次清掉原始示例和完整 demo，所有用户实体�
 test('clear_samples 保护混合用户胶囊：不足两名时整批拒绝，足够时只摘示例成员', () => {
   const state = buildSeed(NOW)
   const first = applyOps(state, [{ op: 'add_item', title: '我的成员一' }]).receipts[0].target
-  const mixed = applyOps(state, [{ op: 'add_capsule', name: '我的混合胶囊', itemIds: [first, 'demo_item_05'] }]).receipts[0].target
+  const mixed = applyOps(state, [{ op: 'add_capsule', name: '我的混合胶囊', itemIds: [first, 'seed_1'] }]).receipts[0].target
   const before = clone(state)
 
   const blocked = applyOps(state, [{ op: 'clear_samples' }])
@@ -132,7 +129,7 @@ test('clear_samples 保护混合用户胶囊：不足两名时整批拒绝，足
 
   assert.deepEqual(applyOps(state, [{ op: 'delete_capsule', id: mixed }]).errors, [])
   const second = applyOps(state, [{ op: 'add_item', title: '我的成员二' }]).receipts[0].target
-  const safe = applyOps(state, [{ op: 'add_capsule', name: '安全混合胶囊', itemIds: [first, second, 'demo_item_06'] }]).receipts[0].target
+  const safe = applyOps(state, [{ op: 'add_capsule', name: '安全混合胶囊', itemIds: [first, second, 'seed_2'] }]).receipts[0].target
   const cleared = applyOps(state, [{ op: 'clear_samples' }])
   assert.deepEqual(cleared.errors, [])
   assert.deepEqual(state.capsules.find(row => row.id === safe)?.itemIds, [first, second])
@@ -152,38 +149,39 @@ test('load_demo 与 clear_demo 独立入口已移除', () => {
   assert.deepEqual(state, before)
 })
 
-test('英文 buildSeed 自动带英文完整 demo，统一清空回执完整', () => {
+test('英文 buildSeed 自动带英文示例卡与英文胶囊名，统一清空回执完整', () => {
   const zh = buildSeed(NOW, 'zh')
   const en = buildSeed(NOW, 'en')
-  for (const row of demoRows(en, 'items')) {
+  for (const row of en.items) {
+    assert.equal(row.sample, true)
     for (const value of [row.title, row.body, row.source, ...row.tags]) assert.ok(!CJK.test(value), `${row.id}: ${value}`)
   }
-  for (const capsule of demoRows(en, 'capsules')) assert.ok(!CJK.test(capsule.name))
+  assert.ok(!CJK.test(en.capsules[0].name), en.capsules[0].name)
   for (const work of demoRows(en, 'works')) {
     for (const field of ['title', 'coverText', 'article']) assert.ok(!CJK.test(work.current[field]), `${work.id}.${field}`)
   }
   assert.deepEqual(
-    demoRows(en, 'items').map(row => [row.id, row.scheduledAt, row.media?.src]),
-    demoRows(zh, 'items').map(row => [row.id, row.scheduledAt, row.media?.src]),
+    en.items.map(row => [row.id, row.scheduledAt, row.media?.src]),
+    zh.items.map(row => [row.id, row.scheduledAt, row.media?.src]),
   )
   const cleared = withLang('en', () => applyOps(en, [{ op: 'clear_samples' }]))
   assert.match(cleared.receipts[0].text, /Cleared all sample data/)
   assert.deepEqual(cleared.errors, [])
 })
 
-test('Store 首次建库自动持久化完整 demo，重开保留排期，统一清空可撤销', async () => {
+test('Store 首次建库自动持久化精简示例，重开保留排期，统一清空可撤销', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'writing-desk-demo-'))
   try {
     const store = new Store(dir)
     const seeded = await store.read()
-    assert.equal(demoRows(seeded, 'items').length, 8)
+    assert.equal(seeded.items.length, 5)
     assert.equal(demoRows(seeded, 'works').length, 3)
-    const future = seeded.items.find(row => row.id === 'demo_item_03').scheduledAt
+    const future = seeded.items.find(row => row.id === 'seed_2').scheduledAt
 
     const reopened = await new Store(dir).read()
     assert.equal(reopened.sampleScheduleReset, true)
-    assert.equal(reopened.items.find(row => row.id === 'demo_item_03').scheduledAt, future)
-    assert.equal(demoRows(reopened, 'capsules').length, 2)
+    assert.equal(reopened.items.find(row => row.id === 'seed_2').scheduledAt, future)
+    assert.equal(reopened.capsules.length, 1)
 
     const own = await store.mutate('准备自己的内容', state => {
       const result = applyOps(state, [{ op: 'add_item', title: '我的持久内容' }])
@@ -194,10 +192,11 @@ test('Store 首次建库自动持久化完整 demo，重开保留排期，统一
     assert.equal(cleared.items.some(row => row.sample), false)
     assert.equal(cleared.works.length, 0)
     assert.ok(cleared.items.some(row => row.id === own))
+    assert.equal(cleared.styles.length, 15)
 
     assert.equal(await store.undoLast(), '清空示例数据')
     const restored = await store.read()
-    assert.equal(demoRows(restored, 'items').length, 8)
+    assert.equal(restored.items.length, 6, '撤销后 5 条示例 + 1 条自己的内容')
     assert.equal(demoRows(restored, 'works').length, 3)
     assert.ok(restored.items.some(row => row.id === own))
   } finally {

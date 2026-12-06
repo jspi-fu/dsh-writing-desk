@@ -88,6 +88,9 @@ test('迁移可以只搬选中的分组,没勾的分组保持原样', () => {
 
 test('同名角度、读者、风格按名字合并,不重复建实体', () => {
   const state = buildSeed(NOW)
+  // 首装不再自带人设/角度示例，先放两个同名实体，才能验证「按名字合并而不是重复建」。
+  state.angles.push({ id: 'mine_angle', name: '真实案例', hook: '', prompt: '' })
+  state.people.push({ id: 'mine_person', name: '想入门的小林', role: '', note: '', traits: [], tone: 0 })
   const beforeAngles = state.angles.length
   const beforePeople = state.people.length
   migrateMediaDesk(state, source(), { now: NOW.toISOString() })

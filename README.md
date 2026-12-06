@@ -108,7 +108,7 @@ dsh plugin --profile web add dsh-writing-desk
 
 **2. 更新。** 有新版本时，插件页会显示可更新，点一下就行；用命令行装的重跑一次上面的命令。工作台自己也会查 npm 上的最新版本（每小时最多一次，只读版本号）：有新版本时顶栏出现 `↑ v新版本号` 的小提示，设置底部能看到当前版本，点提示去 npm 页面看升级命令。想离线安装的话，也可以到 [Releases](https://github.com/jspi-fu/dsh-writing-desk/releases/latest) 下载 `dsh-writing-desk-*.tgz`，把包名换成 `"file:$PWD/dsh-writing-desk-版本号.tgz"`。
 
-**3. 打开。** 右侧栏会出现「图文创作台」。第一次看到的都是示例数据，方便你先看看每个页面长什么样；点右上角「示例数据 · 清空」，换成自己的。
+**3. 打开。** 右侧栏会出现「图文创作台」。第一次看到的是极简示例：笔记、文件、链接各一张，加一张胶囊；文件卡排在安装次日 20:00，另有 3 件示例作品与 15 张风格预设。点「示例数据 · 清空」就能换成自己的。
 
 卸载时把 `add` 换成 `remove dsh-writing-desk`。你的内容一直在 `~/.dsh/writing-desk/`，不会跟着删。
 

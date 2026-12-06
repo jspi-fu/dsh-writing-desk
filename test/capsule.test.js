@@ -12,8 +12,16 @@ const NOW = new Date('2026-10-31T15:00:00+08:00')
 
 function seed() {
   const state = buildSeed(NOW)
+  // 测试沿用「裸示例」语义：去掉演示作品，也把首装自带排期的示例卡与示例胶囊还原成普通灵感。
   state.items = state.items.filter(row => !row.demo)
-  state.capsules = state.capsules.filter(row => !row.demo)
+  for (const row of state.items) {
+    if (!row.sample) continue
+    row.status = 'idea'
+    row.scheduledAt = null
+    delete row.reminder
+    delete row.remindedAt
+  }
+  state.capsules = state.capsules.filter(row => !row.demo && !row.sample)
   state.works = state.works.filter(row => !row.demo)
   return state
 }
@@ -34,7 +42,7 @@ test('拖到一起生成命名胶囊并持久化,成员灵感保持独立', asyn
     const saved = new Store(dir)
     await saved.mutate('聚合胶囊', s => applyOps(s, [{ op: 'add_capsule', name: '周末选题', itemIds: ['seed_1', 'seed_2'] }]))
     const reopened = new Store(dir)
-    assert.deepEqual((await reopened.read()).capsules.map(c => c.name), ['周末选题', '街区小店故事', '产品表达案例库'])
+    assert.deepEqual((await reopened.read()).capsules.map(c => c.name), ['周末选题', '老城立面：被时间改写的设计系统'], '自建胶囊与首装示例胶囊一起落盘')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -51,7 +59,7 @@ test('胶囊成员必须真实存在、去重、非空;空名字给默认名', (
   assert.deepEqual(dupErrors, [])
   const capsule = state.capsules.find(c => c.id === receipts[0].target)
   assert.deepEqual(capsule.itemIds, ['seed_1', 'seed_2'])
-  assert.ok(capsule.name.startsWith('普通人第一次用'), '没起名就拿第一条成员的标题当名字')
+  assert.ok(capsule.name.startsWith('发布前 10 分钟检查清单'), '没起名就拿第一条成员的标题当名字')
   assert.ok(capsule.name.length <= 19, '名字按 18 字截断,够写在胶囊下面')
 })
 
@@ -264,10 +272,13 @@ test('胶囊成稿一次落齐所有成员;不在胶囊里的灵感不被引用'
   assert.equal(state.items.find(row => row.id === 'seed_3').status, 'idea', '单张灵感不受影响')
 })
 
-test('示例数据从灵感/待排期开始;迁移把存量示例退回待排期,自建条目与已写成稿的不动', () => {
+test('示例默认从灵感开始,首装只留一条次日排期演示;迁移把存量示例退回待排期,自建条目与已写成稿的不动', () => {
   const fresh = buildSeed(NOW)
-  assert.ok(fresh.items.filter(row => row.sample && !row.demo).every(row => row.status === 'idea' && row.scheduledAt === null && !row.publishedAt && !row.production), '原始示例不带排期、成稿与发布')
-  assert.ok(fresh.items.some(row => row.demo && row.scheduledAt), '完整演示按需求自带排期')
+  const scheduled = fresh.items.filter(row => row.sample && row.scheduledAt)
+  assert.equal(scheduled.length, 1, '首装只有一条排期演示')
+  assert.equal(scheduled[0].id, 'seed_2', '排期落在文件卡上')
+  assert.equal(scheduled[0].reminder, true)
+  assert.ok(fresh.items.filter(row => row.sample && !row.scheduledAt).every(row => row.status === 'idea' && !row.publishedAt && !row.production), '其余示例从灵感开始，不带成稿与发布')
 
   const state = seed()
   delete state.sampleScheduleReset

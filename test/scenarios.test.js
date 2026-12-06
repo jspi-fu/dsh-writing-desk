@@ -140,7 +140,7 @@ test('真实序列:胶囊成员的成稿与状态迁移不破坏集合关系', a
     assert.deepEqual(await members('选题堆'), [b, c])
     await runOps([{ op: 'delete_item', id: b }, { op: 'delete_item', id: c }])
     const end = await store.read()
-    assert.equal(end.capsules.filter(row => !row.demo).length, 0, '成员删光,用户胶囊跟着解散；首次演示胶囊不受影响')
+    assert.equal(end.capsules.filter(row => !row.sample && !row.demo).length, 0, '成员删光,用户胶囊跟着解散；首装示例胶囊不受影响')
     assert.deepEqual(end.works[0].sourceItemIds, [a, b, c], '作品保留来源记录')
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })

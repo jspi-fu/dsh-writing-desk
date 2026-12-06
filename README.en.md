@@ -106,7 +106,7 @@ dsh plugin --profile web add dsh-writing-desk
 
 **2. Update.** When a new version ships, the plugin page shows an update button; re-run the command above for CLI installs. The desk also checks npm for the latest version (at most hourly, version number only): an `↑ v Newest` badge appears in the header, the current version sits at the bottom of settings, and the badge links to the npm page. For offline installs, grab `dsh-writing-desk-*.tgz` from [Releases](https://github.com/jspi-fu/dsh-writing-desk/releases/latest) and set the package name to `"file:$PWD/dsh-writing-desk-<version>.tgz"`.
 
-**3. Open.** "Writing Desk" appears in the sidebar. Everything you see first is sample data — hit "Sample data · Clear" to make it yours.
+**3. Open.** "Writing Desk" appears in the sidebar. The first run shows a minimal set: one note, one file and one link, plus a capsule; the file card is scheduled for 20:00 the next day, with three sample works and 15 style presets. Hit "Sample data · Clear" to make it yours.
 
 To uninstall, replace `add` with `remove dsh-writing-desk`. Your content stays in `~/.dsh/writing-desk/`.
 

@@ -35,9 +35,9 @@ test('英文请求下生成英文示例，结构和中文版完全一致', async
   const en = withLang('en', () => buildSeed(NOW))
   assert.equal(zh.sampleLang, 'zh')
   assert.equal(en.sampleLang, 'en')
-  assert.deepEqual(en.items.map(row => [row.id, row.kind, row.status, row.platform, row.scheduledAt, row.media?.src ?? null]), zh.items.map(row => [row.id, row.kind, row.status, row.platform, row.scheduledAt, ({ seed_7: 'writing-desk/assets/poster-en.jpg', seed_20: 'writing-desk/assets/emboss-en.jpg' })[row.id] ?? row.media?.src ?? null]))
+  assert.deepEqual(en.items.map(row => [row.id, row.kind, row.status, row.platform, row.scheduledAt, row.media?.src ?? null]), zh.items.map(row => [row.id, row.kind, row.status, row.platform, row.scheduledAt, row.media?.src ?? null]))
   const back = localizeSamples(structuredClone(en), 'zh')
-  assert.equal(back.items.find(row => row.id === 'seed_7').media.src, 'writing-desk/assets/poster.jpg')
+  assert.equal(back.items.find(row => row.id === 'seed_2').media.src, 'writing-desk/assets/hills.jpg')
   assert.deepEqual(en.styles.map(row => [row.id, row.category, row.icon]), zh.styles.map(row => [row.id, row.category, row.icon]))
   for (const row of en.items) for (const field of ['title', 'body', 'source', ...row.tags]) assert.ok(!CJK.test(field in row ? row[field] : field), `${row.id} ${field}`)
   for (const key of ['people', 'angles', 'skills']) assert.ok(!CJK.test(JSON.stringify(en[key])), key)
@@ -58,7 +58,7 @@ test('localizeSamples：中英来回切换只换示例文字，用户内容和�
   const original = clone(state)
   const [mine] = applyOps(state, [{ op: 'add_item', title: '我自己的灵感', body: '只属于我' }]).receipts
   applyOps(state, [
-    { op: 'set_status', id: 'seed_2', status: 'published' },
+    { op: 'set_status', id: 'seed_3', status: 'published' },
     { op: 'update_item', id: 'seed_3', title: '我改过的标题' },
     { op: 'update_style', id: 'preset_news', tone: '我自己的语气' },
     { op: 'add_style', name: '我的风格', tone: '原样' },
@@ -74,8 +74,8 @@ test('localizeSamples：中英来回切换只换示例文字，用户内容和�
   assert.equal(item(mine.target).title, '我自己的灵感')
   assert.equal(item(mine.target).body, '只属于我')
   assert.ok(!CJK.test(item('seed_1').title))
-  assert.equal(item('seed_2').status, 'draft', '素材不承载发布状态')
-  assert.equal(item('seed_2').publishedAt, undefined)
+  assert.equal(item('seed_3').status, 'draft', '素材不承载发布状态')
+  assert.equal(item('seed_3').publishedAt, undefined)
   assert.ok(!CJK.test(item('seed_2').title))
   assert.ok(!CJK.test(item('seed_3').title))
   assert.ok(!CJK.test(item('seed_3').body))
@@ -84,7 +84,7 @@ test('localizeSamples：中英来回切换只换示例文字，用户内容和�
   assert.ok(!CJK.test(news.name))
   assert.equal(news.category, '热点资讯')
   assert.equal(state.styles.find(row => row.name === '我的风格').tone, '原样')
-  assert.equal(state.people.find(row => row.id === 'newbie').role, 'Target reader')
+  assert.equal(state.people.length, 0, '首装不再自带示例人设')
 
   const once = JSON.stringify(state)
   localizeSamples(state, 'en')

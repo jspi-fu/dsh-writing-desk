@@ -34,7 +34,7 @@ test('首次启动：seed 只有预设/示例，不产生用户风格或规则�
     const store = new Store(root, { home })
     const state = await store.read()
     assert.ok(state.styles.some(s => s.preset))
-    assert.ok(state.skills.some(s => s.sample))
+    assert.equal(state.skills.length, 0, '首装不再自带示例规则')
     assert.ok(existsSync(skillPath(home)))
     const { rules } = parseSkillMd(await readFile(skillPath(home), 'utf8'))
     assert.equal(rules.length, 0, '示例规则不能落盘')
