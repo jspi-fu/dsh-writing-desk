@@ -404,7 +404,7 @@ function removeDataAttributes(container: HTMLElement): void {
   allElements.forEach((el) => {
     const attrs = Array.from(el.attributes)
     attrs.forEach((attr) => {
-      if (attr.name.startsWith('data-') && attr.name !== 'data-src') {
+      if (attr.name.startsWith('data-') && !['data-src', 'data-callout', 'data-callout-fold'].includes(attr.name)) {
         el.removeAttribute(attr.name)
       }
     })

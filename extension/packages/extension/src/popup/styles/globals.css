@@ -79,7 +79,4 @@
     -webkit-font-smoothing: antialiased;
     overscroll-behavior: none;
   }
-  .font-article-serif {
-    font-family: Georgia, "Songti SC", SimSun, "Noto Serif SC", serif;
-  }
 }

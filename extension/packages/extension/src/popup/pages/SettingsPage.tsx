@@ -11,6 +11,7 @@ import {
 import { cn } from '@/lib/utils'
 import type { LanguagePreference } from '@/lib/i18n'
 import { platformDisplayName } from '@/lib/platform-names'
+import { isLocalOnlyPlatform } from '@/lib/platform-scope'
 import { useI18n } from '../LocaleProvider'
 
 const HIDDEN_PLATFORMS_KEY = 'hiddenPlatforms'
@@ -114,7 +115,7 @@ export function SettingsPage() {
     chrome.storage.local.get('platformListCache', result => {
       if (result.platformListCache?.length) {
         setAllPlatforms(prev => prev.length ? prev : result.platformListCache
-          .filter((p: any) => p.sourceType !== 'cms')
+          .filter((p: any) => p.sourceType !== 'cms' && !isLocalOnlyPlatform(p.id))
           .map((p: any) => ({
             id: p.id, name: p.name, icon: p.icon, isAuthenticated: p.isAuthenticated,
           })))
@@ -125,7 +126,7 @@ export function SettingsPage() {
       response => {
         if (response?.platforms?.length) {
           setAllPlatforms(response.platforms
-            .filter((p: any) => p.sourceType !== 'cms')
+            .filter((p: any) => p.sourceType !== 'cms' && !isLocalOnlyPlatform(p.id))
             .map((p: any) => ({
               id: p.id, name: p.name, icon: p.icon, isAuthenticated: p.isAuthenticated,
             })))

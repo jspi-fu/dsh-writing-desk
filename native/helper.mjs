@@ -1,4 +1,3 @@
-// 消息面与扩展侧 GPL 代码按协议事实对齐,不拷贝;许可 MIT(主仓库)。
 import { randomBytes, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'

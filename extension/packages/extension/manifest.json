@@ -4,7 +4,7 @@
   "short_name": "DSH创作助手",
   "description": "__MSG_appDesc__",
   "default_locale": "en",
-  "version": "2.0.10",
+  "version": "0.7.0",
   "minimum_chrome_version": "120",
   "icons": {
     "16": "assets/icon-16.png",

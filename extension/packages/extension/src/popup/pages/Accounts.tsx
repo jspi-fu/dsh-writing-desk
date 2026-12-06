@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { ArrowLeft, Globe, Loader2, Plus, Trash2, Check, X, Clock, RefreshCw, ChevronRight } from 'lucide-react'
 import { platformDisplayName } from '@/lib/platform-names'
+import { isLocalOnlyPlatform } from '@/lib/platform-scope'
 import { translateAdapterError } from '@/lib/i18n'
 import { listUnresolvedCmsAccounts, resolveLegacyCmsAccount, type UnresolvedCmsAccount } from '@/lib/migration'
 import { Button } from '../components/ui/Button'
@@ -103,7 +104,7 @@ export function AccountsPage() {
 
   const mapPlatforms = (list: any[]): PlatformStatus[] =>
     list
-      .filter((p: any) => p.sourceType !== 'cms')
+      .filter((p: any) => p.sourceType !== 'cms' && !isLocalOnlyPlatform(p.id))
       .map((p: any) => ({
         id: p.id, name: p.name, icon: p.icon,
         homepage: p.homepage, isAuthenticated: p.isAuthenticated,

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { createLogger } from '../../lib/logger'
+import { isLocalOnlyPlatform } from '../../lib/platform-scope'
 
 const logger = createLogger('DispatchStore')
 
@@ -162,6 +163,7 @@ function pendingTaskState(task: PendingSyncTask): Partial<SyncState> {
 
 function toPlatform(row: any): Platform | null {
   if (!row || typeof row !== 'object' || typeof row.id !== 'string' || !row.id) return null
+  if (isLocalOnlyPlatform(row.id)) return null
   return {
     id: row.id,
     name: typeof row.name === 'string' && row.name ? row.name : row.id,

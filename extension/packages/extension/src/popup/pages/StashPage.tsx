@@ -5,6 +5,7 @@ import {
   Camera,
   Check,
   Copy,
+  Download,
   Highlighter,
   Info,
   Link2,
@@ -25,10 +26,11 @@ import {
   type ScreenshotSelectionTarget,
 } from '../../lib/screenshot-selection'
 import {
-  buildFallbackMarkdown,
+  buildClipboardMarkdown,
   createOperationId,
   requestBridgeConnected,
   requestStashCatalog,
+  requestStashDownload,
   requestStashEntry,
   requestStashSave,
   type StashCatalog,
@@ -49,6 +51,11 @@ const SECONDARY_BUTTON_CLASS = [
   'inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-border',
   'bg-background px-3 text-xs font-medium text-foreground transition-colors',
   'hover:bg-muted disabled:opacity-40',
+].join(' ')
+
+const ICON_BUTTON_CLASS = [
+  'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[18px] border border-border',
+  'bg-background text-foreground transition-colors hover:bg-muted disabled:opacity-40',
 ].join(' ')
 
 type PageStatus = 'loading' | 'ready' | 'error'
@@ -103,8 +110,8 @@ export function StashPage() {
   const [saved, setSaved] = useState(false)
   const [savedItemId, setSavedItemId] = useState<string | null>(null)
   const [saveError, setSaveError] = useState('')
-  const [offlineMarkdown, setOfflineMarkdown] = useState('')
   const [copied, setCopied] = useState(false)
+  const [downloading, setDownloading] = useState(false)
   const [bridgeOffline, setBridgeOffline] = useState(false)
   const [conflictOpen, setConflictOpen] = useState(false)
   const [replaceMode, setReplaceMode] = useState(false)
@@ -142,7 +149,6 @@ export function StashPage() {
   const markEdited = () => {
     setSaved(false)
     setSaveError('')
-    setOfflineMarkdown('')
     setCopied(false)
     setNotice('')
   }
@@ -199,7 +205,6 @@ export function StashPage() {
     setReplaceMode(false)
     setConflictOpen(false)
     setSaveError('')
-    setOfflineMarkdown('')
     setCopied(false)
     setCoverError('')
     setNotice('')
@@ -362,7 +367,7 @@ export function StashPage() {
   }
 
   const copyMarkdown = async () => {
-    const text = offlineMarkdown || buildFallbackMarkdown({ title: title.trim(), url, body })
+    const text = buildClipboardMarkdown({ title: title.trim(), url, body, tags })
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
@@ -370,6 +375,17 @@ export function StashPage() {
       copyTimer.current = window.setTimeout(() => setCopied(false), 2000)
     } catch {
       showNotice('复制失败，请手动选择正文')
+    }
+  }
+
+  const downloadMarkdown = async () => {
+    if (downloading || locked || !title.trim()) return
+    setDownloading(true)
+    try {
+      const response = await requestStashDownload({ title: title.trim(), body })
+      showNotice(response.ok ? response.message || '已开始下载' : response.error || '下载失败，请重试')
+    } finally {
+      setDownloading(false)
     }
   }
 
@@ -394,7 +410,6 @@ export function StashPage() {
 
     setSaving(true)
     setSaveError('')
-    setOfflineMarkdown('')
     setCopied(false)
     setNotice('')
 
@@ -419,7 +434,6 @@ export function StashPage() {
     }
 
     setSaveError(response.error || '收录失败，请重试')
-    setOfflineMarkdown(response.markdown || buildFallbackMarkdown({ title: cleanTitle, url, body }))
     void checkBridge()
   }
 
@@ -627,7 +641,7 @@ export function StashPage() {
                     maxLength={MAX_TITLE_LENGTH}
                     placeholder={t('文章标题')}
                     autoFocus
-                    className={cn(INPUT_CLASS, 'font-article-serif text-[15px]')}
+                    className={cn(INPUT_CLASS, 'text-[15px] font-medium')}
                   />
                 </Field>
 
@@ -771,18 +785,14 @@ export function StashPage() {
                   <p role="alert" className="break-words text-[12px] leading-relaxed text-destructive">
                     {translateAdapterError(saveError)}
                   </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <button type="button" onClick={() => void copyMarkdown()} className={SECONDARY_BUTTON_CLASS}>
-                      <Copy className="h-3.5 w-3.5"  strokeWidth={1.6} />
-                      {copied ? t('已复制 Markdown') : t('复制 Markdown')}
-                    </button>
-                    {bridgeOffline && (
+                  {bridgeOffline && (
+                    <div className="mt-2">
                       <button type="button" onClick={() => navigate('/settings')} className={SECONDARY_BUTTON_CLASS}>
                         <Settings className="h-3.5 w-3.5"  strokeWidth={1.6} />
                         {t('打开设置')}
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               )}
               {notice && (
@@ -790,31 +800,53 @@ export function StashPage() {
                   {t(notice)}
                 </p>
               )}
-              <button
-                type="submit"
-                disabled={saveDisabled}
-                aria-busy={saving}
-                className={cn(
-                  'flex h-11 w-full items-center justify-center gap-2 rounded-[18px] text-sm font-medium transition-colors',
-                  saved
-                    ? 'cursor-default bg-muted text-muted-foreground'
-                    : 'bg-foreground text-background hover:opacity-90 disabled:opacity-40'
-                )}
-              >
-                {saving ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin"  strokeWidth={1.6} />
-                    {t('收录中…')}
-                  </>
-                ) : saved ? (
-                  <>
-                    <Check className="h-4 w-4"  strokeWidth={1.6} />
-                    {t('已收录')}
-                  </>
-                ) : (
-                  t('收录至工作台')
-                )}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={saveDisabled}
+                  aria-busy={saving}
+                  className={cn(
+                    'flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[18px] text-sm font-medium transition-colors',
+                    saved
+                      ? 'cursor-default bg-muted text-muted-foreground'
+                      : 'bg-foreground text-background hover:opacity-90 disabled:opacity-40'
+                  )}
+                >
+                  {saving ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin"  strokeWidth={1.6} />
+                      {t('收录中…')}
+                    </>
+                  ) : saved ? (
+                    <>
+                      <Check className="h-4 w-4"  strokeWidth={1.6} />
+                      {t('已收录')}
+                    </>
+                  ) : (
+                    t('收录至工作台')
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void copyMarkdown()}
+                  disabled={locked || !title.trim()}
+                  title={copied ? t('已复制') : t('复制 Markdown')}
+                  aria-label={copied ? t('已复制') : t('复制 Markdown')}
+                  className={ICON_BUTTON_CLASS}
+                >
+                  {copied ? <Check className="h-4 w-4"  strokeWidth={1.6} /> : <Copy className="h-4 w-4"  strokeWidth={1.6} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void downloadMarkdown()}
+                  disabled={downloading || locked || !title.trim()}
+                  title={t('下载 Markdown 压缩包')}
+                  aria-label={t('下载 Markdown 压缩包')}
+                  className={ICON_BUTTON_CLASS}
+                >
+                  {downloading ? <Loader2 className="h-4 w-4 animate-spin"  strokeWidth={1.6} /> : <Download className="h-4 w-4"  strokeWidth={1.6} />}
+                </button>
+              </div>
             </div>
           </div>
         </form>

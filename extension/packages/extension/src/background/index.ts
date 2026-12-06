@@ -3,6 +3,7 @@ import {
   checkAllPlatformsAuth,
   checkPlatformAuth,
   getAllPlatformMetas,
+  getAdapter,
   getPlatformPreprocessConfigs,
 } from '../adapters'
 import * as wordpressAdapter from '../adapters/cms/wordpress'
@@ -35,6 +36,7 @@ type MessageAction =
   | { type: 'STASH_EXTRACT'; payload?: { tabId?: number } }
   | { type: 'STASH_CATALOG' }
   | { type: 'STASH_SAVE'; payload: CapturePayload }
+  | { type: 'STASH_DOWNLOAD'; payload: { title: string; body: string } }
   | { type: 'GET_SYNC_STATE' }
   | { type: 'CLEAR_SYNC_STATE' }
   | { type: 'GET_PREPROCESS_CONFIGS'; platforms: string[] }
@@ -148,6 +150,18 @@ async function handleMessage(message: MessageAction, sender?: chrome.runtime.Mes
       } catch (error) {
         return { ok: false, error: errorMessage(error, t('收录失败')), markdown }
       }
+    }
+
+    case 'STASH_DOWNLOAD': {
+      const title = typeof message.payload?.title === 'string' ? message.payload.title.trim() : ''
+      const body = typeof message.payload?.body === 'string' ? message.payload.body : ''
+      if (!title) return { ok: false, error: t('标题不能为空') }
+      const adapter = await getAdapter('zip-download')
+      if (!adapter) return { ok: false, error: t('下载功能不可用') }
+      const result = await adapter.publish({ title, markdown: body })
+      return result.success
+        ? { ok: true, message: result.message }
+        : { ok: false, error: result.error || t('下载失败，请重试') }
     }
 
     case 'GET_SYNC_STATE': {

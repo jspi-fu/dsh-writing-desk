@@ -22,7 +22,7 @@ DSwritesync modifications (since the vendored baseline):
   the capture UI is an independent implementation inspired by StashDock's
   interaction and visuals (no StashDock code copied).
 - Desk protocol over Chrome Native Messaging: the extension pairs with the
-  local MIT helper (`native/` in the main repository) for capture, task
+  local GPL-3.0 helper (`native/` in the main repository) for capture, task
   delivery and receipts. The earlier CLI/WS/token bridge was retired and
   removed (ADR 0012).
 - Chinese/English UI localization.
@@ -69,6 +69,7 @@ Design provenance:
 - Platform endpoint facts and adapter behaviour are derived from the
   vendored Wechatsync source under GPL-3.0, not from StashDock.
 
-The rest of the dsh-writing-desk repository remains under the MIT license;
-the GPL-3.0 obligations above apply only to this extension/ directory and
-its build artifacts.
+The whole dsh-writing-desk repository is now licensed under GPL-3.0;
+the GPL-3.0 obligations above apply in particular to this extension/
+directory and its build artifacts, while third-party components keep
+their respective licenses.

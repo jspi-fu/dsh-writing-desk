@@ -12,7 +12,7 @@ export function ArticleCard({ article }: { article: Article }) {
           />
         )}
         <div className="min-w-0 flex-1">
-          <h2 className="font-article-serif line-clamp-2 text-sm font-medium">{article.title}</h2>
+          <h2 className="line-clamp-2 text-sm font-medium">{article.title}</h2>
         </div>
       </div>
     </div>

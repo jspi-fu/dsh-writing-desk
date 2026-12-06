@@ -40,6 +40,6 @@ Edge/Chrome → 扩展 → 开发者模式 → 加载解压缩的扩展 → 选 
 ## 许可与上游
 
 - 本目录是 Wechatsync v2（commit `1230678`，版本 2.0.10）的 vendored fork，按 **GPL-3.0** 发布；完整许可见 [`LICENSE`](LICENSE)，上游基线与修改见 [`UPSTREAM.md`](UPSTREAM.md) 与 [`NOTICE`](NOTICE)。
-- 主仓库其余部分仍为 MIT；本地助手（`native/` helper）与 NM 注册器是主仓库 MIT 自研，`BRIDGE_*` 消息面与本目录按协议事实对齐、不拷贝。
+- 主仓库其余部分同为 GPL-3.0；本地助手（`native/` helper）与 NM 注册器是主仓库 GPL-3.0 自研，`BRIDGE_*` 消息面与本目录按协议事实对齐、不拷贝。
 - StashDock 仅作视觉与交互参考，未复制其 AGPL 代码。
 - 上游私有适配器子模块不在公开源码中；本分支自研的小红书页面自动化适配器位于 `packages/core/src/adapters/platforms/private/xiaohongshu.ts`（仅保存浏览器本地草稿，不点发布）。

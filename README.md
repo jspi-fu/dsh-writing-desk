@@ -12,7 +12,7 @@
 <p align="center">
   <img alt="DeepSeek Harness 0.2.2" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2-111?style=flat-square">
   <img alt="Mac 桌面版与网页版" src="https://img.shields.io/badge/Mac%20%E6%A1%8C%E9%9D%A2%E7%89%88-%E7%BD%91%E9%A1%B5%E7%89%88-111?style=flat-square">
-  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/MIT-%E5%BC%80%E6%BA%90-111?style=flat-square"></a>
+  <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/GPL--3.0-%E5%BC%80%E6%BA%90-111?style=flat-square"></a>
   <a href="https://github.com/jspi-fu/dsh-writing-desk/stargazers"><img alt="Star" src="https://img.shields.io/github/stars/jspi-fu/dsh-writing-desk?style=flat-square&color=111&label=Star"></a>
 </p>
 
@@ -191,11 +191,11 @@ npm pack                       # 打出可安装的 tgz
 | `client/` | 界面：灵感墙、作品页、排期、风格、作品编辑器、素材接驳条 |
 | `src/` | Host 接口、状态机、harness 工具与 skill、本地存储、桥接投递箱 |
 | `extension/` | DSH创作助手（原 DSwritesync）：Wechatsync 2.0.10 的 GPL-3.0 vendored fork + StashDock 式收录侧栏（在 `extension/packages/extension`） |
-| `native/` | 本地助手（helper.bat/helper.mjs）与 NM 注册器：浏览器扩展经 Native Messaging 与投递箱交换数据，主仓库 MIT 自研 |
+| `native/` | 本地助手（helper.bat/helper.mjs）与 NM 注册器：浏览器扩展经 Native Messaging 与投递箱交换数据，主仓库 GPL-3.0 自研 |
 | `scripts/` | 打包、沙盒、示例素材生成、插件市场索引 |
 | `assets/` | 示例图片和视频，由 `scripts/gen-assets.py` 程序绘制（logo 为手工设计，存档见 `docs/logo-final/`） |
 
-扩展不进 npm 插件包；`npm pack` 的产物是插件本体加 `native/` 本地助手。扩展接入面(Native Messaging 自动配对)见 [ADR 0012](docs/adr/0012-bridge-native-messaging.md)（Native Messaging 自动配对，CLI/token 已退役；投递箱数据契约仍循 ADR 0009/0010），参考项目的研究笔记在 [docs/research/](docs/research/)。`extension/` 按 GPL-3.0 发布，仓库其余部分仍 MIT。
+扩展不进 npm 插件包；`npm pack` 的产物是插件本体加 `native/` 本地助手。扩展接入面(Native Messaging 自动配对)见 [ADR 0012](docs/adr/0012-bridge-native-messaging.md)（Native Messaging 自动配对，CLI/token 已退役；投递箱数据契约仍循 ADR 0009/0010），参考项目的研究笔记在 [docs/research/](docs/research/)。全仓库统一按 GPL-3.0 发布。
 
 改了 `src/` 要重启 DeepSeek Harness。
 
@@ -225,4 +225,4 @@ npm pack                       # 打出可安装的 tgz
 
 浏览器扩展 [DSH创作助手](extension/)（原 DSwritesync）基于 [Wechatsync](https://github.com/wechatsync/Wechatsync) v2（GPL-3.0）源码二次开发，收录侧栏的交互与视觉参考了 StashDock（AGPL-3.0，仅借鉴未复制代码）；两者 upstream 的贡献者同样值得致谢。
 
-<p align="center"><sub><a href="LICENSE">MIT</a> · 社区插件，与 DeepSeek 无关。DeepSeek Harness 的名称和标识归其所有者所有。</sub></p>
+<p align="center"><sub>Copyright (c) 2026 woniuniuniu (蜗牛的科技笔记) · <a href="LICENSE">GPL-3.0</a> · 社区插件，与 DeepSeek 无关。DeepSeek Harness 的名称和标识归其所有者所有。</sub></p>

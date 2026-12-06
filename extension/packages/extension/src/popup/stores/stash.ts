@@ -152,6 +152,25 @@ export async function requestStashSave(payload: StashSavePayload): Promise<Stash
   }
 }
 
+export interface StashDownloadResponse {
+  ok: boolean
+  message?: string
+  error?: string
+}
+
+export async function requestStashDownload(payload: { title: string; body: string }): Promise<StashDownloadResponse> {
+  try {
+    const response: unknown = await chrome.runtime.sendMessage({ type: 'STASH_DOWNLOAD', payload })
+    if (!isRecord(response)) return { ok: false, error: t('下载失败，请重试') }
+    if (response.ok === true) {
+      return { ok: true, message: typeof response.message === 'string' ? response.message : undefined }
+    }
+    return { ok: false, error: typeof response.error === 'string' && response.error ? response.error : t('下载失败，请重试') }
+  } catch (error) {
+    return { ok: false, error: (error as Error).message || t('下载失败，请重试') }
+  }
+}
+
 export async function requestBridgeConnected(): Promise<boolean | null> {
   try {
     const response: unknown = await chrome.runtime.sendMessage({ type: 'BRIDGE_STATUS' })
@@ -166,6 +185,18 @@ export function createOperationId(): string {
   return `cap-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-export function buildFallbackMarkdown(input: { title: string; url: string; body: string }): string {
-  return `# ${input.title || ''}\n\n> ${input.url || ''}\n\n${input.body || ''}`
+function yamlString(value: string): string {
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`
+}
+
+export function buildClipboardMarkdown(input: { title: string; url: string; body: string; tags: string[] }): string {
+  const lines = ['---', `title: ${yamlString(input.title || '')}`, `source: ${yamlString(input.url || '')}`]
+  if (input.tags.length > 0) {
+    lines.push('tags:')
+    for (const tag of input.tags) lines.push(`  - ${yamlString(tag)}`)
+  } else {
+    lines.push('tags: []')
+  }
+  lines.push('---', '', input.body || '')
+  return lines.join('\n')
 }

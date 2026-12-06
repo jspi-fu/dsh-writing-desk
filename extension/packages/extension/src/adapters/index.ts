@@ -7,6 +7,7 @@ import {
 } from '@wechatsync/core'
 import { createExtensionRuntime } from '../runtime/extension'
 import { createLogger } from '../lib/logger'
+import { isLocalOnlyPlatform } from '../lib/platform-scope'
 import { withTimeout } from '../lib/timeout'
 
 import {
@@ -126,7 +127,7 @@ export async function getAdapter(platformId: string): Promise<PlatformAdapter | 
 }
 
 export function getAllPlatformMetas() {
-  return adapterRegistry.getAllMeta()
+  return adapterRegistry.getAllMeta().filter(meta => !isLocalOnlyPlatform(meta.id))
 }
 
 export function getPlatformPreprocessConfig(platformId: string) {
@@ -191,7 +192,7 @@ export async function clearAuthCache(): Promise<void> {
 export async function checkAllPlatformsAuth(forceRefresh = false) {
   await initAdapters()
 
-  const metas = adapterRegistry.getAllMeta()
+  const metas = adapterRegistry.getAllMeta().filter(meta => !isLocalOnlyPlatform(meta.id))
   const cache = await getCachedAuth()
   const now = Date.now()
   const results: Array<PlatformMeta & { isAuthenticated: boolean; username?: string; error?: string }> = []

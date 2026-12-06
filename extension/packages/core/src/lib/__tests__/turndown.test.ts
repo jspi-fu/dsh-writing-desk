@@ -190,6 +190,61 @@ describe('htmlToMarkdown', () => {
     })
   })
 
+  describe('Special Markdown syntax', () => {
+    it('should drop heading permalink anchors and keep heading text', () => {
+      const markdown = htmlToMarkdown('<h2 id="why"><a class="anchor" href="#why">为什么</a></h2>')
+      expect(markdown).toContain('## 为什么')
+      expect(markdown).not.toContain('](http')
+    })
+
+    it('should convert highlight, strikethrough, superscript and subscript', () => {
+      const markdown = htmlToMarkdown('<p><mark>高亮</mark> <del>删除</del> <s>划掉</s> <sup>上</sup> <sub>下</sub></p>')
+      expect(markdown).toContain('==高亮==')
+      expect(markdown).toContain('~~删除~~')
+      expect(markdown).toContain('~~划掉~~')
+      expect(markdown).toContain('<sup>上</sup>')
+      expect(markdown).toContain('<sub>下</sub>')
+    })
+
+    it('should convert task list items', () => {
+      const markdown = htmlToMarkdown('<ul><li><input type="checkbox" checked> 已完成</li><li><p><input type="checkbox"> 未完成</p></li></ul>')
+      expect(markdown).toContain('- [x] 已完成')
+      expect(markdown).toContain('- [ ] 未完成')
+    })
+
+    it('should convert footnote references and footnote list', () => {
+      const markdown = htmlToMarkdown('<p>正文<sup id="fnref:1"><a href="#fn:1">1</a></sup></p><ol id="footnotes"><li id="fn:1">脚注内容 <a class="footnote-backref" href="#fnref:1">↩︎</a></li></ol>')
+      expect(markdown).toContain('正文[^1]')
+      expect(markdown).toContain('[^1]: 脚注内容')
+    })
+
+    it('should convert callouts', () => {
+      const markdown = htmlToMarkdown('<div class="callout" data-callout="warning" data-callout-fold="-"><div class="callout-title"><div class="callout-title-inner">注意</div></div><div class="callout-content"><p>内容</p></div></div>')
+      expect(markdown).toContain('> [!warning]- 注意')
+      expect(markdown).toContain('> 内容')
+    })
+
+    it('should preserve details blocks', () => {
+      const markdown = htmlToMarkdown('<details><summary>更多</summary><p>隐藏内容</p></details>')
+      expect(markdown).toContain('<details>')
+      expect(markdown).toContain('<summary>更多</summary>')
+      expect(markdown).toContain('隐藏内容')
+      expect(markdown).toContain('</details>')
+    })
+
+    it('should convert MathML to latex', () => {
+      const markdown = htmlToMarkdown('<math display="block"><annotation encoding="application/x-tex">E=mc^2</annotation></math>')
+      expect(markdown).toContain('$$')
+      expect(markdown).toContain('E=mc^2')
+    })
+
+    it('should keep tables with merged cells as HTML', () => {
+      const markdown = htmlToMarkdown('<table><tr><th colspan="2">标题</th></tr><tr><td>甲</td><td>乙</td></tr></table>')
+      expect(markdown).toContain('<table>')
+      expect(markdown).toContain('colspan="2"')
+    })
+  })
+
   describe('Code blocks', () => {
     it('should convert pre to fenced code block', () => {
       const html = '<pre>const x = 1;</pre>'

@@ -334,7 +334,7 @@ function extractWithDefuddle(): ReaderResult | null {
     const docClone = document.cloneNode(true) as Document
     docClone.querySelectorAll('[data-wechatsync-ui]').forEach(el => el.remove())
     const defuddle = new Defuddle(docClone, {
-      standardize: false,
+      standardize: true,
       url: window.location.href,
     })
     const result = defuddle.parse()

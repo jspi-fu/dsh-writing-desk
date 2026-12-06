@@ -163,7 +163,160 @@ function cell(content: string, node: Element): string {
   return prefix + normalized + ' |'
 }
 
+function getLeadingCheckbox(li: Element): Element | null {
+  const first = li.firstElementChild
+  if (first?.matches('input[type="checkbox"]')) return first
+  if (first?.tagName === 'P') {
+    const nested = first.firstElementChild
+    if (nested?.matches('input[type="checkbox"]')) return nested
+  }
+  return null
+}
+
+function addTaskListRule(turndownService: TurndownService): void {
+  turndownService.addRule('taskListItem', {
+    filter: node => node.nodeName === 'LI' && getLeadingCheckbox(node as Element) !== null,
+    replacement: function(content, node, options) {
+      const checkbox = getLeadingCheckbox(node as Element)
+      const marker = checkbox?.hasAttribute('checked') ? '[x] ' : '[ ] '
+      content = content.replace(/^\n+/, '').replace(/\n+$/, '\n').replace(/\n/gm, '\n    ')
+      let prefix = options.bulletListMarker + ' '
+      const parent = node.parentNode as Element | null
+      if (parent?.nodeName === 'OL') {
+        const start = parent.getAttribute('start')
+        const index = Array.prototype.indexOf.call(parent.children, node)
+        prefix = (start ? Number(start) + index : index + 1) + '. '
+      }
+      return prefix + marker + content.trim() + (node.nextSibling && !/\n$/.test(content) ? '\n' : '')
+    }
+  })
+}
+
+function addInlineSyntaxRules(turndownService: TurndownService): void {
+  turndownService.addRule('highlight', {
+    filter: 'mark',
+    replacement: (content) => '==' + content + '=='
+  })
+
+  turndownService.addRule('strikethrough', {
+    filter: node => ['DEL', 'S', 'STRIKE'].includes(node.nodeName),
+    replacement: (content) => '~~' + content + '~~'
+  })
+
+  turndownService.addRule('superscript', {
+    filter: node => node.nodeName === 'SUP' && !(node as Element).getAttribute('id')?.startsWith('fnref:'),
+    replacement: (content) => '<sup>' + content + '</sup>'
+  })
+
+  turndownService.addRule('subscript', {
+    filter: 'sub',
+    replacement: (content) => '<sub>' + content + '</sub>'
+  })
+}
+
+function addFootnoteRules(turndownService: TurndownService): void {
+  turndownService.addRule('footnoteReference', {
+    filter: node => node.nodeName === 'SUP' && !!(node as Element).getAttribute('id')?.startsWith('fnref:'),
+    replacement: (_content, node) => '[^' + ((node as Element).getAttribute('id') || '').replace('fnref:', '') + ']'
+  })
+
+  turndownService.addRule('footnotesList', {
+    filter: node => node.nodeName === 'OL' && (node as Element).getAttribute('id') === 'footnotes',
+    replacement: (_content, node) => {
+      const references = Array.from((node as Element).children).map(li => {
+        const rawId = li.getAttribute('id') || ''
+        const id = rawId.startsWith('fn:')
+          ? rawId.slice(3)
+          : (rawId.split('/').pop()?.match(/cite_note-(.+)/)?.[1] || rawId)
+        const clone = li.cloneNode(true) as Element
+        clone.querySelectorAll('sup, a[href*="#fnref"], .footnote-backref').forEach(el => el.remove())
+        return '[^' + id + ']: ' + turndownService.turndown(clone.innerHTML).trim()
+      })
+      return '\n\n' + references.join('\n\n') + '\n\n'
+    }
+  })
+}
+
+function addCalloutRule(turndownService: TurndownService): void {
+  turndownService.addRule('callout', {
+    filter: node => node.nodeName === 'DIV'
+      && (node as Element).classList.contains('callout')
+      && !!(node as Element).getAttribute('data-callout'),
+    replacement: (_content, node) => {
+      const element = node as Element
+      const rawType = element.getAttribute('data-callout') || 'note'
+      const type = /^[a-z0-9_-]+$/i.test(rawType) ? rawType : 'note'
+      const fold = element.getAttribute('data-callout-fold')
+      const foldIndicator = fold === '-' || fold === '+' ? fold : ''
+      const title = element.querySelector('.callout-title-inner')?.textContent?.trim()
+        || type.charAt(0).toUpperCase() + type.slice(1)
+      const contentElement = element.querySelector('.callout-content')
+      const body = turndownService.turndown((contentElement || element).innerHTML).trim()
+      const quoted = body.split('\n').map(line => '> ' + line).join('\n')
+      return '\n\n> [!' + type + ']' + foldIndicator + ' ' + title + '\n' + quoted + '\n\n'
+    }
+  })
+}
+
+function addDetailsRule(turndownService: TurndownService): void {
+  turndownService.addRule('details', {
+    filter: 'details',
+    replacement: (_content, node) => {
+      const element = node as Element
+      const summary = element.querySelector('summary')?.textContent?.trim() || ''
+      const clone = element.cloneNode(true) as Element
+      clone.querySelector('summary')?.remove()
+      const body = turndownService.turndown(clone.innerHTML).trim()
+      return '\n\n<details>\n<summary>' + summary + '</summary>\n\n' + body + '\n\n</details>\n\n'
+    }
+  })
+}
+
+function addMathRule(turndownService: TurndownService): void {
+  turndownService.addRule('math', {
+    filter: node => node.nodeName === 'MATH',
+    replacement: (_content, node) => {
+      const element = node as Element
+      const latex = element.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim()
+        || element.getAttribute('alttext')?.trim()
+        || element.textContent?.trim()
+        || ''
+      const display = element.getAttribute('display') === 'block'
+        || element.classList.contains('katex-display')
+        || element.classList.contains('mwe-math-fallback-image-display')
+      return display ? '\n\n$$\n' + latex + '\n$$\n\n' : '$' + latex + '$'
+    }
+  })
+}
+
+function addHeadingRule(turndownService: TurndownService): void {
+  turndownService.addRule('heading', {
+    filter: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
+    replacement: (_content, node, options) => {
+      const element = node as Element
+      const level = Number(element.nodeName.charAt(1))
+      const clone = element.cloneNode(true) as Element
+      clone.querySelectorAll('a[aria-hidden="true"]').forEach(el => el.remove())
+      clone.querySelectorAll('a.anchor, a.heading-anchor, a.permalink, a.anchor-link').forEach(el => {
+        const label = el.textContent?.trim() || ''
+        if (/^[#¶🔗]*$/.test(label)) {
+          el.remove()
+        } else {
+          el.replaceWith(...Array.from(el.childNodes))
+        }
+      })
+      const text = turndownService.turndown(clone.innerHTML).trim()
+      if (options.headingStyle === 'setext' && level < 3) {
+        return '\n\n' + text + '\n' + (level === 1 ? '=' : '-').repeat(text.length) + '\n\n'
+      }
+      return '\n\n' + '#'.repeat(level) + ' ' + text + '\n\n'
+    }
+  })
+}
+
 function addExtensionRules(turndownService: TurndownService): void {
+  addHeadingRule(turndownService)
+
   turndownService.addRule('figure', {
     filter: 'figure',
     replacement: function(content) {
@@ -220,7 +373,11 @@ function addExtensionRules(turndownService: TurndownService): void {
 
   turndownService.addRule('table', {
     filter: 'table',
-    replacement: function(content) {
+    replacement: function(content, node) {
+      const table = node as Element
+      if (table.querySelector('[colspan], [rowspan]')) {
+        return '\n\n' + table.outerHTML + '\n\n'
+      }
       content = content.replace(/\n\n/g, '\n')
       return '\n\n' + content + '\n\n'
     }
@@ -305,6 +462,12 @@ function addExtensionRules(turndownService: TurndownService): void {
     }
   })
 
+  addTaskListRule(turndownService)
+  addInlineSyntaxRules(turndownService)
+  addFootnoteRules(turndownService)
+  addCalloutRule(turndownService)
+  addDetailsRule(turndownService)
+  addMathRule(turndownService)
 }
 
 function preserveLatexFormulas(turndownService: TurndownService): void {

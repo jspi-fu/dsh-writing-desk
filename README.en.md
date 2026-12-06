@@ -12,7 +12,7 @@
 <p align="center">
   <img alt="DeepSeek Harness 0.2.2" src="https://img.shields.io/badge/DeepSeek%20Harness-0.2.2-111?style=flat-square">
   <img alt="Mac desktop &amp; web" src="https://img.shields.io/badge/Mac%20desktop-web-111?style=flat-square">
-  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/MIT-open%20source-111?style=flat-square"></a>
+  <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/badge/GPL--3.0-open%20source-111?style=flat-square"></a>
   <a href="https://github.com/jspi-fu/dsh-writing-desk/stargazers"><img alt="Star" src="https://img.shields.io/github/stars/jspi-fu/dsh-writing-desk?style=flat-square&color=111&label=Star"></a>
 </p>
 
@@ -189,11 +189,11 @@ npm pack                       # Build an installable tgz
 | `client/` | UI: idea wall, works page, schedule, styles, work editor, dock rail |
 | `src/` | Host API, state machine, harness tools & skills, local storage, bridge mailboxes |
 | `extension/` | DSH Writing Assistant (formerly DSwritesync): a GPL-3.0 vendored fork of Wechatsync 2.0.10 with a StashDock-style capture side panel (in `extension/packages/extension`) |
-| `native/` | Local helper (helper.bat/helper.mjs) and the NM registrar: the browser extension reaches the bridge mailbox over Native Messaging; MIT in this repo |
+| `native/` | Local helper (helper.bat/helper.mjs) and the NM registrar: the browser extension reaches the bridge mailbox over Native Messaging; GPL-3.0 in this repo |
 | `scripts/` | Packaging, sandbox, sample assets, marketplace index |
 | `assets/` | Sample images and videos, drawn by `scripts/gen-assets.py` (the logo is hand-made; archive in `docs/logo-final/`) |
 
-The extension is not part of the npm plugin package; `npm pack` ships the plugin itself plus the `native/` local helper. The extension hookup (Native Messaging auto-pairing) is documented in [ADR 0012](docs/adr/0012-bridge-native-messaging.md) (Native Messaging auto-pairing; the CLI/token path is retired, the mailbox contract still follows ADR 0009/0010), with research notes in [docs/research/](docs/research/). `extension/` is GPL-3.0; the rest of the repository remains MIT.
+The extension is not part of the npm plugin package; `npm pack` ships the plugin itself plus the `native/` local helper. The extension hookup (Native Messaging auto-pairing) is documented in [ADR 0012](docs/adr/0012-bridge-native-messaging.md) (Native Messaging auto-pairing; the CLI/token path is retired, the mailbox contract still follows ADR 0009/0010), with research notes in [docs/research/](docs/research/). The whole repository is GPL-3.0, including `extension/`.
 
 Restart DeepSeek Harness after changing `src/`.
 
@@ -221,4 +221,4 @@ This project began as a fork of the community plugin `dsh-media-desk`, thanks to
 
 And thanks to the [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) team for the open plugin system.
 
-<p align="center"><sub><a href="LICENSE">MIT</a> · A community plugin, not affiliated with DeepSeek. DeepSeek Harness's name and marks belong to their owners.</sub></p>
+<p align="center"><sub>Copyright (c) 2026 woniuniuniu (蜗牛的科技笔记) · <a href="LICENSE">GPL-3.0</a> · A community plugin, not affiliated with DeepSeek. DeepSeek Harness's name and marks belong to their owners.</sub></p>

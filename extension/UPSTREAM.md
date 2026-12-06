@@ -7,7 +7,7 @@
 | 仓库 | https://github.com/wechatsync/Wechatsync |
 | 分支 | `v2` |
 | Commit | `1230678434e180697e288106d9a9a4e11d84a028`（简称 `1230678`） |
-| 版本 | `2.0.10`（`packages/extension/package.json` / `manifest.json`） |
+| 版本 | 上游 `2.0.10`;本 fork `0.7.0`（`packages/extension/package.json` / `manifest.json`） |
 | 复制日期 | 2026-11-19 |
 | 后续同步 | `9bbf9572e31e16b7a79342f361974031116d41fb`（`v2`，2026-12-01），按内容移植，见文末「上游同步」 |
 | 许可证 | GPL-3.0（见 `LICENSE` 与 `NOTICE`） |
@@ -71,7 +71,7 @@ extension/
 ## 桥从 CLI 平移为 Native Messaging(2026-11-20,ADR 0012)
 
 - 上游 Wechatsync 没有「工作台桥」这一层;ADR 0010 阶段的桥是 CLI(`dswritesync serve`,WS 9527 + 握手 token),2026-11-20 起整体退役。
-- 现行接入面:浏览器扩展 ↔ 本地助手(`native/helper.mjs`,主仓库 MIT 自研)经 Chrome Native Messaging(host `app.dswritesync.plugin`);扩展侧 `src/bridge/` 的 NM 客户端与 `BRIDGE_*` 消息面按协议事实与助手对齐,不拷贝任何上游或 StashDock 代码。
+- 现行接入面:浏览器扩展 ↔ 本地助手(`native/helper.mjs`,主仓库 GPL-3.0 自研)经 Chrome Native Messaging(host `app.dswritesync.plugin`);扩展侧 `src/bridge/` 的 NM 客户端与 `BRIDGE_*` 消息面按协议事实与助手对齐,不拷贝任何上游或 StashDock 代码。
 - 上游 `packages/cli` 目录随退役删除;WS/HTTP 端口、token、auth.json 概念不复存在,投递箱文件契约(inbox/outbox/receipts、原子 rename 认领、operationId 回执)不变。
 
 ## 收敛为工作台浏览器端(2026-11-24,ADR 0017)

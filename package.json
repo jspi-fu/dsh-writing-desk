@@ -1,6 +1,6 @@
 {
   "name": "dsh-writing-desk",
-  "version": "0.1.1",
+  "version": "0.7.0",
   "description": "DeepSeek Harness 插件。一句话记灵感，一键做出图文正文、标题、封面首图和配图。",
   "type": "module",
   "main": "src/host.js",
@@ -35,7 +35,7 @@
     "deepseek-harness",
     "dsh-plugin"
   ],
-  "license": "MIT",
+  "license": "GPL-3.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/jspi-fu/dsh-writing-desk.git"

@@ -1,6 +1,6 @@
 {
   "name": "@wechatsync/extension",
-  "version": "2.0.10",
+  "version": "0.7.0",
   "private": true,
   "description": "DSH创作助手：收录网页并把作品投递到平台草稿箱，支持 WordPress 等自建站",
   "license": "GPL-3.0",
@@ -18,7 +18,7 @@
   "dependencies": {
     "@wechatsync/core": "workspace:*",
     "clsx": "^2.0.0",
-    "defuddle": "^0.14.0",
+    "defuddle": "^0.19.13",
     "js-md5": "^0.8.3",
     "juice": "^11.0.3",
     "lucide-react": "^0.303.0",
