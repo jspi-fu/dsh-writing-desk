@@ -3,7 +3,7 @@ import { buildDemo } from './demo.js'
 import { PRESET_VERSION, migratePresets, presetText, seedPresets } from './style-presets.js'
 import { isUsed, makeWork } from './work.js'
 
-const A = name => `writing-desk/assets/${name}`
+const A = name => `/writing-desk/assets/${name}`
 
 const RAW = [
   { k: 'note', t: '发布前 10 分钟检查清单', b: '标题有没有动词；前三秒说人话；封面手机上看得清；结尾只留一个行动。', tags: ['工作流'], a: 'list', p: ['creator'], day: -2, pf: '小红书', src: '自用清单' },

@@ -91,7 +91,7 @@ async function normalizeCover(cover, filesDir) {
     const buffer = Buffer.from(match[2], 'base64')
     const name = `${newId('b')}.${match[1] === 'jpeg' ? 'jpg' : match[1]}`
     await writeFile(join(filesDir, name), buffer)
-    return `writing-desk/files/${name}`
+    return `/writing-desk/files/${name}`
   }
   if (isHttpUrl(cover)) return cover
   throw new Error(tr('封面地址不受支持'))

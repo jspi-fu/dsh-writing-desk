@@ -11,7 +11,7 @@ export async function checkPublishImages(plan, signal, request = fetch) {
   for (let i = 0; i < files.length && !signal?.aborted; i += 4) {
     await Promise.all(files.slice(i, i + 4).map(async file => {
       try {
-        const response = await request(`writing-desk/files/${file}`, { method: 'HEAD', cache: 'no-store', redirect: 'error', signal })
+        const response = await request(`/writing-desk/files/${file}`, { method: 'HEAD', cache: 'no-store', redirect: 'error', signal })
         status.set(file, response.status)
       } catch {}
     }))

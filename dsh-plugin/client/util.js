@@ -134,7 +134,8 @@ export function fileNameOf(item) {
 
 export function absoluteUrl(src) {
   try {
-    return new URL(src, window.location.href).href
+    const path = typeof src === 'string' && src.startsWith('writing-desk/') ? `/${src}` : src
+    return new URL(path, window.location.origin).href
   } catch {
     return src
   }

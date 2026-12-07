@@ -40,7 +40,7 @@ function stamp(date) {
 }
 
 export async function copyAssetFile(asset, name, filesDir, dir) {
-  const match = /^writing-desk\/files\/([\w.-]+)$/.exec(asset?.src ?? '')
+  const match = /^\/?writing-desk\/files\/([\w.-]+)$/.exec(asset?.src ?? '')
   if (!match) return null
   const file = `${name}${extname(match[1])}`
   await copyFile(join(filesDir, match[1]), join(dir, file))

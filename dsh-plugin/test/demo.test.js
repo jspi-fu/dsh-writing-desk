@@ -58,7 +58,7 @@ test('buildSeed 首次每类仅一张示例卡、一个胶囊、三件作品与�
   for (const work of demo.works.filter(row => workState(row) === 'published')) assert.ok(work.published, `${work.id} 有冻结稿`)
   for (const work of demo.works) {
     for (const field of ['title', 'coverText', 'article']) assert.ok(work.current[field].trim(), `${work.id}.${field}`)
-    assert.ok(work.current.cover?.src.startsWith('writing-desk/assets/'), `${work.id} 有现成封面`)
+    assert.ok(work.current.cover?.src.startsWith('/writing-desk/assets/'), `${work.id} 有现成封面`)
     assert.equal(work.sourceSnapshot.length, work.sourceItemIds.length)
     for (const entry of work.sourceSnapshot) {
       const item = demo.items.find(row => row.id === entry.itemId)

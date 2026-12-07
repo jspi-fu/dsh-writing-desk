@@ -5,13 +5,19 @@ export function imageRefs(article) {
 }
 
 const fileName = name => /^[\w.-]+\.[a-zA-Z0-9]+$/.test(name) ? name : null
+const FILE_PREFIX = '/writing-desk/files/'
+const fileOf = src => {
+  if (typeof src !== 'string') return null
+  const path = src.startsWith(FILE_PREFIX) ? src : src.startsWith('writing-desk/files/') ? `/${src}` : null
+  return path ? fileName(path.slice(FILE_PREFIX.length)) : null
+}
 
 export function publishImages(fields) {
   const entries = new Map()
   const addFigure = (image, alias) => {
-    if (typeof image?.src !== 'string' || !image.src.startsWith('writing-desk/files/')) return
-    const file = fileName(image.src.slice('writing-desk/files/'.length))
-    const ref = `images/${alias}${file ? file.slice(file.lastIndexOf('.')) : ''}`
+    const file = fileOf(image?.src)
+    if (!file) return
+    const ref = `images/${alias}${file.slice(file.lastIndexOf('.'))}`
     entries.set(ref, { ref, file, image })
   }
   addFigure(fields?.cover, 'cover')

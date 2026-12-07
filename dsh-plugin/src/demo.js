@@ -2,7 +2,7 @@ import { currentLang, normalizeLang } from './i18n.js'
 import { makeWork as workFrom } from './work.js'
 
 const HOUR = 60 * 60 * 1000
-const A = name => `writing-desk/assets/${name}`
+const A = name => `/writing-desk/assets/${name}`
 
 function at(now, hours) {
   return new Date(now.getTime() + hours * HOUR).toISOString()

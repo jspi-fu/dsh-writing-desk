@@ -348,7 +348,7 @@ function SampleCleanup() {
 
 function accountAvatarUrl(ref) {
   return /^images\//.test(ref)
-    ? absoluteUrl(`writing-desk/files/${ref.slice('images/'.length)}`)
+    ? absoluteUrl(`/writing-desk/files/${ref.slice('images/'.length)}`)
     : absoluteUrl(ref)
 }
 

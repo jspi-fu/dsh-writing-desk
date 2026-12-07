@@ -517,7 +517,7 @@ function FormatBar({ editorRef, children }) {
 function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, onDocumentReady, title, accountName, onAccountName, avatar }) {
   const avatarUri = avatar
     ? (/^images\//.test(avatar)
-        ? absoluteUrl(`writing-desk/files/${avatar.slice('images/'.length)}`)
+        ? absoluteUrl(`/writing-desk/files/${avatar.slice('images/'.length)}`)
         : absoluteUrl(avatar))
     : AVATAR_URI
   const [deferred, setDeferred] = React.useState(markdown)
@@ -541,7 +541,7 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, 
   const srcDoc = React.useMemo(
     () => renderPage(deferred, theme, {
       resolveImage: src => /^images\//.test(src)
-        ? absoluteUrl(`writing-desk/files/${src.slice('images/'.length)}`)
+        ? absoluteUrl(`/writing-desk/files/${src.slice('images/'.length)}`)
         : src,
       title: headInfo.title,
       accountName: headInfo.accountName,

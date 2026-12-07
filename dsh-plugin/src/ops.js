@@ -50,9 +50,9 @@ function coerce(type, value) {
     case 'media': {
       if (value === null) return null
       if (!value || typeof value.src !== 'string') return undefined
-      const local = /^writing-desk\/(assets|files)\/[\w.-]+$/.test(value.src)
+      const local = /^\/?writing-desk\/(assets|files)\/[\w.-]+$/.test(value.src)
       if (!local && !isHttpUrl(value.src)) return undefined
-      const poster = typeof value.poster === 'string' && (/^writing-desk\/(assets|files)\/[\w.-]+$/.test(value.poster) || isHttpUrl(value.poster)) ? value.poster : undefined
+      const poster = typeof value.poster === 'string' && (/^\/?writing-desk\/(assets|files)\/[\w.-]+$/.test(value.poster) || isHttpUrl(value.poster)) ? value.poster : undefined
       const crops = normalizeCrops(value.crops) ?? undefined
       return { src: value.src, ...(poster ? { poster } : {}), ...(Number.isFinite(value.w) ? { w: value.w } : {}), ...(Number.isFinite(value.h) ? { h: value.h } : {}), ...(typeof value.name === 'string' ? { name: value.name.slice(0, 160) } : {}), ...(crops ? { crops } : {}) }
     }

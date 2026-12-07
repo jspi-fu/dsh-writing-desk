@@ -37,7 +37,7 @@ test('英文请求下生成英文示例，结构和中文版完全一致', async
   assert.equal(en.sampleLang, 'en')
   assert.deepEqual(en.items.map(row => [row.id, row.kind, row.status, row.platform, row.scheduledAt, row.media?.src ?? null]), zh.items.map(row => [row.id, row.kind, row.status, row.platform, row.scheduledAt, row.media?.src ?? null]))
   const back = localizeSamples(structuredClone(en), 'zh')
-  assert.equal(back.items.find(row => row.id === 'seed_2').media.src, 'writing-desk/assets/hills.jpg')
+  assert.equal(back.items.find(row => row.id === 'seed_2').media.src, '/writing-desk/assets/hills.jpg')
   assert.deepEqual(en.styles.map(row => [row.id, row.category, row.icon]), zh.styles.map(row => [row.id, row.category, row.icon]))
   for (const row of en.items) for (const field of ['title', 'body', 'source', ...row.tags]) assert.ok(!CJK.test(field in row ? row[field] : field), `${row.id} ${field}`)
   for (const key of ['people', 'angles', 'skills']) assert.ok(!CJK.test(JSON.stringify(en[key])), key)

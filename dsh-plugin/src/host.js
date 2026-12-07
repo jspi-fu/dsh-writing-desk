@@ -181,7 +181,7 @@ async function handleUpload(req, store, res) {
   await writeFile(tmp, buffer)
   await rename(tmp, join(store.filesDir, name))
   const kind = MIME[ext]?.startsWith('video/') ? 'video' : MIME[ext]?.startsWith('image/') ? 'image' : 'file'
-  return json(res, 200, { src: `writing-desk/files/${name}`, kind, name: declared || name, size: buffer.length })
+  return json(res, 200, { src: `/writing-desk/files/${name}`, kind, name: declared || name, size: buffer.length })
 }
 
 function mediaDeskPaths() {
@@ -238,7 +238,7 @@ async function copyMigrationMedia(raw, paths, filesDir) {
       if (!file) continue
       const name = `md-${safeBase(src)}`
       await copyFile(file, join(filesDir, name))
-      map.set(src, { src: `writing-desk/files/${name}` })
+      map.set(src, { src: `/writing-desk/files/${name}` })
     }
   }
   return map

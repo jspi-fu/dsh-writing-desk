@@ -2,7 +2,7 @@ import React from 'react'
 import { lang, setLanguagePreference, t } from './i18n.js'
 import { deleteWorkDraft } from './work-save.js'
 
-const BASE = 'writing-desk/'
+const BASE = '/writing-desk/'
 
 let snapshot = {
   state: null, canUndo: false, error: null,

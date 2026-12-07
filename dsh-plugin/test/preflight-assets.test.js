@@ -32,7 +32,7 @@ test('预检只对实际文件发无缓存 HEAD；封面、配图别名、重复
     return { status: url.endsWith('other.png') ? 404 : 200 }
   }
   const result = await checkPublishImages(publishImages(fields), undefined, check)
-  assert.deepEqual(calls.sort(), ['a.jpg', 'b.png', 'other.png'].map(file => `writing-desk/files/${file}`))
+  assert.deepEqual(calls.sort(), ['a.jpg', 'b.png', 'other.png'].map(file => `/writing-desk/files/${file}`))
   const [bad] = blockers(fields, result)
   assert.equal(bad.key, 'broken-image')
   assert.match(bad.text, /other\.png/)
@@ -69,4 +69,23 @@ test('中止一次预检后不再请求下一批文件', async () => {
     return { status: 200 }
   })
   assert.ok(count > 0 && count < plan.length)
+})
+
+test('新旧文件 URL 前缀都能进发布图片计划', () => {
+  const plan = publishImages({ cover: { src: '/writing-desk/files/new.png' }, images: [{ src: 'writing-desk/files/old.png' }] })
+  assert.deepEqual(plan.map(row => row.file), ['new.png', 'old.png'])
+})
+
+test('absoluteUrl 把本插件路径钉到服务根，兼容旧数据的相对写法', async () => {
+  const previous = globalThis.window
+  globalThis.window = { location: { href: 'http://127.0.0.1:4311/app/', origin: 'http://127.0.0.1:4311' } }
+  try {
+    const { absoluteUrl } = await import('../client/util.js')
+    assert.equal(absoluteUrl('writing-desk/assets/hills.jpg'), 'http://127.0.0.1:4311/writing-desk/assets/hills.jpg')
+    assert.equal(absoluteUrl('/writing-desk/files/a.jpg'), 'http://127.0.0.1:4311/writing-desk/files/a.jpg')
+    assert.equal(absoluteUrl('https://example.org/p.png'), 'https://example.org/p.png')
+  } finally {
+    if (previous === undefined) delete globalThis.window
+    else globalThis.window = previous
+  }
 })

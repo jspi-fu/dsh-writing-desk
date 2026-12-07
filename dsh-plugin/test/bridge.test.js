@@ -189,7 +189,7 @@ test('data URI 封面落成 files 素材,media.src 指向本插件目录', async
   assert.equal(result.imported, 1)
   const state = await store.read()
   const item = state.items.find(row => row.url === 'https://example.com/post/cover')
-  assert.match(item.media.src, /^writing-desk\/files\/b[\w]+\.png$/)
+  assert.match(item.media.src, /^\/writing-desk\/files\/b[\w]+\.png$/)
   const file = await readFile(join(store.filesDir, item.media.src.split('/').pop()))
   assert.deepEqual(file, pixel)
 })

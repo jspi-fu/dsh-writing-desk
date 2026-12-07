@@ -14,7 +14,7 @@ function fresh() {
 }
 
 async function fetchVersion() {
-  const res = await fetch('writing-desk/version', { headers: { 'x-writing-desk-lang': document.documentElement.lang || 'zh' } })
+  const res = await fetch('/writing-desk/version', { headers: { 'x-writing-desk-lang': document.documentElement.lang || 'zh' } })
   if (!res.ok) throw new Error(`version ${res.status}`)
   return res.json()
 }
