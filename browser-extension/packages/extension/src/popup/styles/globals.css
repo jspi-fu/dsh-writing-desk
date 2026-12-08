@@ -80,3 +80,40 @@
     overscroll-behavior: none;
   }
 }
+
+@layer components {
+  .md-tooltip-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    pointer-events: none;
+  }
+
+  .md-tooltip {
+    position: absolute;
+    width: max-content;
+    max-width: 320px;
+    padding: 8px 11px;
+    border: 0.5px solid hsl(var(--border));
+    border-radius: 8px;
+    background: hsl(var(--popover));
+    color: hsl(var(--popover-foreground));
+    box-shadow: 0 6px 18px -8px hsl(228 10% 10% / 0.28), 0 1px 3px hsl(228 10% 10% / 0.08);
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: auto;
+    pointer-events: auto;
+  }
+
+  .md-tooltip[hidden] {
+    display: none;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .md-tooltip {
+      box-shadow: 0 8px 22px -10px hsl(0 0% 0% / 0.7), 0 1px 3px hsl(0 0% 0% / 0.4);
+    }
+  }
+}

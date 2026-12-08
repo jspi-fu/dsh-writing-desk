@@ -214,7 +214,7 @@ function RowInfo({
       return (
         <span className="flex items-center gap-1 flex-shrink-0">
           {result.message && (
-            <span className="text-[10px] text-muted-foreground truncate block max-w-[140px]" title={result.message}>
+            <span className="text-[10px] text-muted-foreground truncate block max-w-[140px]" data-tooltip={result.message}>
               {result.message}
             </span>
           )}

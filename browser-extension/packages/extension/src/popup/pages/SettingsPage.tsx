@@ -194,6 +194,7 @@ export function SettingsPage() {
           <button
             onClick={() => setView('main')}
             aria-label={t('返回设置')}
+            data-tooltip={t('返回设置')}
             className="-ml-1 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4"  strokeWidth={1.6} />

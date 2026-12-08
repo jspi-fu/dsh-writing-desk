@@ -322,7 +322,7 @@ export function AccountsPage() {
                     <button disabled={resolving} className="py-1 hover:underline" onClick={() => setConfirmDiscard(null)}>{t('取消')}</button>
                   </> : <>
                     <button disabled={resolving} className="py-1 text-primary hover:underline" onClick={() => void resolveLegacy(account.id, 'restore')}>{t('恢复为待验证')}</button>
-                    <button disabled={resolving} className="p-1 text-muted-foreground hover:text-status-danger" aria-label={t('丢弃')} title={t('丢弃')} onClick={() => setConfirmDiscard(account.id)}><Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} /></button>
+                    <button disabled={resolving} className="p-1 text-muted-foreground hover:text-status-danger" aria-label={t('丢弃')} data-tooltip={t('丢弃')} onClick={() => setConfirmDiscard(account.id)}><Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} /></button>
                   </>}
                 </span>
               </div>
@@ -386,7 +386,7 @@ export function AccountsPage() {
                           onClick={() => void testCmsAccount(account.id)}
                           disabled={testingId === account.id}
                           aria-label={t('测试连接')}
-                          title={t('测试连接')}
+                          data-tooltip={t('测试连接')}
                           className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
                         >
                           <RefreshCw className={`w-3.5 h-3.5 ${testingId === account.id ? 'animate-spin' : ''}`}  strokeWidth={1.6} />
@@ -394,6 +394,7 @@ export function AccountsPage() {
                         <button
                           onClick={() => setConfirmingDelete(account.id)}
                           aria-label={t('删除')}
+                          data-tooltip={t('删除')}
                           className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-muted transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5"  strokeWidth={1.6} />

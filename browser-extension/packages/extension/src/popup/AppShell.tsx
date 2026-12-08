@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { Settings } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { TooltipLayer } from './components/ui/TooltipLayer'
 import { StashPage } from './pages/StashPage'
 
 const DispatchPage = lazy(() => import('./pages/Dispatch').then(module => ({ default: module.DispatchPage })))
@@ -62,7 +63,7 @@ function ConnectionStatus() {
   return (
     <span
       className="flex items-center gap-1.5 text-[11px] text-muted-foreground"
-      title={t('DSH创作助手 本地助手连接状态')}
+      data-tooltip={t('DSH创作助手 本地助手连接状态')}
     >
       <span className={cn('h-2 w-2 rounded-full', dot)} />
       {label}
@@ -136,7 +137,7 @@ export function AppShell() {
         <button
           onClick={() => navigate('/settings')}
           aria-label={t('设置')}
-          title={t('设置')}
+          data-tooltip={t('设置')}
           className={cn(
             'flex h-8 w-8 flex-none items-center justify-center rounded-full transition-colors',
             settingsActive
@@ -161,6 +162,8 @@ export function AppShell() {
           </Routes>
         </Suspense>
       </main>
+
+      <TooltipLayer />
     </div>
   )
 }

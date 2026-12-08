@@ -539,7 +539,7 @@ export function StashPage() {
             <div className="mb-4 flex items-start gap-3">
               <div className="min-w-0 flex-1">
                 <h2 className="text-[17px] font-semibold tracking-tight">{t('收录当前页')}</h2>
-                <p className="mt-0.5 truncate text-xs text-muted-foreground" title={hostLabel}>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground" data-tooltip={hostLabel}>
                   {hostLabel || (status === 'loading' ? t('正在读取当前标签页…') : status === 'ready' ? t('尚未读取页面') : '')}
                 </p>
               </div>
@@ -548,7 +548,7 @@ export function StashPage() {
                 onClick={() => void loadEntry(status === 'error' ? 'initial' : 'refresh')}
                 disabled={refreshBusy || saving || capturing || selectingCover}
                 aria-label={t('刷新当前页')}
-                title={t('刷新')}
+                data-tooltip={t('刷新当前页')}
                 className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-full border border-border/70 bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
               >
                 <RefreshCw className={cn('h-4 w-4', refreshBusy && 'animate-spin')}  strokeWidth={1.6} />
@@ -624,7 +624,7 @@ export function StashPage() {
                       value={url}
                       readOnly
                       onFocus={event => event.currentTarget.select()}
-                      title={url}
+                      data-tooltip={url}
                       placeholder="https://example.com/article"
                       className={cn(INPUT_CLASS, 'cursor-text bg-muted/40 pl-10 text-muted-foreground')}
                     />
@@ -685,6 +685,7 @@ export function StashPage() {
                           onClick={removeCover}
                           disabled={locked}
                           aria-label={t('移除封面')}
+                          data-tooltip={t('移除封面')}
                           className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur transition-colors hover:bg-black/70 disabled:opacity-40"
                         >
                           <X className="h-4 w-4" />
@@ -724,6 +725,7 @@ export function StashPage() {
                             onClick={() => removeTag(tag)}
                             disabled={locked}
                             aria-label={t('移除标签 {tag}', { tag })}
+                            data-tooltip={t('移除标签 {tag}', { tag })}
                             className="text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none"
                           >
                             <X className="h-3.5 w-3.5" />
@@ -830,7 +832,7 @@ export function StashPage() {
                   type="button"
                   onClick={() => void copyMarkdown()}
                   disabled={locked || !title.trim()}
-                  title={copied ? t('已复制') : t('复制 Markdown')}
+                  data-tooltip={copied ? t('已复制') : t('复制 Markdown')}
                   aria-label={copied ? t('已复制') : t('复制 Markdown')}
                   className={ICON_BUTTON_CLASS}
                 >
@@ -840,7 +842,7 @@ export function StashPage() {
                   type="button"
                   onClick={() => void downloadMarkdown()}
                   disabled={downloading || locked || !title.trim()}
-                  title={t('下载 Markdown 压缩包')}
+                  data-tooltip={t('下载 Markdown 压缩包')}
                   aria-label={t('下载 Markdown 压缩包')}
                   className={ICON_BUTTON_CLASS}
                 >
