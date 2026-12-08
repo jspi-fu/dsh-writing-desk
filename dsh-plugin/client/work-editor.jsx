@@ -199,14 +199,22 @@ function PublishDialog({ work, draft, flush, busy, setBusy, progress, setProgres
       .map(site => ({ ...cmsTarget(site), disabled: true })),
   ]
 
-  const chip = (target) => (
-    <button type="button" key={target.id}
-      className={`md-chip ${picks.includes(target.id) ? 'is-active' : ''}`}
-      aria-pressed={picks.includes(target.id)}
-      disabled={target.disabled || busy || outstanding.has(target.id) || (!picks.includes(target.id) && atLimit)}
-      title={target.disabled ? (target.kind === 'cms' ? t('站点未连接,请在扩展账号页检查') : t('平台未登录,请在扩展账号页登录')) : undefined}
-      onClick={() => toggle(target.id)}>{t(target.label)}</button>
-  )
+  const chip = (target) => {
+    const limited = !picks.includes(target.id) && atLimit
+    const disabled = target.disabled || busy || outstanding.has(target.id) || limited
+    const reason = target.disabled
+      ? (target.kind === 'cms' ? t('站点未连接,请在扩展账号页检查') : t('平台未登录,请在扩展账号页登录'))
+      : busy ? t('正在提交')
+        : outstanding.has(target.id) ? t('等待平台回执')
+          : limited ? t('最多同时投递 {n} 个目标（含待确认）', { n: MAX_DISPATCH_TARGETS }) : undefined
+    return (
+      <button type="button" key={target.id}
+        className={`md-chip ${picks.includes(target.id) ? 'is-active' : ''}`}
+        aria-pressed={picks.includes(target.id)} aria-disabled={disabled || undefined}
+        data-tooltip={reason}
+        onClick={() => { if (!disabled) toggle(target.id) }}>{t(target.label)}</button>
+    )
+  }
 
   return (
     <Dialog title={t('发布')} onClose={onClose}>
@@ -282,9 +290,9 @@ function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, 
       <IconButton icon="chevL" label={t('返回')} onClick={onBack} className="md-work-editor-back" />
       <span className="md-grow" />
       <button type="button" className={`md-work-editor-save is-${saveState}`} role="status" aria-live="polite"
-        aria-label={saveState === 'error' ? t('未保存，重试') : t('保存')} title={t('保存')} onClick={onSave} disabled={!canSave}>{t(SAVE_LABEL[saveState])}</button>
+        aria-label={saveState === 'error' ? t('未保存，重试') : t('保存')} data-tooltip={t('保存')} onClick={onSave} disabled={!canSave}>{t(SAVE_LABEL[saveState])}</button>
       <button type="button" className="md-work-editor-theme" onClick={onTheme}
-        title={t('排版风格')} aria-haspopup="dialog">
+        data-tooltip={t('排版风格')} aria-haspopup="dialog">
         <Icon name="palette" size={14} />
         <span>{themeName}</span>
         <Icon name="chevD" size={12} />
@@ -293,7 +301,7 @@ function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, 
       <IconButton icon="trash" label={t('删除作品')} tone="danger" onClick={onDelete} className="md-work-editor-remove" />
       <IconButton icon="spark" label={t('继续创作')} onClick={onContinue} className="md-work-editor-continue" />
       <button type="button" className="md-btn is-small is-primary md-work-editor-publish"
-        onClick={onPublish} disabled={!publishable} title={publishable ? undefined : t('先写正文再发布')}>
+        onClick={() => { if (publishable) onPublish() }} aria-disabled={!publishable} data-tooltip={publishable ? undefined : t('先写正文再发布')}>
         <Icon name="send" size={13} />{t('发布')}
       </button>
     </header>
@@ -308,7 +316,7 @@ function ArticleInfo({ draft, onTitle, onCoverOpen, onCoverPick }) {
         onChange={event => onTitle(event.target.value)} />
       <span className="md-grow" />
       <button type="button" className={`md-work-cover ${cover ? 'is-set' : 'is-empty'}`}
-        aria-label={cover ? t('预览封面') : t('加封面')} title={cover ? t('预览封面') : t('加封面')}
+        aria-label={cover ? t('预览封面') : t('加封面')} data-tooltip={cover ? t('预览封面') : t('加封面')}
         onClick={cover ? onCoverOpen : onCoverPick}>
         {cover ? <img src={cover} alt="" draggable={false} /> : <Icon name="image" size={15} />}
         {cover ? null : <span>{t('加封面')}</span>}
@@ -502,7 +510,7 @@ function FormatBar({ editorRef, children }) {
         {FORMAT_TOOLS.map(tool => (
           <button type="button" key={tool.id}
             className={`md-work-format ${tool.cls ?? ''}`}
-            title={t(tool.label)} aria-label={t(tool.label)}
+            data-tooltip={t(tool.label)} aria-label={t(tool.label)}
             onMouseDown={event => event.preventDefault()}
             onClick={() => tool.run(editorRef.current)}>
             <Icon name={tool.icon} size={15} />
@@ -579,11 +587,11 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, 
         </div>
         <div className="md-work-devices" role="group" aria-label={t('预览形态')}>
           <button type="button" className="md-icon-btn" aria-pressed={shape === 'phone'}
-            aria-label={t('手机')} title={t('手机')} onClick={() => onShape('phone')}>
+            aria-label={t('手机')} data-tooltip={t('手机')} onClick={() => onShape('phone')}>
             <Icon name="smartphone" size={15} />
           </button>
           <button type="button" className="md-icon-btn" aria-pressed={shape === 'desktop'}
-            aria-label={t('桌面')} title={t('桌面')} onClick={() => onShape('desktop')}>
+            aria-label={t('桌面')} data-tooltip={t('桌面')} onClick={() => onShape('desktop')}>
             <Icon name="monitor" size={15} />
           </button>
         </div>

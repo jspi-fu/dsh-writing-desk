@@ -2,7 +2,7 @@ import React from 'react'
 import { dispatchOps, EMPTY_LIST, useDesk } from './desk.js'
 import { t } from './i18n.js'
 import { Icon, useEscapeLayer } from './ui.jsx'
-import { fmtWhen, toLocalInput } from './util.js'
+import { fmtFullTime, fmtWhen, toLocalInput } from './util.js'
 import { nextSlot, tonightTwenty, tomorrowNine } from './schedule-time.js'
 
 export function ScheduleBox({ item, variant = 'inline' }) {
@@ -78,7 +78,7 @@ export function ScheduleBox({ item, variant = 'inline' }) {
           type="button"
           className={`md-schedule-plus ${open ? 'is-open' : ''}`}
           aria-label={t('设置排期')}
-          title={t('设置排期')}
+          data-tooltip={t('设置排期')}
           aria-expanded={open}
           onClick={expand}
         >
@@ -94,7 +94,7 @@ export function ScheduleBox({ item, variant = 'inline' }) {
         type="button"
         className={`md-schedule-inline ${item.scheduledAt ? 'is-set' : ''} ${open ? 'is-open' : ''}`}
         aria-expanded={open}
-        title={item.scheduledAt ? t('排期：{when}', { when: fmtWhen(item.scheduledAt) }) : t('设置排期提醒')}
+        data-tooltip={item.scheduledAt ? t('排期：{when}', { when: fmtFullTime(item.scheduledAt) }) : t('设置排期提醒')}
         onClick={expand}
       >
         <Icon name="calendar" size={13} />

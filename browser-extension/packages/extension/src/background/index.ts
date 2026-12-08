@@ -348,6 +348,8 @@ async function migrateLegacyBridgeSettings(): Promise<void> {
   await chrome.storage.local.remove([...LEGACY_STORAGE_KEYS]).catch(() => {})
 }
 
+bridgeClient.setBackgroundActive(true)
+
 migrateLegacyBridgeSettings()
   .then(() => migrateCmsAccountIds())
   .catch(() => {})

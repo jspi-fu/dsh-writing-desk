@@ -79,7 +79,7 @@ test('迁移步骤：三个分组默认打开，逐条清单只列非示例行',
   try {
     const html = render({ ...SUMMARY, entries: ENTRIES }, false)
     for (const group of ['ideas', 'taxonomy', 'styles']) {
-      assert.match(html, new RegExp(`id="md-migrate-${group}"`), `${group} 组要有可点的复选框`)
+      assert.match(html, new RegExp(`id="md-migrate-${group}"[^>]+aria-label="[^"]+"`), `${group} 组复选框要有分组名称，不靠 tooltip 命名`)
     }
     assert.equal(count(html, /id="md-migrate-(ideas|taxonomy|styles)"/g), 3, '只有三个顶层分组')
     assert.equal(count(html, /checked=""/g) >= 3, true, '默认三组全勾')

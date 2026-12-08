@@ -229,7 +229,7 @@ function IconPicker({ value, onChange, disabled }) {
   return (
     <div ref={ref} className="md-picker-row md-icon-picker" role="radiogroup" aria-label={t('图标')} aria-disabled={disabled || undefined}>
       {STYLE_ICON_GRID.map(name => (
-        <button type="button" key={name} role="radio" aria-checked={value === name} aria-label={t(STYLE_ICON_LABELS[name])} title={t(STYLE_ICON_LABELS[name])}
+        <button type="button" key={name} role="radio" aria-checked={value === name} aria-label={t(STYLE_ICON_LABELS[name])} data-tooltip={t(STYLE_ICON_LABELS[name])}
           disabled={disabled} className={value === name ? 'is-on' : ''} onClick={() => onChange(name)}><Icon name={name} size={17} /></button>
       ))}
     </div>
@@ -241,7 +241,7 @@ function TonePicker({ value, onChange, disabled }) {
   return (
     <div ref={ref} className="md-picker-row md-tone-picker" role="radiogroup" aria-label={t('颜色')} aria-disabled={disabled || undefined}>
       {STYLE_TONES.map(row => (
-        <button type="button" key={row.id} role="radio" aria-checked={value === row.id} aria-label={t(row.name)} title={t(row.name)}
+        <button type="button" key={row.id} role="radio" aria-checked={value === row.id} aria-label={t(row.name)} data-tooltip={t(row.name)}
           disabled={disabled} className={`md-tone-dot ${value === row.id ? 'is-on' : ''}`} style={{ '--tone': row.paper }} onClick={() => onChange(row.id)} />
       ))}
     </div>

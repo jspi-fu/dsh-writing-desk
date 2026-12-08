@@ -277,6 +277,10 @@ _Avoid_: 桥（旧称）、CLI、本地服务（旧称，dswritesync serve 已�
 扩展与插件的零配置互认：固定扩展 ID（manifest `key`，现为 `hhkhkekbflmcnpbiiihpmgecpaicblbd`）+ 插件注册的 NM host `app.dswritesync.plugin` 的 `allowed_origins` 白名单 + 浏览器强制 origin 校验；无 token、无粘贴、无端口。注册随 DSH 启动幂等自愈。
 _Avoid_: token 授权、握手、绑定、连接码
 
+**扩展连接（Extension connection）**:
+至少一个**DSH创作助手**能与同一工作台的**本地助手**正常通信时，视为已连接，不等同于已完成**配对**或最近连接过。关闭扩展侧栏不代表断开；所有连接因停用扩展或浏览器退出而失效后，不应继续显示已连接。
+_Avoid_: 已配对、最近连过
+
 **投递箱（Bridge mailbox）**:
 `~/.dsh/writing-desk/bridge/` 下的文件交接区：`inbox/`（本地助手写采集件）→ 宿主消化成灵感；`outbox/`（宿主写发布任务）→ 本地助手下发扩展；`receipts/`（本地助手写回执）→ 宿主消化成 `Work.publication.dispatches`；`targets.json`（扩展写）→ 宿主读的投递目标快照。原子 rename 认领 + operationId 回执记忆保证双进程并发不重不漏。
 _Avoid_: 队列、消息总线、直写 state.json

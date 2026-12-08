@@ -12,7 +12,9 @@ function makePort() {
     onMessage: { addListener: vi.fn((fn: (message: unknown) => void) => { port.emit = fn }) },
     onDisconnect: { addListener: vi.fn((fn: () => void) => { port.die = fn }) },
     disconnect: vi.fn(),
-    postMessage: vi.fn(),
+    postMessage: vi.fn(message => {
+      if (message.method === 'connect') port.emit({ ok: true, connected: true })
+    }),
     emit: undefined,
     die: undefined,
   }
@@ -32,7 +34,20 @@ function makeHost(handler: NativeHandler = () => {}) {
   }
 }
 
+const transports: NativeTransport[] = []
+
+function makeTransport(host: NativeMessagingHost): NativeTransport {
+  const transport = new NativeTransport(host)
+  transports.push(transport)
+  return transport
+}
+
 afterEach(() => {
+  for (const transport of transports.splice(0)) {
+    transport.setBackgroundActive(false)
+    transport.setWatched(false)
+    transport.setWatched(false)
+  }
   vi.useRealTimers()
 })
 
@@ -40,7 +55,7 @@ describe('NM transport:短请求', () => {
   it('15s 无回应:按超时拒绝,lastError 可读;迟到的响应不再改写状态', async () => {
     vi.useFakeTimers()
     const callbacks: Array<(response?: any) => void> = []
-    const transport = new NativeTransport(makeHost((_request, callback) => {
+    const transport = makeTransport(makeHost((_request, callback) => {
       callbacks.push(callback)
     }))
     const pending = transport.request('status')
@@ -53,7 +68,7 @@ describe('NM transport:短请求', () => {
   })
 
   it('助手回错误 JSON:error 原文透出并记账', async () => {
-    const transport = new NativeTransport(makeHost((_request, callback) => {
+    const transport = makeTransport(makeHost((_request, callback) => {
       callback({ ok: false, error: 'Node.js not found' })
     }))
     await expect(transport.request('status')).rejects.toThrow('Node.js not found')
@@ -61,7 +76,7 @@ describe('NM transport:短请求', () => {
   })
 
   it('成功响应清空 lastError 并记账 dshActive', async () => {
-    const transport = new NativeTransport(makeHost((_request, callback) => {
+    const transport = makeTransport(makeHost((_request, callback) => {
       callback({ ok: true, dshActive: true })
     }))
     await transport.request('status')
@@ -71,9 +86,55 @@ describe('NM transport:短请求', () => {
 })
 
 describe('NM transport:长端口', () => {
+  it('后台持有时侧栏关闭不误断，挑战逐条回应，不响应的端口9秒自愈', () => {
+    vi.useFakeTimers()
+    const host = makeHost()
+    const transport = makeTransport(host)
+    transport.setBackgroundActive(true)
+    const port = activePort
+    transport.setWatched(true)
+    transport.setWatched(false)
+    expect(port.disconnect).not.toHaveBeenCalled()
+    for (let i = 0; i < 24; i++) {
+      vi.advanceTimersByTime(3000)
+      port.emit({ event: 'heartbeat', dshActive: true, challenge: `challenge-${i}` })
+      expect(port.postMessage).toHaveBeenLastCalledWith({ method: 'heartbeat', params: { challenge: `challenge-${i}` } })
+    }
+    expect(transport.isConnected()).toBe(true)
+    vi.advanceTimersByTime(9000)
+    expect(port.disconnect).toHaveBeenCalledTimes(1)
+    expect(host.connectNative).toHaveBeenCalledTimes(2)
+    const replacement = activePort
+    port.die()
+    port.emit({ event: 'heartbeat', challenge: 'stale' })
+    expect(transport.isConnected()).toBe(true)
+    expect(activePort).toBe(replacement)
+  })
+
+  it('同步连接异常也在5秒内重试，未握手端口不冒充已连接', () => {
+    vi.useFakeTimers()
+    const host = makeHost()
+    host.connectNative.mockImplementationOnce(() => { throw new Error('unavailable') })
+    const transport = makeTransport(host)
+    transport.setBackgroundActive(true)
+    expect(transport.isConnected()).toBe(false)
+    vi.advanceTimersByTime(5000)
+    expect(host.connectNative).toHaveBeenCalledTimes(2)
+    expect(transport.isConnected()).toBe(true)
+    transport.setBackgroundActive(false)
+    const pending = makePort()
+    pending.postMessage.mockImplementation(() => {})
+    host.connectNative.mockReturnValue(pending)
+    transport.setBackgroundActive(true)
+    expect(transport.isConnected()).toBe(false)
+    pending.emit({ event: 'task-available' })
+    pending.emit({ ok: true, connected: true })
+    expect(transport.isConnected()).toBe(true)
+  })
+
   it('connect 握手帧 + watch 引用计数归零断开', () => {
     const host = makeHost()
-    const transport = new NativeTransport(host)
+    const transport = makeTransport(host)
     transport.setWatched(true)
     expect(host.connectNative).toHaveBeenCalledTimes(1)
     expect(host.connectNative).toHaveBeenCalledWith('app.dswritesync.plugin')
@@ -89,7 +150,7 @@ describe('NM transport:长端口', () => {
   it('watchers 未归零时断线 5s 重连;setWatched(false) 取消重连', () => {
     vi.useFakeTimers()
     const host = makeHost()
-    const transport = new NativeTransport(host)
+    const transport = makeTransport(host)
     transport.setWatched(true)
     activePort.die()
     expect(transport.isConnected()).toBe(false)
@@ -104,7 +165,7 @@ describe('NM transport:长端口', () => {
 
   it('task-available 触发订阅者,capture-result 转发 payload,心跳与坏帧被忽略', () => {
     const host = makeHost()
-    const transport = new NativeTransport(host)
+    const transport = makeTransport(host)
     const onTasks = vi.fn()
     const onResult = vi.fn()
     transport.onTaskAvailable(onTasks)
@@ -122,7 +183,7 @@ describe('NM transport:长端口', () => {
 
   it('心跳帧携带 dshActive:端口开着也能更新宿主活性,getStatus 不再吃旧值', async () => {
     const host = makeHost()
-    const transport = new NativeTransport(host)
+    const transport = makeTransport(host)
     transport.setWatched(true)
     activePort.emit({ event: 'heartbeat', dshActive: true })
     const status = await transport.getStatus()
@@ -137,7 +198,7 @@ describe('NM transport:长端口', () => {
 describe('NM transport:getStatus', () => {
   it('端口开着:直接已配对,不发短请求', async () => {
     const host = makeHost()
-    const transport = new NativeTransport(host)
+    const transport = makeTransport(host)
     transport.setWatched(true)
     const status = await transport.getStatus()
     expect(status).toEqual({ paired: true, connected: true, dshActive: false, lastError: null })
@@ -149,7 +210,7 @@ describe('NM transport:getStatus', () => {
     const host = makeHost((_request, callback) => {
       callback({ ok: true, dshActive: true })
     })
-    const transport = new NativeTransport(host)
+    const transport = makeTransport(host)
     const first = await transport.getStatus()
     expect(first).toEqual({ paired: true, connected: false, dshActive: true, lastError: null })
     await transport.getStatus()

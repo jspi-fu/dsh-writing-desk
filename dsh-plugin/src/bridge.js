@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { applyOps, newId } from './ops.js'
 import { readPairing } from './pairing.js'
@@ -22,17 +22,47 @@ export function bridgePaths() {
     targets: targetsPath(),
     heartbeat: join(root, 'heartbeat'),
     presence: join(root, 'presence.json'),
+    pairing: join(root, 'native.json'),
+    connections: join(root, 'connections'),
   }
 }
 
-const CONNECTION_FRESH_MS = 45_000
+const CONNECTION_FRESH_MS = 9_000
 
-async function readPresence() {
-  try {
-    const info = await stat(bridgePaths().presence)
-    return { connected: Date.now() - info.mtimeMs < CONNECTION_FRESH_MS, lastSeenAt: info.mtime.toISOString() }
-  } catch {
-    return { connected: false, lastSeenAt: null }
+async function readPresence(now, { strict = false } = {}) {
+  const dir = bridgePaths().connections
+  let names
+  try { names = await readdir(dir) } catch (error) {
+    if (error.code === 'ENOENT') return { connected: false, lastSeenAt: null, expiresAt: null }
+    throw error
+  }
+  let connected = false, lastSeen = null, latestValidExpiry = null
+  for (const name of names) {
+    if (!/^[\w-]+\.json$/.test(name)) continue
+    let content
+    try { content = await readFile(join(dir, name), 'utf8') } catch (error) {
+      if (error.code === 'ENOENT') continue
+      throw error
+    }
+    let presence
+    try { presence = JSON.parse(content) } catch (error) {
+      if (strict) throw error
+      continue
+    }
+    const at = Date.parse(presence?.at)
+    if (!Number.isFinite(at)) continue
+    if (lastSeen === null || at > lastSeen) lastSeen = at
+    const age = now() - at
+    if (age >= 0 && age < CONNECTION_FRESH_MS) {
+      connected = true
+      const expiry = at + CONNECTION_FRESH_MS
+      if (latestValidExpiry === null || expiry > latestValidExpiry) latestValidExpiry = expiry
+    }
+  }
+  return {
+    connected,
+    lastSeenAt: lastSeen === null ? null : new Date(lastSeen).toISOString(),
+    expiresAt: latestValidExpiry,
   }
 }
 
@@ -344,28 +374,57 @@ export async function writeCatalog(store) {
   return true
 }
 
-export async function bridgeStatus() {
+async function readPairingSnapshot(file) {
+  let raw
+  try {
+    raw = JSON.parse(await readFile(file, 'utf8'))
+  } catch (error) {
+    if (error.code === 'ENOENT') return null
+    throw error
+  }
+  const browsers = Object.entries(raw.vendors ?? {}).filter(([, ok]) => ok === true).map(([vendor]) => vendor)
+  return {
+    paired: raw.supported === true && browsers.length > 0,
+    extensionId: typeof raw.extensionId === 'string' ? raw.extensionId : null,
+    registeredAt: typeof raw.registeredAt === 'string' ? raw.registeredAt : null,
+    browsers,
+  }
+}
+
+async function readBridgeStatus({ now = Date.now, strict = false } = {}) {
   const paths = bridgePaths()
   const count = async dir => {
     try {
       return (await readdir(dir)).filter(name => name.endsWith('.json')).length
-    } catch {
+    } catch (error) {
+      if (strict && error.code !== 'ENOENT') throw error
       return 0
     }
   }
-  const pairing = await readPairing()
-  const presence = await readPresence()
+  const pairing = strict ? await readPairingSnapshot(paths.pairing) : await readPairing()
+  const presence = await readPresence(now, { strict })
   return {
-    paired: pairing?.paired ?? false,
-    connected: presence.connected,
-    lastSeenAt: presence.lastSeenAt,
-    extensionId: pairing?.extensionId ?? null,
-    registeredAt: pairing?.registeredAt ?? null,
-    browsers: pairing?.browsers ?? [],
-    pending: {
-      inbox: await count(paths.inbox),
-      outbox: await count(paths.outbox),
-      receipts: await count(paths.receipts),
+    status: {
+      paired: pairing?.paired ?? false,
+      connected: presence.connected,
+      lastSeenAt: presence.lastSeenAt,
+      extensionId: pairing?.extensionId ?? null,
+      registeredAt: pairing?.registeredAt ?? null,
+      browsers: pairing?.browsers ?? [],
+      pending: {
+        inbox: await count(paths.inbox),
+        outbox: await count(paths.outbox),
+        receipts: await count(paths.receipts),
+      },
     },
+    expiresAt: presence.expiresAt,
   }
+}
+
+export async function bridgeStatus(options = {}) {
+  return (await readBridgeStatus(options)).status
+}
+
+export async function bridgeStatusSnapshot(options = {}) {
+  return readBridgeStatus({ ...options, strict: true })
 }

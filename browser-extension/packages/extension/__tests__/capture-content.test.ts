@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { beforeAll, afterAll, expect, it, vi } from 'vitest'
 
 vi.mock('@wechatsync/core', () => import('../../core/src/lib/turndown'))
-vi.mock('../src/bridge/client', () => ({ startBridgeClient() {} }))
+vi.mock('../src/bridge/client', () => ({ startBridgeClient() {}, bridgeClient: { setBackgroundActive: vi.fn() } }))
 vi.mock('../src/background/sync-service', () => ({}))
 vi.mock('../src/adapters', () => ({ checkAllPlatformsAuth: async () => [] }))
 vi.mock('../src/lib/reader', () => ({ extractArticle: vi.fn() }))

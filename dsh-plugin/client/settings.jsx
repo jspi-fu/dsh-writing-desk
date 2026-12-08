@@ -1,11 +1,12 @@
 import React from 'react'
-import { dispatchOps, fetchBridgeStatus, importData, migrateMediaDesk, pickFolder, pickImageFile, previewMediaDesk, report, saveSettings, setDesk, toast, uploadFile, useDesk } from './desk.js'
+import { dispatchOps, fetchBridgeStatus, importData, migrateMediaDesk, pickFolder, pickImageFile, previewMediaDesk, report, saveSettings, setDesk, subscribeBridgeStatus, toast, uploadFile, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
 import { updateUrl, useVersionInfo } from './version.js'
 import { Dialog, Icon, useEscapeLayer } from './ui.jsx'
 import { TEMPLATES } from './template.js'
 import { AVATAR_URI } from './avatar.js'
 import { absoluteUrl } from './util.js'
+import { createBridgeMonitor } from './bridge-monitor.js'
 import { initialMigrateState, isGroupOn, migrateSelectionPayload, toggleEntry, toggleGroup, toggleIdeasSection } from './migrate-selection.js'
 
 const LANGUAGES = [
@@ -42,7 +43,7 @@ function SampleToggle({ id, checked, onChange }) {
   )
 }
 
-function BridgeRow({ bridge, onRefresh }) {
+function BridgeRow({ bridge, error, refreshing, onRefresh }) {
   const [guide, setGuide] = React.useState(false)
   const connected = Boolean(bridge?.connected)
   return (
@@ -52,10 +53,10 @@ function BridgeRow({ bridge, onRefresh }) {
         <div className="md-integration-main">
           <strong>{t('DSH创作助手')}</strong>
         </div>
-        <span className={`md-integration-state ${connected ? 'is-ok' : ''}`}>
-          <i />{bridge === null ? t('正在检查连接…') : connected ? t('已连接') : t('未连接')}
+        <span role="status" className={`md-integration-state ${connected ? 'is-ok' : ''}`} data-tooltip={error ? t('无法检查连接，请重试') : undefined} tabIndex={error ? 0 : undefined}>
+          <i />{error ? t('连接状态未知') : bridge === null ? t('正在检查连接…') : connected ? t('已连接') : t('未连接')}
         </span>
-        <button type="button" className="md-icon-btn" onClick={onRefresh} aria-label={t('刷新连接状态')} title={t('刷新连接状态')}>
+        <button type="button" className={`md-icon-btn md-bridge-refresh${refreshing ? ' is-refreshing' : ''}`} onClick={onRefresh} aria-label={t('刷新连接状态')} aria-busy={refreshing} aria-disabled={refreshing} data-tooltip={refreshing ? t('正在刷新连接状态…') : t('刷新连接状态')}>
           <Icon name="refresh" size={14} />
         </button>
       </div>
@@ -82,7 +83,7 @@ function MigrateSection({ id, title, hint, checked, known, onToggleAll, children
     <section className={`md-migrate-section ${checked ? 'is-on' : ''}`}>
       <div className="md-migrate-section-head">
         <label className="md-migrate-all" htmlFor={`md-migrate-${id}`}>
-          <input id={`md-migrate-${id}`} type="checkbox" checked={checked} onChange={onToggleAll} title={t('全选/取消这一组')} />
+          <input id={`md-migrate-${id}`} type="checkbox" checked={checked} onChange={onToggleAll} aria-label={t('全选/取消：{title}', { title })} data-tooltip={t('全选/取消这一组')} />
         </label>
         <button type="button" className="md-migrate-expand" aria-expanded={open} onClick={() => setOpen(v => !v)}>
           <span className="md-migrate-caret">{open ? '▾' : '▸'}</span>
@@ -280,7 +281,7 @@ export function ImportDialog({ migration, onBack }) {
             <label htmlFor="md-import-file"><span>{t('选择数据文件')}</span></label>
             <div className="md-path-line">
               <input readOnly value={file?.name ?? ''} placeholder={t('未选择文件')} aria-label={t('选择数据文件')} />
-              <button type="button" className="md-btn is-mini md-folder-btn" aria-label={t('选择数据文件')} title={t('选择数据文件')} onClick={() => fileRef.current?.click()}>
+              <button type="button" className="md-btn is-mini md-folder-btn" aria-label={t('选择数据文件')} data-tooltip={t('选择数据文件')} onClick={() => fileRef.current?.click()}>
                 <Icon name="folder" size={14} />
               </button>
             </div>
@@ -360,7 +361,8 @@ export function SettingsDialog() {
   const [migration, setMigration] = React.useState(null)
   const [transfer, setTransfer] = React.useState(null)
   const [picking, setPicking] = React.useState(false)
-  const [bridge, setBridge] = React.useState(null)
+  const [connection, setConnection] = React.useState({ bridge: null, error: false, refreshing: false })
+  const bridgeMonitor = React.useRef(null)
   const [themeOpen, setThemeOpen] = React.useState(false)
   const [avatarZoom, setAvatarZoom] = React.useState(false)
   const themeRef = React.useRef(null)
@@ -390,18 +392,20 @@ export function SettingsDialog() {
       setMigration(null)
       setTransfer(null)
       setPicking(false)
-      setBridge(null)
+      setConnection({ bridge: null, error: false, refreshing: false })
       return
     }
     let alive = true
-    fetchBridgeStatus().then(data => { if (alive) setBridge(data) }).catch(() => {})
+    const monitor = createBridgeMonitor({ fetchStatus: fetchBridgeStatus, subscribeStatus: subscribeBridgeStatus, onChange: setConnection })
+    bridgeMonitor.current = monitor
+    monitor.start()
     previewMediaDesk().then(data => { if (alive) setMigration(data) }).catch(() => {})
-    return () => { alive = false }
+    return () => { alive = false; monitor.stop(); bridgeMonitor.current = null }
   }, [open])
   if (!open || !form) return null
   const close = () => setDesk({ settingsOpen: false })
   const set = (key, value) => setForm(f => ({ ...f, [key]: value }))
-  const refreshBridge = () => { fetchBridgeStatus().then(setBridge).catch(() => {}) }
+  const refreshBridge = () => bridgeMonitor.current?.refresh()
   const chooseFolder = async () => {
     setPicking(true)
     try {
@@ -499,10 +503,10 @@ export function SettingsDialog() {
             <span>{t('预览署名')}</span>
             <div className="md-path-line">
               <div className="md-account-byline">
-                <button type="button" className="md-account-avatar-btn" aria-label={t('放大预览')} title={t('放大预览')} onClick={() => setAvatarZoom(true)}>
+                <button type="button" className="md-account-avatar-btn" aria-label={t('放大预览')} data-tooltip={t('放大预览')} onClick={() => setAvatarZoom(true)}>
                   <img className="md-account-avatar" alt={t('头像')} src={form.accountAvatar ? accountAvatarUrl(form.accountAvatar) : AVATAR_URI} />
                 </button>
-                <button type="button" className="md-btn is-mini md-folder-btn" disabled={picking} aria-label={t('上传头像')} title={t('上传头像')} onClick={chooseAvatar}>
+                <button type="button" className="md-btn is-mini md-folder-btn" disabled={picking} aria-label={t('上传头像')} data-tooltip={t('上传头像')} onClick={chooseAvatar}>
                   <Icon name="folder" size={14} />
                 </button>
               </div>
@@ -522,7 +526,7 @@ export function SettingsDialog() {
             <span>{t('成稿保存到')}</span>
             <div className="md-path-line">
               <input value={form.exportDir} onChange={e => set('exportDir', e.target.value)} placeholder={settings.defaultExportDir} />
-              <button type="button" className="md-btn is-mini md-folder-btn" disabled={picking} aria-label={t('选择文件夹')} title={t('选择文件夹')} onClick={chooseFolder}>
+              <button type="button" className="md-btn is-mini md-folder-btn" disabled={picking} aria-label={t('选择文件夹')} data-tooltip={t('选择文件夹')} onClick={chooseFolder}>
                 <Icon name="folder" size={14} />
               </button>
             </div>
@@ -530,7 +534,7 @@ export function SettingsDialog() {
           </div>
           <div className="md-field">
             <span>{t('浏览器扩展')}</span>
-            <BridgeRow bridge={bridge} onRefresh={refreshBridge} />
+            <BridgeRow {...connection} onRefresh={refreshBridge} />
           </div>
           <div className="md-version">
             <span>{t('版本')} {version?.current ? `v${version.current}` : '—'}</span>

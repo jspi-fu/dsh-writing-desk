@@ -3,9 +3,14 @@ import { hasUnpublishedChange, isArchived, PUBLICATION_LABEL, workHasText, workS
 import { archiveWork, createWork, deleteWork, EMPTY_LIST, openWork, seenRevOf, setDesk, useDesk } from './desk.js'
 import { Dialog, Icon, IconButton, openMenuAt } from './ui.jsx'
 import { plural, t, useLang } from './i18n.js'
-import { relativeDay } from './util.js'
+import { fmtFullTime, relativeDay } from './util.js'
 
 const byUpdatedDesc = (a, b) => Date.parse(b.updatedAt ?? b.createdAt ?? 0) - Date.parse(a.updatedAt ?? a.createdAt ?? 0)
+
+function workTooltip(work) {
+  const sources = (work.sourceSnapshot ?? []).map(source => source.title || t('（无标题）')).join(' / ')
+  return [workTitle(work), sources ? t('来自《{title}》', { title: sources }) : '', fmtFullTime(work.updatedAt ?? work.createdAt)].filter(Boolean).join('\n')
+}
 
 function coverOfWork(work) {
   const src = work.current?.cover?.src
@@ -110,7 +115,7 @@ function ArchiveNotes({ work }) {
           href={url}
           target="_blank"
           rel="noreferrer"
-          title={t('去草稿箱')}
+          data-tooltip={t('去草稿箱')}
           onClick={event => event.stopPropagation()}
           onKeyDown={event => event.stopPropagation()}
         >
@@ -132,7 +137,7 @@ function WorkRow({ work, onDelete }) {
         type="button"
         className="md-work-row-open"
         onClick={() => openWork(work.id)}
-        title={title}
+        data-tooltip={workTooltip(work)}
         aria-label={t('打开作品《{title}》', { title })}
       >
         <span className={`md-work-row-art ${poster ? '' : 'is-void'}`}>
@@ -142,7 +147,7 @@ function WorkRow({ work, onDelete }) {
           <strong className="md-work-row-title">{title}</strong>
           <span className="md-work-row-meta">
             <StateBadge work={work} />
-            <span>{relativeDay(work.updatedAt ?? work.createdAt)}</span>
+            <time dateTime={work.updatedAt ?? work.createdAt} data-tooltip={fmtFullTime(work.updatedAt ?? work.createdAt)}>{relativeDay(work.updatedAt ?? work.createdAt)}</time>
             {!workHasText(work) ? <span className="md-work-no-text">{t('还没有正文')}</span> : null}
           </span>
         </span>
@@ -168,7 +173,7 @@ function WorkCard({ work, index }) {
       className={`md-work-card ${fresh ? 'is-fresh' : ''}`}
       role="button"
       tabIndex={0}
-      title={title}
+      data-tooltip={workTooltip(work)}
       aria-label={t('打开作品《{title}》', { title })}
       onClick={open}
       onKeyDown={event => {
@@ -191,10 +196,10 @@ function WorkCard({ work, index }) {
         <span className="md-work-meta">
           <StateBadge work={work} />
           {!workHasText(work) ? <span className="md-work-no-text">{t('还没有正文')}</span> : null}
-          <span>{relativeDay(work.updatedAt ?? work.createdAt)}</span>
+          <time dateTime={work.updatedAt ?? work.createdAt} data-tooltip={fmtFullTime(work.updatedAt ?? work.createdAt)}>{relativeDay(work.updatedAt ?? work.createdAt)}</time>
         </span>
         {sources.length ? (
-          <span className="md-work-source-line" title={sources.map(s => s.title || t('（无标题）')).join(' / ')}>
+          <span className="md-work-source-line" data-tooltip={sources.map(s => s.title || t('（无标题）')).join(' / ')}>
             {t('来自《{title}》', { title: firstSource })}{sources.length > 1 ? ` +${sources.length - 1}` : ''}
           </span>
         ) : null}
@@ -217,7 +222,7 @@ function WorkFeature({ work }) {
       className={`md-work-feature ${fresh ? 'is-fresh' : ''}`}
       role="button"
       tabIndex={0}
-      title={title}
+      data-tooltip={workTooltip(work)}
       aria-label={t('打开作品《{title}》', { title })}
       onClick={open}
       onKeyDown={event => {
@@ -231,13 +236,13 @@ function WorkFeature({ work }) {
       <span className="md-work-feature-copy">
         <strong className="md-work-feature-title">{title}</strong>
         {sources.length ? (
-          <span className="md-work-source-line" title={sources.map(s => s.title || t('（无标题）')).join(' / ')}>
+          <span className="md-work-source-line" data-tooltip={sources.map(s => s.title || t('（无标题）')).join(' / ')}>
             {t('来自《{title}》', { title: firstSource })}{sources.length > 1 ? ` +${sources.length - 1}` : ''}
           </span>
         ) : null}
         <span className="md-work-feature-foot">
           <StateBadge work={work} />
-          <span>{relativeDay(work.updatedAt ?? work.createdAt)}</span>
+          <time dateTime={work.updatedAt ?? work.createdAt} data-tooltip={fmtFullTime(work.updatedAt ?? work.createdAt)}>{relativeDay(work.updatedAt ?? work.createdAt)}</time>
           <ArchiveNotes work={work} />
           <span className="md-work-feature-open" aria-hidden="true"><Icon name="chevR" size={15} /></span>
         </span>

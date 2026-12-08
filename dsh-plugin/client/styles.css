@@ -1062,7 +1062,7 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-editor-save:focus-visible, .md-work-editor-theme:focus-visible, .md-work-editor-more:focus-visible, .md-work-editor-continue:focus-visible, .md-work-editor-publish:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .md-work-editor-more, .md-work-editor-continue, .md-work-editor-sources, .md-work-editor-remove { flex: none; color: var(--ink3); }
 .md-work-editor-publish { flex: none; margin-left: 2px; }
-.md-work-editor-publish:disabled { opacity: .45; cursor: not-allowed; }
+.md-work-editor-publish:is(:disabled, [aria-disabled="true"]) { opacity: .45; cursor: not-allowed; }
 @container md-root (max-width: 540px) {
   .md-work-editor-head { flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding-inline-end: 8px; }
   .md-work-editor-head > .md-grow { display: none; }
@@ -1917,8 +1917,17 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-dispatch-groups { display: flex; flex-direction: column; gap: 10px; }
 .md-dispatch-group { display: flex; flex-direction: column; gap: 4px; }
 .md-dispatch-group-title { color: var(--ink3); font-size: 11.5px; letter-spacing: .02em; }
-.md-dispatch-picks .md-chip:disabled { opacity: .42; cursor: not-allowed; }
-.md-dispatch-picks .md-chip:disabled:hover { color: var(--ink3); background: transparent; }
+.md-dispatch-picks .md-chip:is(:disabled, [aria-disabled="true"]) { opacity: .42; cursor: not-allowed; }
+.md-dispatch-picks .md-chip:is(:disabled, [aria-disabled="true"]):hover { color: var(--ink3); background: transparent; }
+.md-bridge-refresh.is-refreshing { opacity: .7; background: var(--active); color: var(--ink); }
+.md-bridge-refresh.is-refreshing > svg { animation: none; }
+@keyframes md-bridge-refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .md-bridge-refresh.is-refreshing > svg { animation: md-bridge-refresh-spin 600ms linear infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .md-bridge-refresh.is-refreshing > svg { animation: none; transform: none; }
+}
 .md-dispatch-more { align-self: flex-start; color: var(--ink3); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .md-dispatch-more:hover { color: var(--ink); }
 .md-dispatch-send { display: flex; justify-content: flex-end; }

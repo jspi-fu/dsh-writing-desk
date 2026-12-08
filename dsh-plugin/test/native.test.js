@@ -16,22 +16,24 @@ process.env.DSH_HOME = root
 const paths = mailboxPaths(process.env)
 
 test.after(async () => { await rm(root, { recursive: true, force: true }) })
-test('touchPresence 写 presence 文件,抖动窗口内不重复写', async () => {
-  const home = join(root, 'presence')
-  const core = createCore({ paths: mailboxPaths({ DSH_HOME: home }) })
-  await core.ensureDirs()
-  await core.touchPresence({ origin: 'chrome-extension://hhk/' })
-  const presence = mailboxPaths({ DSH_HOME: home }).presence
-  const first = JSON.parse(await readFile(presence, 'utf8'))
-  assert.equal(first.origin, 'chrome-extension://hhk/')
-  assert.equal(typeof first.pid, 'number')
-  assert.ok(Date.now() - Date.parse(first.at) < 5_000)
-  const before = (await stat(presence)).mtimeMs
-  await new Promise(done => setTimeout(done, 20))
-  await core.touchPresence({ origin: 'second' })
-  const second = JSON.parse(await readFile(presence, 'utf8'))
-  assert.equal(second.origin, 'chrome-extension://hhk/', '五秒内的重复调用不重写')
-  assert.equal((await stat(presence)).mtimeMs, before)
+test('presence 按会话原子写入，续期与清除只影响自身', async () => {
+  const paths = mailboxPaths({ DSH_HOME: join(root, 'presence') })
+  let stamp = Date.now()
+  const first = createCore({ paths, now: () => stamp })
+  const second = createCore({ paths, now: () => stamp })
+  await first.touchPresence({ origin: 'first' })
+  await second.touchPresence({ origin: 'second' })
+  const names = await readdir(paths.connections)
+  assert.equal(names.length, 2)
+  stamp += 3000
+  await first.touchPresence({ origin: 'first' })
+  const rows = await Promise.all(names.map(async name => JSON.parse(await readFile(join(paths.connections, name), 'utf8'))))
+  assert.equal(Date.parse(rows.find(row => row.origin === 'first').at), stamp)
+  assert.equal(Date.parse(rows.find(row => row.origin === 'second').at), stamp - 3000)
+  await first.clearPresence()
+  const remaining = await readdir(paths.connections)
+  assert.equal(remaining.length, 1)
+  assert.equal(JSON.parse(await readFile(join(paths.connections, remaining[0]), 'utf8')).origin, 'second')
 })
 
 

@@ -9,7 +9,7 @@ import { isBlessing, monthNotes } from './tips.js'
 import { Icon, IconButton, Dialog } from './ui.jsx'
 import { nextSlot } from './schedule-time.js'
 import { ScheduleBox } from './schedule-form.jsx'
-import { STATUS_LABEL, capsuleMembers, categoryOf, computeStreak, coverOf, dayKey, fmtDate, fmtTime, isIdea, itemIcon, posterOf, relativeDay, unit } from './util.js'
+import { STATUS_LABEL, capsuleMembers, categoryOf, computeStreak, coverOf, dayKey, fmtDate, fmtFullTime, fmtTime, isIdea, itemIcon, posterOf, relativeDay, unit } from './util.js'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
@@ -84,7 +84,7 @@ function TipStamp({ note, onOpen }) {
   const face = isBlessing(note.text) ? '宜' : text.slice(0, 1)
   return (
     <span className="md-cal-stamp">
-      <button type="button" className={`md-stamp is-type tone-${note.tone}`} title={text} aria-label={text} onClick={onOpen}>
+      <button type="button" className={`md-stamp is-type tone-${note.tone}`} data-tooltip={text} aria-label={text} onClick={onOpen}>
         <span>{face}</span>
       </button>
     </span>
@@ -116,7 +116,7 @@ function Thumb({ item }) {
 
 function Chip({ item }) {
   return (
-    <button type="button" className={`md-cal-chip status-${item.status}`} draggable title={`${fmtTime(item.scheduledAt)} ${item.title}`} onDragStart={event => startDrag(event, item.id)} onClick={() => openItem(item.id)}>
+    <button type="button" className={`md-cal-chip status-${item.status}`} draggable data-tooltip={`${item.title}\n${fmtFullTime(item.scheduledAt)}`} onDragStart={event => startDrag(event, item.id)} onClick={() => openItem(item.id)}>
       <Thumb item={item} />
       <span className="md-cal-chip-text"><time>{fmtTime(item.scheduledAt)}</time><span>{item.title}</span></span>
     </button>
@@ -141,7 +141,7 @@ function CapsuleThumb({ members }) {
 
 function CapsuleChip({ capsule, members }) {
   return (
-    <button type="button" className="md-cal-chip is-capsule" draggable title={`${fmtTime(members[0].scheduledAt)} ${capsule.name}（${members.length} 张）`} onDragStart={event => startCapsuleDrag(event, capsule)} onClick={() => openCapsule(capsule.id)}>
+    <button type="button" className="md-cal-chip is-capsule" draggable data-tooltip={`${capsule.name}（${members.length} 张）\n${fmtFullTime(members[0].scheduledAt)}`} onDragStart={event => startCapsuleDrag(event, capsule)} onClick={() => openCapsule(capsule.id)}>
       <CapsuleThumb members={members} />
       <span className="md-cal-chip-text"><time>{fmtTime(members[0].scheduledAt)}</time><span>{capsule.name}</span></span>
       <em className="md-cal-chip-count">{members.length}</em>
@@ -379,7 +379,7 @@ function ScheduleFocus({ items, capsules }) {
   return (
     <section className={`md-schedule-focus ${focus ? 'has-focus' : 'is-empty'}`} aria-label={t('下一条')}>
       {focus ? (
-        <button ref={focusCardRef} type="button" className={`md-schedule-focus-card${rippleActive ? ' is-ripple-active' : ''}`} onClick={() => isCapsule ? openCapsule(focus.id) : openItem(focus.id)}>
+        <button ref={focusCardRef} type="button" className={`md-schedule-focus-card${rippleActive ? ' is-ripple-active' : ''}`} data-tooltip={`${title || t('未命名')}\n${fmtFullTime(focus.scheduledAt)}`} onClick={() => isCapsule ? openCapsule(focus.id) : openItem(focus.id)}>
           <span className="md-schedule-focus-day" aria-hidden="true">{dayMark}</span>
           <span className="md-schedule-focus-ripple" aria-hidden="true">
             {Array.from({ length: 6 }, (_, index) => <span key={index} style={{ '--ripple-index': index }} />)}

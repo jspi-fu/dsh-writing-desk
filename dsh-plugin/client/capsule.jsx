@@ -119,6 +119,7 @@ export function CapsuleCard({ capsule, members, selected = false, compact = fals
       onDragLeave={dragLeave}
       onDrop={dropIn}
       aria-label={t('胶囊 {name}（{n} 条灵感）', { name: capsule.name, n: all.length })}
+      data-tooltip={`${capsule.name}\n${t('{n} 张灵感', { n: all.length })}`}
       onClick={() => openCapsule(capsule.id)}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return
@@ -129,23 +130,23 @@ export function CapsuleCard({ capsule, members, selected = false, compact = fals
     >
       <div className="md-tile-art md-capsule-art">
         <CapsuleMosaic members={all} />
-        <span className="md-capsule-count" title={t('{n} 张灵感', { n: all.length })}>{t('{n} 张', { n: all.length })}</span>
+        <span className="md-capsule-count" data-tooltip={t('{n} 张灵感', { n: all.length })}>{t('{n} 张', { n: all.length })}</span>
         <button type="button" className={`md-tile-check ${selected ? 'is-on' : ''}`} aria-pressed={selected} aria-label={selected ? t('取消选择') : t('选择')} onClick={pick}>
           {selected ? <Icon name="check" size={12} /> : null}
         </button>
         <div className="md-tile-tools">
-          <button type="button" aria-label={t('解散胶囊')} title={t('解散胶囊')} onClick={remove}><Icon name="trash" size={14} /></button>
+          <button type="button" aria-label={t('解散胶囊')} data-tooltip={t('解散胶囊')} onClick={remove}><Icon name="trash" size={14} /></button>
         </div>
       </div>
       <div className="md-tile-body">
-        <h3 className="md-tile-title" title={capsule.name}>{capsule.name}</h3>
+        <h3 className="md-tile-title" data-tooltip={capsule.name}>{capsule.name}</h3>
         <div className="md-tile-foot">
-          <span className="md-tile-site" title={t('{n} 张灵感', { n: all.length })}>
+          <span className="md-tile-site" data-tooltip={t('{n} 张灵感', { n: all.length })}>
             <Icon name="scatter" size={12} />
             <span>{t('胶囊')} · {t('{n} 张', { n: all.length })}</span>
           </span>
           <div className="md-tile-pill">
-            <button type="button" className="md-pill-main" onClick={compose} title={t('成稿')}>{t('成稿')}</button>
+            <button type="button" className="md-pill-main" onClick={compose} data-tooltip={t('成稿')}>{t('成稿')}</button>
             <button type="button" className="md-pill-caret" aria-label={t('更多操作')} onClick={more}><Icon name="chevD" size={12} /></button>
           </div>
         </div>
@@ -186,7 +187,7 @@ function CapsuleName({ capsule }) {
   }
   return (
     <h3 className="md-capsule-view-name">
-      <button type="button" className="md-capsule-name-btn" title={t('点击重命名')} onClick={() => setDraft(capsule.name)}>{capsule.name}</button>
+      <button type="button" className="md-capsule-name-btn" data-tooltip={`${capsule.name}\n${t('点击重命名')}`} onClick={() => setDraft(capsule.name)}>{capsule.name}</button>
     </h3>
   )
 }
@@ -369,7 +370,7 @@ export function CapsuleView() {
             {t('{n} 张灵感', { n: members.length })}
             {pages > 1 ? ` · ${t('第 {page} / {pages} 页', { page: page + 1, pages })}` : ''}
           </span>
-          <button type="button" className="md-btn md-capsule-action" aria-label={t('添加灵感')} title={t('添加灵感')} onClick={() => setDesk({ capsuleAdd: capsule.id })}><Icon name="plus" size={22} /><span className="md-capsule-action-label">{t('添加灵感')}</span></button>
+          <button type="button" className="md-btn md-capsule-action" aria-label={t('添加灵感')} data-tooltip={t('添加灵感')} onClick={() => setDesk({ capsuleAdd: capsule.id })}><Icon name="plus" size={22} /><span className="md-capsule-action-label">{t('添加灵感')}</span></button>
         </header>
 
         <div className="md-pile-grid is-large">
@@ -378,6 +379,7 @@ export function CapsuleView() {
               key={item.id}
               className={`md-pile-card ${draggingId === item.id ? 'is-dragging' : ''} ${overId === item.id ? 'is-over' : ''}`}
               data-capsule-tile={item.id}
+              data-tooltip={item.title}
               role="button"
               tabIndex={0}
               aria-label={item.title}
@@ -390,7 +392,7 @@ export function CapsuleView() {
                 openMember(item)
               }}
             >
-              <button type="button" className="md-capsule-member-remove" aria-label={t('移出胶囊')} title={t('移出胶囊')}
+              <button type="button" className="md-capsule-member-remove" aria-label={t('移出胶囊')} data-tooltip={t('移出胶囊')}
                 onPointerDown={event => event.stopPropagation()}
                 onClick={event => { event.stopPropagation(); removeFromCapsule(capsule, item.id) }}>
                 <Icon name="close" size={13} />

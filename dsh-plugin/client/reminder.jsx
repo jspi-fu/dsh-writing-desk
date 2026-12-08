@@ -1,7 +1,7 @@
 import React from 'react'
 import { EMPTY_LIST, dispatchOps, openCapsule, openItem, refreshState, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
-import { Icon } from './ui.jsx'
+import { Icon, TooltipLayer } from './ui.jsx'
 import { fmtWhen } from './util.js'
 import { reminderDue } from '../src/state.js'
 import { readAcked, saveAcked } from './reminder-storage.js'
@@ -51,6 +51,7 @@ function ReminderBanner({ panelId, layout }) {
   const [snoozed, setSnoozed] = React.useState(() => readMap(SNOOZE_STORE))
   const [collapsed, setCollapsed] = React.useState(false)
   const [undoAck, setUndoAck] = React.useState(null)
+  const scopeRef = React.useRef(null)
 
   React.useEffect(() => {
     const timer = setInterval(() => {
@@ -118,7 +119,7 @@ function ReminderBanner({ panelId, layout }) {
   }
 
   return (
-    <>
+    <div ref={scopeRef} className="md-reminder-scope">
       <style>{css}</style>
       {undoAck ? (
         <div className={`md-reminder is-undo ${alert ? '' : 'is-undo-only'}`} role="status" aria-live="polite">
@@ -133,7 +134,7 @@ function ReminderBanner({ panelId, layout }) {
           <span className="md-reminder-title">{t('今天 {n} 条提醒', { n: alerts.length })}</span>
           <button type="button" className="md-reminder-btn is-primary" onClick={open}>{t('去处理')}</button>
           <button type="button" className="md-reminder-btn" onClick={snooze}>{t('稍后 1 小时')}</button>
-          <button type="button" className="md-reminder-close" aria-label={t('关闭提醒')} title={t('关闭提醒')} onClick={ack}><Icon name="close" size={14} /></button>
+          <button type="button" className="md-reminder-close" aria-label={t('关闭提醒')} data-tooltip={t('关闭提醒')} onClick={ack}><Icon name="close" size={14} /></button>
         </div>
       ) : (
         <div className="md-reminder" role="status" aria-live="polite">
@@ -150,11 +151,12 @@ function ReminderBanner({ panelId, layout }) {
             <button type="button" className="md-reminder-btn is-primary" onClick={open}>{t('去处理')}</button>
             <button type="button" className="md-reminder-btn" onClick={snooze}>{t('稍后 1 小时')}</button>
             <button type="button" className="md-reminder-link" onClick={ack}>{t('知道了')}</button>
-            <button type="button" className="md-reminder-close" aria-label={t('关闭提醒')} title={t('关闭提醒')} onClick={ack}><Icon name="close" size={14} /></button>
+            <button type="button" className="md-reminder-close" aria-label={t('关闭提醒')} data-tooltip={t('关闭提醒')} onClick={ack}><Icon name="close" size={14} /></button>
           </div>
         </div>
       )) : null}
-    </>
+      <TooltipLayer scopeRef={scopeRef} />
+    </div>
   )
 }
 

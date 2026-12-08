@@ -10,6 +10,8 @@ import {
 import { closeMenu, openMenu, retryToast, setDesk, undo, useDesk } from './desk.js'
 import { t } from './i18n.js'
 import { matchPick, movePick, pickCommit, pickHint, PICK_LIMIT } from './pick-create.js'
+import { attachTooltips } from './tooltip.js'
+import tooltipCss from './tooltip.css'
 
 const LUCIDE = {
   plus: Plus,
@@ -96,9 +98,25 @@ export function Icon({ name, size = 16, className, fill = false, strokeWidth = 1
   return <C size={size} strokeWidth={strokeWidth} className={className} {...hidden} {...paint} {...rest} />
 }
 
-export function IconButton({ icon, label, onClick, active, tone, size = 16, className = '', ...rest }) {
+export function TooltipLayer({ scopeRef }) {
+  const layerRef = React.useRef(null)
+  const controller = React.useRef(null)
+  const [open, setOpen] = React.useState(false)
+  React.useEffect(() => {
+    if (!scopeRef.current || !layerRef.current) return undefined
+    const tooltips = attachTooltips(scopeRef.current, layerRef.current, setOpen)
+    controller.current = tooltips
+    return () => { controller.current = null; tooltips.dispose() }
+  }, [scopeRef])
+  useEscapeLayer(event => { event.preventDefault(); controller.current?.dismiss() }, open)
+  return <><style>{tooltipCss}</style><div ref={layerRef} className="md-tooltip-layer" /></>
+}
+
+export function IconButton({ icon, label, onClick, active, tone, size = 16, className = '', title, tooltip = title ?? label, disabled, disabledReason, ...rest }) {
   return (
-    <button type="button" className={`md-icon-btn ${active ? 'is-active' : ''} ${tone ? `is-${tone}` : ''} ${className}`} aria-label={label} title={label} onClick={onClick} {...rest}>
+    <button type="button" className={`md-icon-btn ${active ? 'is-active' : ''} ${tone ? `is-${tone}` : ''} ${className}`} aria-label={label} data-tooltip={disabled && disabledReason ? disabledReason : tooltip}
+      disabled={disabled && !disabledReason} aria-disabled={disabled && disabledReason ? true : undefined}
+      onClick={event => { if (disabled) { event.preventDefault(); event.stopPropagation(); return } onClick?.(event) }} {...rest}>
       <Icon name={icon} size={size} />
     </button>
   )
@@ -186,7 +204,7 @@ export function Menu() {
 export function Segmented({ value, options, onChange, label }) {  return (
     <div className="md-seg" role="radiogroup" aria-label={label}>
       {options.map(option => (
-        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} className={value === option.value ? 'is-on' : ''} onClick={() => onChange(option.value)} title={option.title ?? option.label}>
+        <button key={option.value} type="button" role="radio" aria-checked={value === option.value} className={value === option.value ? 'is-on' : ''} onClick={() => onChange(option.value)} data-tooltip={option.title ?? option.label} aria-label={option.label ?? option.title}>
           {option.icon ? <Icon name={option.icon} size={15} /> : null}
           {option.label ? <span>{option.label}</span> : null}
         </button>
@@ -341,7 +359,7 @@ export function useEscapeLayer(handler, enabled = true) {
       if (event.key !== 'Escape') return
       if (ESCAPE_LAYERS[ESCAPE_LAYERS.length - 1] !== layer) return
       event.stopImmediatePropagation()
-      layer()
+      layer(event)
     }
     window.addEventListener('keydown', onKey, true)
     return () => {

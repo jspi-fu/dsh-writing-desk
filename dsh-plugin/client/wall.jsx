@@ -130,7 +130,7 @@ function ThumbRail({ entries, cuts, onOpen, total }) {
               <div className="md-railgroup">
                 {group.entries.map(entry => (
                   <div className="md-rail-cell" key={`${entry.type}-${entry.id}`}>
-                    <button type="button" className="md-rail" title={entry.title} aria-label={entry.title} onClick={() => onOpen(entry)}>
+                    <button type="button" className="md-rail" data-tooltip={entry.title} aria-label={entry.title} onClick={() => onOpen(entry)}>
                       <Thumb entry={entry} />
                       {entry.type === 'capsule' && entry.members.length > 1 ? <b className="md-rail-badge">{entry.members.length}</b> : null}
                     </button>
@@ -138,7 +138,7 @@ function ThumbRail({ entries, cuts, onOpen, total }) {
                       type="button"
                       className="md-rail-plus"
                       aria-label={t('用《{title}》进入创作', { title: entry.title })}
-                      title={t('成稿')}
+                      data-tooltip={t('成稿')}
                       onClick={async () => {
                         const workId = await createWork(entry.type === 'capsule' ? { capsuleIds: [entry.id] } : { itemIds: [entry.id] })
                         if (workId) openWork(workId)
@@ -193,7 +193,7 @@ function TagFilter({ shelf, total }) {
   }
   return (
     <span className="md-taganchor" ref={panelRef}>
-      <button type="button" className={`md-dockbar-tags ${tag ? 'is-on' : ''}`} aria-expanded={open} onClick={() => setDesk({ wallTagsOpen: !open })} title={t('按标签筛选')}>
+      <button type="button" className={`md-dockbar-tags ${tag ? 'is-on' : ''}`} aria-expanded={open} onClick={() => setDesk({ wallTagsOpen: !open })} data-tooltip={t('按标签筛选')}>
         <Icon name="filter" size={14} />
         <span>{tag ? `#${tag}` : t('标签')}</span>
         <Icon name="chevD" size={11} />
@@ -214,8 +214,8 @@ function TagFilter({ shelf, total }) {
                   <span className="md-tagrow-label">#{option.tag}</span>
                   {tag === option.tag ? <Icon name="check" size={12} /> : null}
                 </button>
-                <button type="button" className="md-tagrow-action" aria-label={t('重命名标签')} title={t('重命名标签')} onClick={() => rename(option.tag)}><Icon name="pen" size={13} /></button>
-                <button type="button" className="md-tagrow-action is-danger" aria-label={t('删除标签')} title={t('删除标签')} onClick={() => drop(option.tag)}><Icon name="trash" size={13} /></button>
+                <button type="button" className="md-tagrow-action" aria-label={t('重命名标签')} data-tooltip={t('重命名标签')} onClick={() => rename(option.tag)}><Icon name="pen" size={13} /></button>
+                <button type="button" className="md-tagrow-action is-danger" aria-label={t('删除标签')} data-tooltip={t('删除标签')} onClick={() => drop(option.tag)}><Icon name="trash" size={13} /></button>
                 <b className="md-tagrow-count">{option.count}</b>
               </div>
             ))}
@@ -467,7 +467,7 @@ export function Wall() {
         <span className="md-dockbar-sep" />
         <TagFilter shelf={shelf} total={entries.length} />
         <span className="md-dockbar-sep" />
-        <button type="button" className="md-round is-primary" aria-label={t('记下灵感')} title={t('记下灵感')} onClick={() => openCapture('note')}><Icon name="plus" size={18} /></button>
+        <button type="button" className="md-round is-primary" aria-label={t('记下灵感')} data-tooltip={t('记下灵感')} onClick={() => openCapture('note')}><Icon name="plus" size={18} /></button>
       </div>
     </div>
   )

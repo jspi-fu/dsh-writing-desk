@@ -460,30 +460,30 @@ test('bridgeStatus 读 NM 配对结果并统计队列', async () => {
   assert.ok(status.pending.outbox >= 0)
 })
 
-test('bridgeStatus 的已连接看扩展真连过,不看注册表', async () => {
+test('bridgeStatus 只看当前会话的扩展回应，忽略旧presence和配对', async () => {
   const paths = bridgePaths()
+  const stamp = Date.now()
   await mkdir(paths.root, { recursive: true })
   await writeFile(join(paths.root, 'native.json'), JSON.stringify({
     v: 1, hostName: 'app.dswritesync.plugin', extensionId: 'hhkhkekbflmcnpbiiihpmgecpaicblbd',
     manifestPath: 'C:/plugin/native/app.dswritesync.plugin.json', supported: true,
-    vendors: { 'Google\\Chrome': true }, registeredAt: new Date().toISOString(),
+    vendors: { 'Google\\Chrome': true }, registeredAt: new Date(stamp).toISOString(),
   }))
-  await rm(paths.presence, { force: true })
-  let status = await bridgeStatus()
-  assert.equal(status.paired, true, '注册表还在')
-  assert.equal(status.connected, false, '但扩展没连过,不算已连接')
+  await writeFile(paths.presence, JSON.stringify({ at: new Date(stamp).toISOString(), pid: 1 }))
+  let status = await bridgeStatus({ now: () => stamp })
+  assert.equal(status.paired, true)
+  assert.equal(status.connected, false, '旧助手活动文件与配对都不能伪装实时连接')
   assert.equal(status.lastSeenAt, null)
-
-  await writeFile(paths.presence, JSON.stringify({ at: new Date().toISOString(), pid: 1 }))
-  status = await bridgeStatus()
+  await mkdir(paths.connections, { recursive: true })
+  const session = join(paths.connections, 'live-session.json')
+  await writeFile(session, JSON.stringify({ at: new Date(stamp).toISOString() }))
+  status = await bridgeStatus({ now: () => stamp + 8999 })
   assert.equal(status.connected, true)
-  assert.ok(Date.now() - Date.parse(status.lastSeenAt) < 60_000)
-
-  const old = new Date(Date.now() - 10 * 60_000)
-  await utimes(paths.presence, old, old)
-  status = await bridgeStatus()
-  assert.equal(status.connected, false, '十分钟没动静就是断了')
-  assert.ok(Date.parse(status.lastSeenAt) < Date.now() - 60_000)
+  assert.equal(status.lastSeenAt, new Date(stamp).toISOString())
+  assert.equal((await bridgeStatus({ now: () => stamp + 9000 })).connected, false)
+  assert.equal((await bridgeStatus({ now: () => stamp - 1 })).connected, false, '时钟回拨不能把未来时间当成在线')
+  await writeFile(join(paths.connections, 'second-session.json'), JSON.stringify({ at: new Date(stamp + 9000).toISOString() }))
+  assert.equal((await bridgeStatus({ now: () => stamp + 9000 })).connected, true, '只要另一条仍活着就整体在线')
 })
 
 test('normalizeCaptureUrl 去掉 utm/fbclid/gclid 噪声、fragment 与尾斜杠', () => {

@@ -57,6 +57,13 @@ export function fmtDate(iso) {
   return `${d.getMonth() + 1}月${d.getDate()}日`
 }
 
+export function fmtFullTime(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return `${dayKey(date)} ${fmtTime(date)}:${pad(date.getSeconds())}`
+}
+
 export function fmtWhen(iso) {
   if (!iso) return t('未排期')
   return `${fmtDate(iso)} ${fmtTime(iso)}`

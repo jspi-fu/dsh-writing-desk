@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BridgeClient } from '../src/bridge/client'
 import { performSync } from '../src/background/sync-service'
 
@@ -25,15 +25,19 @@ function makePort() {
     onMessage: { addListener: vi.fn((fn: (message: unknown) => void) => { port.emit = fn }) },
     onDisconnect: { addListener: vi.fn((fn: () => void) => { port.die = fn }) },
     disconnect: vi.fn(),
-    postMessage: vi.fn(),
+    postMessage: vi.fn(message => {
+      if (message.method === 'connect') port.emit({ ok: true, connected: true })
+    }),
     emit: undefined,
     die: undefined,
   }
   return port
 }
 
+const clients: BridgeClient[] = []
+
 function makeBridge(): BridgeClient {
-  return new BridgeClient({
+  const client = new BridgeClient({
     host: {
       sendNativeMessage: (hostName, message, callback) =>
         chromeMock.runtime.sendNativeMessage(hostName, message, callback),
@@ -41,7 +45,18 @@ function makeBridge(): BridgeClient {
       lastError: () => chromeMock.runtime.lastError?.message,
     },
   })
+  clients.push(client)
+  return client
 }
+
+afterEach(() => {
+  for (const client of clients.splice(0)) {
+    client.setBackgroundActive(false)
+    client.setActivelyWatched(false)
+    client.setActivelyWatched(false)
+  }
+  vi.useRealTimers()
+})
 
 const TASK_META = {
   operationId: 'pub-1',
@@ -169,6 +184,25 @@ describe('NM client:任务下发', () => {
 })
 
 describe('NM client:长端口', () => {
+  it('后台幂等持有NM连接，未开侧栏和侧栏归零均不关闭', () => {
+    vi.useFakeTimers()
+    const client = makeBridge()
+    client.setBackgroundActive(true)
+    client.setBackgroundActive(true)
+    expect(chromeMock.runtime.connectNative).toHaveBeenCalledTimes(1)
+    activePort.emit({ ok: true, connected: true, dshActive: true })
+    expect(client.isConnected()).toBe(true)
+    client.setActivelyWatched(true)
+    client.setActivelyWatched(false)
+    client.setActivelyWatched(false)
+    expect(activePort.disconnect).not.toHaveBeenCalled()
+    activePort.die()
+    vi.advanceTimersByTime(5000)
+    expect(chromeMock.runtime.connectNative).toHaveBeenCalledTimes(2)
+    client.setBackgroundActive(false)
+    vi.useRealTimers()
+  })
+
   it('watch 引用计数:首次打开连接端口并发 connect 握手,归零断开', () => {
     const client = makeBridge()
     client.setActivelyWatched(true)

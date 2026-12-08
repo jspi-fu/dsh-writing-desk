@@ -160,6 +160,7 @@ export const PAGES = {
   '全部迁移': 'Migrate all',
   '勾选要复制的内容，默认全选；点标题展开明细，可以只挑其中一条。': 'Pick what to copy — all selected by default; click a heading to expand and tick individual rows.',
   '全选/取消这一组': 'Select / clear this group',
+  '全选/取消：{title}': 'Select / clear: {title}',
   '暂无可迁移的内容': 'Nothing to migrate here',
   灵感和媒体文件: 'Ideas and media files',
   '{n} 条灵感 · {m} 个媒体': '{n} ideas · {m} media',
@@ -176,6 +177,9 @@ export const PAGES = {
   浏览器扩展: 'Browser extension',
   '正在检查连接…': 'Checking connection…',
   刷新连接状态: 'Refresh connection',
+  '连接状态未知': 'Connection status unknown',
+  '无法检查连接，请重试': 'Could not check the connection. Try again.',
+  '正在刷新连接状态…': 'Refreshing connection…',
   查看连接说明: 'Connection help',
   收起说明: 'Hide help',
 

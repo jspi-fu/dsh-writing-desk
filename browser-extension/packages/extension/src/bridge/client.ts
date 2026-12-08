@@ -79,6 +79,10 @@ export class BridgeClient {
     return this.transport.getStatus()
   }
 
+  setBackgroundActive(active: boolean): void {
+    this.transport.setBackgroundActive(active)
+  }
+
   setActivelyWatched(active: boolean): void {
     this.transport.setWatched(active)
   }
@@ -135,6 +139,7 @@ function generateId(prefix: string): string {
 export const bridgeClient = new BridgeClient()
 
 export function startBridgeClient(): void {
+  bridgeClient.setBackgroundActive(true)
   void bridgeClient.processPendingTasks()
 }
 

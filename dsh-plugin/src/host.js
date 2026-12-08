@@ -5,6 +5,7 @@ import { dirname, extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDispatchTarget, readDispatchTargets } from './targets.js'
 import { bridgeStatus, digestInbox, digestReceipts, touchHeartbeat, writeCatalog, writePublishTask } from './bridge.js'
+import { createBridgeEvents } from './bridge-events.js'
 import { defaultExportDir, resolveExportDir, saveProduction } from './export.js'
 import { exportPublishPackage } from './publish.js'
 import { harvest, harvestText } from './harvest.js'
@@ -280,7 +281,68 @@ async function exportWorkPackage(store, desk, workId, snapshot) {
   return { exported, next, work }
 }
 
-async function route(ctx, store, desk, req, res) {
+export async function serveBridgeEvents(events, req, res, { setHeartbeat = setInterval, clearHeartbeat = clearInterval } = {}) {
+  return new Promise(resolve => {
+    let closed = false, unsubscribe = null, heartbeat = null
+    const cleanup = () => {
+      if (closed) return
+      closed = true
+      if (heartbeat !== null) clearHeartbeat(heartbeat)
+      heartbeat = null
+      req.removeListener('aborted', onAbort)
+      res.removeListener('close', cleanup)
+      res.removeListener('finish', cleanup)
+      res.removeListener('error', onError)
+      const release = unsubscribe
+      unsubscribe = null
+      try { release?.() } catch {}
+      resolve()
+    }
+    const close = hard => {
+      cleanup()
+      if (res.writableEnded || res.destroyed) return
+      if (hard) res.destroy()
+      else res.end()
+    }
+    const onAbort = () => close(true)
+    const onError = () => close(true)
+    const write = text => {
+      if (closed) return false
+      if (res.writableEnded || res.destroyed) { cleanup(); return false }
+      try {
+        if (!res.write(text)) { close(true); return false }
+        return true
+      } catch { close(true); return false }
+    }
+    const onEvent = event => {
+      if (closed || (event.type !== 'status' && event.type !== 'unavailable')) return
+      try {
+        const body = event.type === 'unavailable' ? '{}' : JSON.stringify(event.data)
+        if (write(`event: ${event.type}\ndata: ${body}\n\n`) && event.type === 'unavailable') close(false)
+      } catch { close(true) }
+    }
+    req.once('aborted', onAbort)
+    res.once('close', cleanup)
+    res.once('finish', cleanup)
+    res.once('error', onError)
+    if (res.writableEnded || res.destroyed) { cleanup(); return }
+    try {
+      res.statusCode = 200
+      res.setHeader('content-type', 'text/event-stream; charset=utf-8')
+      res.setHeader('cache-control', 'no-cache, no-store')
+      res.setHeader('connection', 'keep-alive')
+      res.setHeader('x-accel-buffering', 'no')
+      res.flushHeaders?.()
+      const release = events.subscribe(onEvent)
+      if (closed) { release?.(); return }
+      unsubscribe = release
+      heartbeat = setHeartbeat(() => write(': keepalive\n\n'), 5000)
+      heartbeat.unref?.()
+    } catch { close(true) }
+  })
+}
+
+async function route(ctx, store, desk, events, req, res) {
   const url = new URL(req.url || '/', 'http://local')
   const path = url.pathname.replace(/^\/writing-desk\/?/, '')
   const method = req.method || 'GET'
@@ -297,6 +359,7 @@ async function route(ctx, store, desk, req, res) {
     return sendFile(req, res, join(store.filesDir, name), { anyType: true })
   }
   if (method === 'GET') {
+    if (path === 'bridge/events') return serveBridgeEvents(events, req, res)
     if (path === 'state') {
       await digestBridge(store, desk)
       let state = await store.read()
@@ -461,6 +524,7 @@ export default {
     const store = new Store()
     const settings = new Settings(store.root)
     const desk = { settings, versionCheck: createVersionCheck(), store }
+    const events = createBridgeEvents()
     const mutateState = store.mutate.bind(store)
     store.mutate = async (...args) => {
       const result = await mutateState(...args)
@@ -479,7 +543,7 @@ export default {
           json(res, rejection, { error: tr('未授权') })
           return
         }
-        await withLang(req.headers['x-writing-desk-lang'], () => route(ctx, store, desk, req, res))
+        await withLang(req.headers['x-writing-desk-lang'], () => route(ctx, store, desk, events, req, res))
       } catch (err) {
         if (res.headersSent) {
           res.end()
@@ -489,6 +553,7 @@ export default {
       }
     },
   }), 'dsh-writing-desk: /writing-desk routes')
+  ctx.effect(() => () => events.close(), 'dsh-writing-desk: bridge events')
   ctx.effect(() => {
     let lastBeat = 0
     const timer = setInterval(() => {

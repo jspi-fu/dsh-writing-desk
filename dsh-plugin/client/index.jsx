@@ -19,7 +19,7 @@ import { EN } from './en/index.js'
 import { updateUrl, useVersionInfo } from './version.js'
 import { absoluteUrl, categoryOf, coverOf, extOf, fileTitle } from './util.js'
 import { tagShelf } from './tags.js'
-import { Dialog, FormDialog, Icon, IconButton, Menu, PickCreateField, Toast } from './ui.jsx'
+import { Dialog, FormDialog, Icon, IconButton, Menu, PickCreateField, Toast, TooltipLayer } from './ui.jsx'
 
 const PANEL_ID = 'writing-desk'
 
@@ -56,7 +56,7 @@ function TagField({ value, onChange, suggestions }) {
       <span>{t('标签')}</span>
       <div className="md-tagchips">
         {value.map(tag => (
-          <button type="button" key={tag} className="md-tagchip" onClick={() => onChange(value.filter(row => row !== tag))} title={t('移除标签')}>
+          <button type="button" key={tag} className="md-tagchip" onClick={() => onChange(value.filter(row => row !== tag))} data-tooltip={t('移除标签')}>
             #{tag}<Icon name="close" size={10} />
           </button>
         ))}
@@ -412,7 +412,7 @@ function UpdateBadge() {
   const href = updateUrl(info)
   if (!href) return null
   return (
-    <a className="md-update" href={href} target="_blank" rel="noreferrer" title={t('新版本 {version} 已发布，点击查看更新说明', { version: info.latest })}>
+    <a className="md-update" href={href} target="_blank" rel="noreferrer" data-tooltip={t('新版本 {version} 已发布，点击查看更新说明', { version: info.latest })}>
       ↑ v{info.latest}
     </a>
   )
@@ -509,6 +509,7 @@ function Desk() {
       <WorkEditor />
       <Menu />
       <Toast />
+      <TooltipLayer scopeRef={rootRef} />
     </div>
   )
 }

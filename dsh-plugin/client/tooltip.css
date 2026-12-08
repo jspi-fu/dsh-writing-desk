@@ -1,0 +1,25 @@
+.md-tooltip-layer { display: contents; }
+.md-tooltip {
+  position: fixed;
+  z-index: 1000;
+  inset: auto;
+  width: max-content;
+  margin: 0;
+  padding: 8px 11px;
+  box-sizing: border-box;
+  border: .5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-overlay));
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsw-elevation-soft);
+  font: 400 12px/1.55 var(--dsw-font-family);
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  pointer-events: auto;
+  -webkit-font-smoothing: antialiased;
+}
+.md-tooltip[hidden] { display: none; }
+.md-tooltip.is-fallback { position: absolute; }
+.md-root [data-tooltip][interestfor], .md-reminder-scope [data-tooltip][interestfor] { interest-delay-start: .45s; interest-delay-end: .14s; }

@@ -7,6 +7,7 @@ const logger = createLogger('NMTransport')
 const REQUEST_TIMEOUT_MS = 15_000
 const STATUS_CACHE_MS = 5_000
 const PORT_RETRY_MS = 5_000
+const PORT_HEARTBEAT_MS = 9_000
 
 export interface BridgeStatus {
   paired: boolean
@@ -54,7 +55,10 @@ function nativeErrorText(message: string): string {
 export class NativeTransport {
   private readonly host: NativeMessagingHost
   private port: chrome.runtime.Port | null = null
+  private portReady = false
   private portRetryTimer: ReturnType<typeof setTimeout> | null = null
+  private portHeartbeatTimer: ReturnType<typeof setTimeout> | null = null
+  private backgroundActive = false
   private watchers = 0
   private lastError: string | null = null
   private lastDshActive = false
@@ -124,12 +128,12 @@ export class NativeTransport {
   }
 
   isConnected(): boolean {
-    return this.port !== null
+    return this.port !== null && this.portReady
   }
 
   async getStatus(): Promise<BridgeStatus> {
     if (this.port) {
-      return { paired: true, connected: true, dshActive: this.lastDshActive, lastError: null }
+      return { paired: this.portReady, connected: this.portReady, dshActive: this.lastDshActive, lastError: this.lastError }
     }
     const cached = this.statusCache
     if (cached && Date.now() - cached.at < STATUS_CACHE_MS) return cached.status
@@ -144,54 +148,101 @@ export class NativeTransport {
     return status
   }
 
+  setBackgroundActive(active: boolean): void {
+    this.backgroundActive = active
+    this.updatePort()
+  }
+
   setWatched(active: boolean): void {
     this.watchers = Math.max(0, this.watchers + (active ? 1 : -1))
-    if (active && this.watchers === 1) this.connectPort()
-    if (!active && this.watchers === 0) this.disconnectPort()
+    this.updatePort()
+  }
+
+  private updatePort(): void {
+    if (this.backgroundActive || this.watchers > 0) this.connectPort()
+    else this.disconnectPort()
+  }
+
+  private retryPort(): void {
+    if (this.portRetryTimer || (!this.backgroundActive && this.watchers === 0)) return
+    this.portRetryTimer = setTimeout(() => {
+      this.portRetryTimer = null
+      this.connectPort()
+    }, PORT_RETRY_MS)
+  }
+
+  private armHeartbeat(): void {
+    if (this.portHeartbeatTimer) clearTimeout(this.portHeartbeatTimer)
+    this.portHeartbeatTimer = setTimeout(() => {
+      this.lastError = t('本地助手没有回应(超时)')
+      this.disconnectPort()
+      if (this.backgroundActive || this.watchers > 0) this.connectPort()
+    }, PORT_HEARTBEAT_MS)
   }
 
   private connectPort(): void {
     if (this.port || this.portRetryTimer) return
     try {
       const port = this.host.connectNative(HOST_NAME)
-      port.onMessage.addListener(message => this.handlePortMessage(message))
+      this.port = port
+      this.portReady = false
+      this.statusCache = null
+      port.onMessage.addListener(message => {
+        if (this.port === port) this.handlePortMessage(message)
+      })
       port.onDisconnect.addListener(() => {
-        this.port = null
         const error = this.host.lastError()
+        if (this.port !== port) return
+        this.port = null
+        this.portReady = false
+        this.lastDshActive = false
+        this.statusCache = null
+        if (this.portHeartbeatTimer) clearTimeout(this.portHeartbeatTimer)
+        this.portHeartbeatTimer = null
         if (error) this.lastError = nativeErrorText(error)
         logger.debug('NM port disconnected')
-        if (this.watchers > 0) {
-          this.portRetryTimer = setTimeout(() => {
-            this.portRetryTimer = null
-            this.connectPort()
-          }, PORT_RETRY_MS)
-        }
+        this.retryPort()
       })
+      this.armHeartbeat()
       port.postMessage({ method: 'connect' })
-      this.port = port
-      this.lastError = null
-      logger.debug('NM port connected')
+      logger.debug('NM port opened')
     } catch (error) {
+      this.disconnectPort()
       this.lastError = (error as Error).message || String(error)
       logger.warn('NM port connect failed:', error)
+      this.retryPort()
     }
   }
 
   private disconnectPort(): void {
-    if (this.portRetryTimer) {
-      clearTimeout(this.portRetryTimer)
-      this.portRetryTimer = null
-    }
-    if (!this.port) return
+    if (this.portRetryTimer) clearTimeout(this.portRetryTimer)
+    if (this.portHeartbeatTimer) clearTimeout(this.portHeartbeatTimer)
+    this.portRetryTimer = null
+    this.portHeartbeatTimer = null
+    this.portReady = false
+    this.lastDshActive = false
+    this.statusCache = null
     const port = this.port
     this.port = null
-    try {
-      port.disconnect()
-    } catch {}
+    try { port?.disconnect() } catch {}
   }
 
   private handlePortMessage(message: unknown): void {
     if (!isRecord(message)) return
+    if (message.ok === false && typeof message.error === 'string') {
+      this.lastError = nativeErrorText(message.error)
+      this.disconnectPort()
+      this.retryPort()
+      return
+    }
+    if (message.ok === true && message.connected === true) {
+      this.portReady = true
+      this.lastError = null
+      this.armHeartbeat()
+      if (typeof message.dshActive === 'boolean') this.lastDshActive = message.dshActive
+      return
+    }
+    if (!this.portReady) return
     if (message.event === 'task-available') {
       this.taskAvailableHandler?.()
       return
@@ -202,8 +253,16 @@ export class NativeTransport {
       return
     }
     if (message.event === 'heartbeat') {
-      if (message.dshActive === true || message.dshActive === false) {
-        this.lastDshActive = message.dshActive as boolean
+      if (typeof message.dshActive === 'boolean') this.lastDshActive = message.dshActive
+      if (typeof message.challenge !== 'string' || !message.challenge) return
+      try {
+        this.port?.postMessage({ method: 'heartbeat', params: { challenge: message.challenge } })
+        this.lastError = null
+        this.armHeartbeat()
+      } catch (error) {
+        this.lastError = (error as Error).message || String(error)
+        this.disconnectPort()
+        this.retryPort()
       }
       return
     }

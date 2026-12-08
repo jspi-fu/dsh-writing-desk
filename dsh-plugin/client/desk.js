@@ -1,6 +1,7 @@
 import React from 'react'
 import { lang, setLanguagePreference, t } from './i18n.js'
 import { deleteWorkDraft } from './work-save.js'
+import { subscribeBridgeStream } from './bridge-stream.js'
 
 const BASE = '/writing-desk/'
 
@@ -42,8 +43,8 @@ export function useDesk(selector) {
   return React.useSyncExternalStore(subscribe, () => selector(snapshot))
 }
 
-async function request(path, body) {
-  const res = await fetch(BASE + path, body === undefined ? { headers: { 'x-writing-desk-lang': lang() } } : {
+async function request(path, body, signal) {
+  const res = await fetch(BASE + path, body === undefined ? { headers: { 'x-writing-desk-lang': lang() }, signal } : {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-writing-desk-lang': lang() }, body: JSON.stringify(body),
   })
   const data = await res.json().catch(() => ({}))
@@ -338,8 +339,12 @@ export async function linkWorkSession(workId, sessionId) {
   } catch {  }
 }
 
-export async function fetchBridgeStatus() {
-  return request('bridge/status')
+export async function fetchBridgeStatus(signal) {
+  return request('bridge/status', undefined, signal)
+}
+
+export function subscribeBridgeStatus(callbacks) {
+  return subscribeBridgeStream({ ...callbacks, url: BASE + 'bridge/events', headers: { 'x-writing-desk-lang': lang() } })
 }
 
 function captureReceipt(data, op) {

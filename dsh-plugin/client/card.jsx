@@ -75,11 +75,11 @@ function SiteRow({ item, category }) {
   const actionLabel = category === 'link' ? t('打开原网页') : category === 'file' ? t('打开原文件') : t('打开原件')
   const source = <><Icon name={itemIcon(item)} size={12} /><span>{label}</span></>
   return url || file ? (
-    <button type="button" className="md-tile-site md-tile-source" aria-label={`${actionLabel}：${label}`} title={`${actionLabel}：${label}`} onPointerDown={event => event.stopPropagation()} onClick={open}>
+    <button type="button" className="md-tile-site md-tile-source" aria-label={`${actionLabel}：${label}`} data-tooltip={`${actionLabel}：${url || label}`} onPointerDown={event => event.stopPropagation()} onClick={open}>
       {source}<Icon name="upRight" size={12} />
     </button>
   ) : (
-    <span className="md-tile-site is-static" title={label}>{source}</span>
+    <span className="md-tile-site is-static" data-tooltip={label}>{source}</span>
   )
 }
 
@@ -130,6 +130,7 @@ export function Card({ item: raw, selected = false, compact = false, bare = fals
     <article
       className={`md-tile is-${category} ${selected ? 'is-selected' : ''} ${compact ? 'is-compact' : ''} ${bare ? 'is-bare' : ''}`}
       data-card={raw.id}
+      data-tooltip={raw.title || t('（无标题）')}
       tabIndex={0}
       role="button"
       draggable={!!dragIds}
@@ -152,18 +153,18 @@ export function Card({ item: raw, selected = false, compact = false, bare = fals
               {selected ? <Icon name="check" size={12} /> : null}
             </button>
             <div className="md-tile-tools">
-              <button type="button" aria-label={t('删除灵感')} title={t('删除灵感')} onClick={remove}><Icon name="trash" size={14} /></button>
+              <button type="button" aria-label={t('删除灵感')} data-tooltip={t('删除灵感')} onClick={remove}><Icon name="trash" size={14} /></button>
             </div>
           </>
         )}
       </div>
       <div className="md-tile-body">
-        <h3 className="md-tile-title" title={raw.title}>{raw.title || t('（无标题）')}</h3>
+        <h3 className="md-tile-title" data-tooltip={raw.title}>{raw.title || t('（无标题）')}</h3>
         <div className="md-tile-foot">
           <SiteRow item={raw} category={category} />
           {bare ? null : (
             <div className="md-tile-pill">
-              <button type="button" className="md-pill-main" onClick={compose} title={t('成稿')}>{t('成稿')}</button>
+              <button type="button" className="md-pill-main" onClick={compose} data-tooltip={t('成稿')}>{t('成稿')}</button>
               <button type="button" className="md-pill-caret" aria-label={t('更多操作')} onClick={more}><Icon name="chevD" size={12} /></button>
             </div>
           )}
