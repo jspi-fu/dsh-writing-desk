@@ -64,8 +64,8 @@ function Switch({ checked, label, onChange }: { checked: boolean; label: string;
     >
       <span
         className={cn(
-          'absolute top-[3px] h-3.5 w-3.5 rounded-full shadow-sm transition-transform',
-          checked ? 'translate-x-[18px] bg-primary-foreground' : 'translate-x-[2px] bg-white'
+          'absolute left-[3px] top-[3px] h-3.5 w-3.5 rounded-full shadow-sm transition-transform',
+          checked ? 'translate-x-[16px] bg-primary-foreground' : 'translate-x-0 bg-white'
         )}
       />
     </button>
