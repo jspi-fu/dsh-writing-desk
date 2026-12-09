@@ -13,10 +13,10 @@ function main() {
   const head = git(['rev-parse', 'HEAD'], { cwd: repoRoot }).trim()
   let baseCommit = head
   if (!refExists(base) || force) {
-    const evalEntries = git(['ls-tree', '-r', '-z', '--name-only', head, '--', 'eval']).split('\0').filter(Boolean)
-    if (evalEntries.length) baseCommit = commitChanges(head, { deletePaths: ['eval'] }, 'chore: baseline')
+    const metaEntries = git(['ls-tree', '-r', '-z', '--name-only', head, '--', 'eval', 'audit']).split('\0').filter(Boolean)
+    if (metaEntries.length) baseCommit = commitChanges(head, { deletePaths: ['eval', 'audit'] }, 'chore: baseline')
     setRef(base, baseCommit)
-    console.log(`base branch ${base} -> ${baseCommit}${evalEntries.length ? ' (eval stripped)' : ''}`)
+    console.log(`base branch ${base} -> ${baseCommit}${metaEntries.length ? ' (eval/audit stripped)' : ''}`)
   } else {
     console.log(`base branch ${base} already exists at ${git(['rev-parse', base]).trim()}`)
     baseCommit = git(['rev-parse', base]).trim()

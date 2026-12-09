@@ -44,6 +44,22 @@ function scrub(text, meta) {
   return value
 }
 
+function omittedPath(path) {
+  return path === 'AGENTS.md'
+    || path.startsWith('.agents/')
+    || path.startsWith('docs/agents/')
+    || path.startsWith('eval/')
+    || path.startsWith('audit/')
+}
+
+function filterPatch(patch) {
+  const blocks = patch.split(/(?=^diff --git )/m)
+  return blocks.filter(block => {
+    const header = block.match(/^diff --git a\/(.*?) b\//)
+    return !header || !omittedPath(header[1])
+  }).join('')
+}
+
 function main() {
   const { values } = parseArgs({
     options: {
@@ -75,8 +91,8 @@ function main() {
   const cases = []
   ordered.forEach((candidate, index) => {
     const caseName = `case-${index + 1}`
-    const patch = scrub(readText(candidate.patchPath), candidate.meta)
-    const tests = scrub(readText(candidate.testsPath), candidate.meta)
+    const patch = filterPatch(scrub(readText(candidate.patchPath), candidate.meta))
+    const tests = `# instruction-text changes omitted\n${scrub(readText(candidate.testsPath), candidate.meta)}`
     writeText(join(directory, `${caseName}.patch`), patch)
     writeText(join(directory, `${caseName}.tests.txt`), tests)
     cases.push({ case: caseName, run: candidate.run, task: candidate.task, cond: candidate.cond, rep: candidate.rep, startCommit: candidate.meta.startCommit })

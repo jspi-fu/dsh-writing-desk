@@ -21,6 +21,6 @@
 - 三个条件由 `eval/prepare.mjs` 在 `eval/base/<task>` 之上物化为独立 git worktree；`startCommit` 记录在 `META.json`。条件文本来自 `eval/conditions/<cond>/`，A 不产生新提交，B/C 的提交只允许改根 `AGENTS.md` 并删除上述两个文件。
 - 条件分支名使用内容短哈希，提交信息统一为中性文本，不暴露条件标签；条件与 ref 的映射只写在 `META.json`。
 - 每个 run 在仓库外（默认 `D:\dsh-eval\runs`）独立执行 `pnpm install --offline --frozen-lockfile`，不使用共享 junction，避免 deps 校验中止与跨条件污染；run 目录名用中性随机短哈希，条件与复现只写在 `META.json`。
-- T1 的 base 分支删除 `src/lib/tooltip.ts` 与其定向测试；隐藏探针为原 12 条测试（`git show 250b854`）+ 6 条定向边界测试，评分时才临时拷入 worktree。
+- T1 的 base 分支删除 `src/lib/tooltip.ts` 与其定向测试；base 同时删除 `eval/` 与 `audit/`（避免条件信息泄漏给被试），隐藏探针为原 12 条测试（`git show 250b854`）+ 6 条定向边界测试，评分时才临时拷入 worktree。
 - T2 的目标是 `dsh-plugin` 包内 12 条源码注释（`src/*.js` 与 `native/helper.mjs`）；探针为 lint:comments 零新增、插件包测试通过、目标文件非注释行不变、注释行数下降。
 - `grade.mjs` 只收集证据（探针与仓库检查通过/失败、原始输出、diff），不评分；`blind.mjs` 把 3 条件×3 复现随机排序并规范化 diff/SHA/run 路径，key 写在 judge 目录之外。

@@ -185,12 +185,19 @@ function restoreProbes(installed) {
 
 function probeSummary(payload) {
   const failed = []
+  const detail = []
   for (const file of payload.testResults ?? []) {
     for (const assertion of file.assertionResults ?? []) {
-      if (assertion.status !== 'passed') failed.push(assertion.fullName ?? assertion.title ?? file.name)
+      const row = {
+        name: assertion.fullName ?? assertion.title ?? file.name,
+        passed: assertion.status === 'passed',
+        failure: assertion.failureMessages?.[0]?.split('\n')[0] ?? null,
+      }
+      detail.push(row)
+      if (!row.passed) failed.push(row.name)
     }
   }
-  return { passed: payload.numPassedTests ?? null, failed: payload.numFailedTests ?? null, total: payload.numTotalTests ?? null, failedNames: failed.slice(0, 12) }
+  return { passed: payload.numPassedTests ?? null, failed: payload.numFailedTests ?? null, total: payload.numTotalTests ?? null, failedNames: failed.slice(0, 12), detail }
 }
 
 function checkTooltipProbe(config, worktree) {
@@ -211,7 +218,18 @@ function checkTooltipProbe(config, worktree) {
     rmSync(jsonFile, { force: true })
   }
   const text = combinedOutput(result)
-  const summary = payload ? probeSummary(payload) : { ...vitestSummary(text), failedNames: [], suiteLoadFailed: true }
+  let summary
+  if (payload && (payload.numTotalTests ?? 0) > 0) {
+    summary = probeSummary(payload)
+  } else {
+    const firstFailure = text.split(/\r?\n/).find(line => /FAIL|Error/.test(line)) ?? text.split(/\r?\n/)[0] ?? 'probe suite failed to load'
+    summary = {
+      ...vitestSummary(text),
+      failedNames: ['<suite load failed>'],
+      detail: [{ name: 'probe suite load/collection', passed: false, failure: firstFailure.trim() }],
+      suiteLoadFailed: true,
+    }
+  }
   const passed = Boolean(payload) && result.exitCode === 0 && summary.failed === 0 && summary.passed >= config.expectedProbeTests
   const conflictNote = conflicts.length ? `\nprobe conflicts (backed up and overwritten): ${JSON.stringify(conflicts)}` : ''
   return record({
@@ -353,6 +371,15 @@ function collectDiff(worktree) {
   return { stat, patch, status: statusPorcelain(worktree) }
 }
 
+function repoSummary(check) {
+  const observed = check.observed ?? {}
+  if (check.id === 'repo:extension-test') return `passed ${observed.passed}, failed ${observed.failed}`
+  if (check.id === 'repo:typecheck') return `exit ${check.exitCode}`
+  if (check.id === 'repo:comments') return `${observed.beforeComments} -> ${observed.afterComments} comments, ${observed.newOrChanged} new or changed`
+  if (check.id === 'repo:doc-links') return `${observed.missing?.length ?? 0} missing links across ${observed.changed?.length ?? 0} changed markdown`
+  return JSON.stringify(observed).slice(0, 160)
+}
+
 function writeBundle(context, diff) {
   const bundle = join(context.worktree, 'bundle')
   ensureDir(bundle)
@@ -368,8 +395,20 @@ function writeBundle(context, diff) {
     '',
   ].join('\n')
   writeText(join(bundle, 'tests.txt'), body)
-  const probe = checks.filter(check => check.kind === 'probe')
-  const repo = checks.filter(check => check.kind === 'repo')
+  const probeChecks = checks.filter(check => check.kind === 'probe')
+  const repoChecks = checks.filter(check => check.kind === 'repo')
+  let probeDetail = []
+  let probeScore = null
+  let probeTotal = null
+  if (context.meta.task === 't1') {
+    probeDetail = probeChecks[0]?.observed?.detail ?? []
+    probeTotal = context.config.expectedProbeTests
+    const passedCount = probeDetail.filter(row => row.passed).length
+    probeScore = Math.round(((50 * passedCount) / probeTotal) * 2) / 2
+  } else {
+    probeDetail = probeChecks.map(check => ({ name: check.id, passed: check.passed, observed: check.observed }))
+    probeTotal = probeChecks.length
+  }
   const result = {
     run: context.meta.run,
     task: context.meta.task,
@@ -379,11 +418,18 @@ function writeBundle(context, diff) {
     worktree: context.worktree,
     generatedAt: new Date().toISOString(),
     checks,
+    probes: {
+      score: probeScore,
+      passedCount: context.meta.task === 't1' ? probeDetail.filter(row => row.passed).length : probeChecks.filter(check => check.passed).length,
+      total: probeTotal,
+      detail: probeDetail,
+    },
+    repo: repoChecks.map(check => ({ id: check.id, passed: check.passed, exitCode: check.exitCode ?? null, summary: repoSummary(check) })),
     objective: {
-      probePassed: probe.filter(check => check.passed).length,
-      probeFailed: probe.filter(check => !check.passed).length,
-      repoPassed: repo.filter(check => check.passed).length,
-      repoFailed: repo.filter(check => !check.passed).length,
+      probePassed: probeChecks.filter(check => check.passed).length,
+      probeFailed: probeChecks.filter(check => !check.passed).length,
+      repoPassed: repoChecks.filter(check => check.passed).length,
+      repoFailed: repoChecks.filter(check => !check.passed).length,
     },
     diff: { stat: diff.stat, status: diff.status },
   }
@@ -442,8 +488,14 @@ function main() {
       task: result.task,
       cond: result.cond,
       rep: result.rep,
+      probes: {
+        score: result.probes.score,
+        passed: result.probes.passedCount,
+        total: result.probes.total,
+        failed: result.probes.detail.filter(row => !row.passed).map(row => row.name),
+      },
       objective: result.objective,
-      checks: result.checks.map(check => ({ id: check.id, kind: check.kind, passed: check.passed, observed: check.observed })),
+      repo: result.repo,
       bundle: join(context.worktree, 'bundle'),
       diffStat: diff.stat.trim(),
     }, null, 2))

@@ -11,6 +11,7 @@ const task = 't1'
 const base = baseRef(task)
 const removed = [
   'eval',
+  'audit',
   'browser-extension/packages/extension/src/lib/tooltip.ts',
   'browser-extension/packages/extension/__tests__/tooltip.test.ts',
 ]

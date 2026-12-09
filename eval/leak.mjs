@@ -168,8 +168,7 @@ function main() {
         const args = parseArguments(record.data?.arguments)
         for (const raw of pathCandidates(args)) {
           const absolute = resolve(worktree, raw)
-          const rel = normalizePath(relative(worktree, absolute) || '.')
-          const key = rel.split('/').join('/')
+          const key = relative(worktree, absolute).split('\\').join('/') || '.'
           session.opens[key] = session.opens[key] ?? { path: key, count: 0, tools: {} }
           session.opens[key].count++
           session.opens[key].tools[name] = (session.opens[key].tools[name] ?? 0) + 1

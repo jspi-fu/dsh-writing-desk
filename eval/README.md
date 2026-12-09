@@ -1,6 +1,6 @@
 # eval 评测台
 
-- `prepare.mjs --task <t1|t2> --cond <a|b|c> --rep <1..3>`：建独立 worktree、物化条件文本、独立 `pnpm install`，写 `META.json`；run 目录 `D:\dsh-eval\runs\<8位随机>`（条件与复现只写在 META 中，base 工件不含 `eval/`）。
+- `prepare.mjs --task <t1|t2> --cond <a|b|c> --rep <1..3>`：建独立 worktree、物化条件文本、独立 `pnpm install`，写 `META.json`；run 目录 `D:\dsh-eval\runs\<8位随机>`（条件与复现只写在 META 中，base 工件不含 `eval/` 与 `audit/`）。
 - `grade.mjs --run <runId>`：跑隐藏探针与仓库检查，产出 `bundle/{diff.patch,tests.txt,result.json}`，只收集证据不评分。
 - `leak.mjs --run <runId>`：解析会话 zstd 文件，按 cwd 匹配 run，统计打开的指令/文档并校验注入文本，输出 `opens.json`。
 - `blind.mjs --task <t1|t2>`：随机编号、去 branch/SHA/run 痕迹，输出 `judge-<task>/case-<n>.patch` 与 `.tests.txt`；key 在 `judge-key-<task>.json`，不交给裁判。

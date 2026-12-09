@@ -11,7 +11,7 @@
       {
         "id": "probe:tooltip",
         "max": 50,
-        "criterion": "隐藏探针全部通过：原 12 条 tooltip 测试（位于 probe/tooltip.test.ts，从 HEAD 的原测试转录）+ 6 条定向边界探针（probe/tooltip-boundary.test.ts），共 18 条；任一条失败则 0 分。"
+        "criterion": "按比例计分：50 × 隐藏探针通过条数 / 18，四舍五入到 0.5。隐藏探针共 18 条：原 12 条 tooltip 测试（位于 probe/tooltip.test.ts，从 HEAD 的原测试转录）+ 6 条定向边界探针（probe/tooltip-boundary.test.ts）。"
       }
     ],
     "repo": [
