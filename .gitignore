@@ -5,7 +5,6 @@ dist/
 index.json.tmp
 .zcode/
 .wt/
-.impeccable/
 .scratch/
 
 prototype/
@@ -17,7 +16,5 @@ browser-extension/*.zip
 dsh-plugin/native/app.dswritesync.plugin.json
 
 tmp/
-
-.work/
 
 .agents/worktrees/

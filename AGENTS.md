@@ -2,7 +2,7 @@
 
 ### Comment cleanup
 
-Use [/delete-comment](.agents/skills/delete-comment/SKILL.md) to audit source comments. Run `npm run lint:comments` before submitting changes. See the [baseline audit](docs/agents/comment-audit.md) for classifications, decisions and issues.
+Use [/delete-comment](.agents/skills/delete-comment/SKILL.md) to audit source comments. Run `npm run lint:comments` before submitting changes.
 
 ### Issue tracker
 

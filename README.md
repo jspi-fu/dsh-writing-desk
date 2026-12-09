@@ -192,9 +192,9 @@ cd dsh-plugin && npm pack      # 打出可安装的 tgz
 | `dsh-plugin/` | DSH 插件 npm 包（包根即此目录）：`src/` Host 接口、状态机、harness 工具与 skill、本地存储、桥接投递箱；`client/` 界面；`native/` 本地助手与 NM 注册器；`dist/` 打包产物；`assets/` 示例素材；`locale/` 多语言 |
 | `browser-extension/` | DSH创作助手（原 DSwritesync）：Wechatsync 2.0.10 的 GPL-3.0 vendored fork + StashDock 式收录侧栏（在 `browser-extension/packages/extension`） |
 | `scripts/` | 打包、沙盒、示例素材生成、插件市场索引（仓库级） |
-| `docs/` | 术语表、产品说明、ADR、logo 存档与参考研究 |
+| `docs/` | 术语表、产品说明、ADR 与 logo 存档 |
 
-结构决策见 [ADR 0040](docs/adr/0040-monorepo-two-top-level-packages.md)。扩展不进 npm 插件包；在 `dsh-plugin/` 下 `npm pack` 的产物是插件本体加 `native/` 本地助手。扩展接入面(Native Messaging 自动配对)见 [ADR 0012](docs/adr/0012-bridge-native-messaging.md)（Native Messaging 自动配对，CLI/token 已退役；投递箱数据契约仍循 ADR 0009/0010），参考项目的研究笔记在 [docs/research/](docs/research/)。两个包各自独立发版，统一按 GPL-3.0 发布。
+结构决策见 [ADR 0040](docs/adr/0040-monorepo-two-top-level-packages.md)。扩展不进 npm 插件包；在 `dsh-plugin/` 下 `npm pack` 的产物是插件本体加 `native/` 本地助手。扩展接入面(Native Messaging 自动配对)见 [ADR 0012](docs/adr/0012-bridge-native-messaging.md)（Native Messaging 自动配对，CLI/token 已退役；投递箱数据契约仍循 ADR 0009/0010）。两个包各自独立发版，统一按 GPL-3.0 发布。
 
 改了 `dsh-plugin/src/` 要重启 DeepSeek Harness。
 

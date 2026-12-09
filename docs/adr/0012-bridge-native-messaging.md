@@ -5,7 +5,7 @@ Status: implemented(2026-11-19 grill 会话定案,2026-11-20 工单 #11 实现;�
 ## 背景
 
 - ADR 0010 的接入面是 `dswritesync serve` WS(127.0.0.1:9527)+ 握手 token:用户要额外安装并常驻启动 CLI,工作台设置页复制 token、扩展设置页粘贴——安装与日常使用各多一步,CLI 进程还引入端口占用、WS 保活、双实例争用等生命周期问题。
-- StashDock 研究(docs/research/stashdock.md §3)的自动配对四件套:固定扩展 ID(manifest `key`)+ 插件加载时幂等注册 NM host(HKCU 注册表)+ `allowed_origins` 白名单 + 扩展侧 NM 优先发现;鉴权由浏览器内核强制,零 token。其 HTTP 兜底只是旧版兼容面,主力是 NM 短进程。
+- StashDock 的自动配对四件套:固定扩展 ID(manifest `key`)+ 插件加载时幂等注册 NM host(HKCU 注册表)+ `allowed_origins` 白名单 + 扩展侧 NM 优先发现;鉴权由浏览器内核强制,零 token。其 HTTP 兜底只是旧版兼容面,主力是 NM 短进程。
 - NM 短进程 helper 让「DSH 关闭时收进仍成功落盘」——helper 原子写投递箱 inbox,宿主下次启动消化。StashDock 因此废弃了扩展端离线 pending 队列(library-client.js recoverPending 仅存历史):NM 直写即刻持久化,优于浏览器内排队等宿主复活再补交(浏览器重装/换机丢队列、冲突校验全部延迟)。**收进不强制 DSH 打开**是本决策的第一性收益。
 - 备选「插件进程内起 loopback WS」(StashDock capture-bridge.mjs 先例)可省 CLI 进程但做不到离线收进(服务随 DSH 进程死),且引入端口/EADDRINUSE/WS 保活问题;NM 把这些全部卸掉,代价是推送延迟与 1MB 消息上限(均可缓解,见决策)。
 

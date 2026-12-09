@@ -190,9 +190,9 @@ cd dsh-plugin && npm pack      # Build an installable tgz
 | `dsh-plugin/` | DSH plugin npm package (its package root): `src/` Host API, state machine, harness tools & skills, local storage, bridge mailboxes; `client/` UI; `native/` local helper and NM registrar; `dist/` bundle; `assets/` sample assets; `locale/` translations |
 | `browser-extension/` | DSH Writing Assistant (formerly DSwritesync): a GPL-3.0 vendored fork of Wechatsync 2.0.10 with a StashDock-style capture side panel (in `browser-extension/packages/extension`) |
 | `scripts/` | Repository-level packaging, sandbox, sample assets, marketplace index |
-| `docs/` | Glossary, product notes, ADRs, logo archive and research |
+| `docs/` | Glossary, product notes, ADRs and logo archive |
 
-See [ADR 0040](docs/adr/0040-monorepo-two-top-level-packages.md) for the layout decision. The extension is not part of the npm plugin package; `npm pack` inside `dsh-plugin/` ships the plugin itself plus the `native/` local helper. The extension hookup (Native Messaging auto-pairing) is documented in [ADR 0012](docs/adr/0012-bridge-native-messaging.md) (Native Messaging auto-pairing; the CLI/token path is retired, the mailbox contract still follows ADR 0009/0010), with research notes in [docs/research/](docs/research/). The two packages version independently; both are GPL-3.0.
+See [ADR 0040](docs/adr/0040-monorepo-two-top-level-packages.md) for the layout decision. The extension is not part of the npm plugin package; `npm pack` inside `dsh-plugin/` ships the plugin itself plus the `native/` local helper. The extension hookup (Native Messaging auto-pairing) is documented in [ADR 0012](docs/adr/0012-bridge-native-messaging.md) (Native Messaging auto-pairing; the CLI/token path is retired, the mailbox contract still follows ADR 0009/0010). The two packages version independently; both are GPL-3.0.
 
 Restart DeepSeek Harness after changing `dsh-plugin/src/`.
 

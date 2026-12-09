@@ -60,7 +60,7 @@ ADR 0009 的自研扩展与 CLI 在真机走查后被判定达不到预期:界�
 - `extension/` 整体替换为 Wechatsync fork(pnpm workspace: core / extension / cli),新增 DSwritesync 品牌、侧栏壳、收进标签、i18n、desk adapter。
 - 删除顶层 `cli/`;README / README.en 的 `wdesk` 命令改为 `dswritesync`;`src/publish.js` 生成的命令字符串改为 `dswritesync sync`。
 - 宿主 `src/bridge.js`、路由、`publish.js`、client 设置与校样浮层的桥接文案改 Token / 命令 / 状态;投递箱路径与回执契约不变。
-- `docs/adr/0009` 标 superseded;新增本 ADR 与 `docs/specs/2026-11-19-dswritesync-rebuild.md`;`GLOSSARY.md` 更新。
+- `docs/adr/0009` 标 superseded;新增本 ADR（配套的 `docs/specs/2026-11-19-dswritesync-rebuild.md` 已归档移除）;`GLOSSARY.md` 更新。
 
 ## 回滚
 

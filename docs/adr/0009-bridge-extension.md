@@ -12,7 +12,7 @@ Status: superseded by ADR 0010(2026-11-19) for the extension/CLI implementation;
 
 目标指令:把 `参考项目/` 的两个浏览器插件项目(StashDock,AGPL-3.0;Wechatsync,GPL-3.0)融合成**一个**浏览器扩展,作为工作台「导入」(网页采集进灵感墙)与「导出」(成稿多平台发布)的依托;wechatsync 的 CLI 在本仓库二次开发。界面用 impeccable 确认,真机浏览器验证,视觉验证过美观简洁。
 
-研究结论(docs/research/stashdock.md、wechatsync.md、writing-desk-integration.md):
+研究结论(参考项目的研究笔记，已归档移除):
 
 - 工作台是 DSH 插件,唯一 HTTP 面挂在宿主 webServer 的 `/writing-desk/*`,鉴权全权委托宿主 `connection.requestRejection`。**真机实证(2026-11-19,桌面 0.2.2-rc.3,127.0.0.1:48671):无凭证请求一律 401「未授权」**,宿主凭证只在启动 URL 里——浏览器扩展不该也不能持有宿主会话凭证,通道 A(扩展直连宿主 HTTP)排除。
 - StashDock 的采集链路(MV3 + side panel + 按需注入 + Readability)自包含可平移,但整仓 AGPL——只借鉴协议与交互,代码自行实现;`@mozilla/readability` 是 Apache-2.0,可直接依赖。
