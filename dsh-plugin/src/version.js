@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const VERSION_URLS = [
-  'https://registry.npmjs.org/dsh-writing-desk/latest',
-  'https://registry.npmmirror.com/dsh-writing-desk/latest',
+  'https://registry.npmjs.org/@jspi-fu/dsh-writing-desk/latest',
+  'https://registry.npmmirror.com/@jspi-fu/dsh-writing-desk/latest',
 ]
 const FETCH_TIMEOUT_MS = 8_000
 const TTL_MS = 60 * 60 * 1000

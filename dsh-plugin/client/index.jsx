@@ -527,7 +527,7 @@ export function apply(ctx) {
       setHostLocaleBridge()
       dispose()
     }
-  }, 'dsh-writing-desk: locale')
+  }, '@jspi-fu/dsh-writing-desk: locale')
   ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, () => <DeskErrorBoundary><Desk /></DeskErrorBoundary>))
   mountInputDock(ctx)
   mountWorkspace(ctx)
@@ -553,7 +553,7 @@ function mountRightSidebarTab(ctx) {
       RightTabBody,
     ))
     return () => { disposeBody(); disposeType() }
-  }, 'dsh-writing-desk: right sidebar tab')
+  }, '@jspi-fu/dsh-writing-desk: right sidebar tab')
 }
 
 function GuideIcon(props) {
@@ -579,13 +579,13 @@ function mountWorkspace(ctx) {
         return rows?.find(row => row.sessionIds?.includes(sessionId))?.workspaceId
       }
       return setSessionWorkspace(workspace, getWorkspaceId)
-    }, 'dsh-writing-desk: session workspace')
+    }, '@jspi-fu/dsh-writing-desk: session workspace')
   }
   try {
     if (typeof ctx.inject === 'function') ctx.inject(['uiWorkspace'], register)
     else register(ctx)
   } catch (error) {
-    console.warn('[dsh-writing-desk] uiWorkspace unavailable:', error)
+    console.warn('[@jspi-fu/dsh-writing-desk] uiWorkspace unavailable:', error)
     setSessionWorkspace(null)
   }
 }

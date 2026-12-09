@@ -16,5 +16,6 @@ browser-extension/*.zip
 dsh-plugin/native/app.dswritesync.plugin.json
 
 tmp/
+.dsh-verify/
 
 .agents/worktrees/

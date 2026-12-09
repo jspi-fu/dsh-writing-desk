@@ -7,7 +7,7 @@ DeepSeek Harness 上的图文创作工作台插件：一句话记灵感，一键
 在 DSH 中执行：
 
 ```sh
-dsh plugin add dsh-writing-desk
+dsh plugin add @jspi-fu/dsh-writing-desk
 ```
 
 或从仓库源码安装：
@@ -22,8 +22,8 @@ dsh plugin add file:/path/to/dsh-writing-desk/dsh-plugin
 
 ```sh
 pnpm install
-pnpm --filter dsh-writing-desk build
-pnpm --filter dsh-writing-desk test
+pnpm --filter @jspi-fu/dsh-writing-desk build
+pnpm --filter @jspi-fu/dsh-writing-desk test
 ```
 
 ## 文档

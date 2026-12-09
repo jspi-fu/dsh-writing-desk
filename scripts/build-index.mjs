@@ -1,6 +1,6 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index'
-import { latestMarketVersion, reconcileDistTags } from './index-entry.mjs'
+import { latestMarketVersion } from './index-entry.mjs'
 
 const INDEX_URL = 'https://raw.githubusercontent.com/jspi-fu/dsh-writing-desk/main/index.json'
 const root = new URL('..', import.meta.url)
@@ -18,7 +18,6 @@ if (!response.ok) throw new Error(`npm registry 返回 ${response.status}：${ma
 const registry = await response.json()
 
 plugin.versions = [latestMarketVersion(registry)]
-reconcileDistTags(plugin, plugin.versions)
 
 parseMarketIndex(index, INDEX_URL)
 

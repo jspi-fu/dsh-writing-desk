@@ -1,6 +1,6 @@
 - insert:
     - id: writing-desk
-      name: 'dsh-writing-desk'
+      name: '@jspi-fu/dsh-writing-desk'
     - id: preset-writing
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -10,8 +10,8 @@
         order: 10
         plugins:
           - id: writing-desk-produce-tool
-            name: 'dsh-writing-desk/preset-tool'
+            name: '@jspi-fu/dsh-writing-desk/preset-tool'
           - id: writing-desk-rules-skill
-            name: 'dsh-writing-desk/preset-skill'
+            name: '@jspi-fu/dsh-writing-desk/preset-skill'
           - id: writing-desk-tool-skill
             name: '@deepseek-ai/dsh-tool-skill'

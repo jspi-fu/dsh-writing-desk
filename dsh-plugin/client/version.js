@@ -1,6 +1,6 @@
 import React from 'react'
 
-const NPM_URL = 'https://www.npmjs.com/package/dsh-writing-desk'
+const NPM_URL = 'https://www.npmjs.com/package/@jspi-fu/dsh-writing-desk'
 const CACHE_TTL_MS = 60 * 60 * 1000
 const RETRY_MS = 30 * 1000
 const RETRY_MAX = 5

@@ -7,15 +7,26 @@
   "license": "GPL-3.0",
   "packageManager": "pnpm@11.6.0",
   "scripts": {
-    "build": "pnpm --filter dsh-writing-desk build",
-    "watch": "pnpm --filter dsh-writing-desk watch",
+    "build": "pnpm --filter @jspi-fu/dsh-writing-desk build",
+    "watch": "pnpm --filter @jspi-fu/dsh-writing-desk watch",
     "test": "node --test test/comment-lint.test.js && pnpm -r --if-present test",
     "lint:comments": "node scripts/comment-lint.mjs",
-    "assets": "python3 scripts/gen-assets.py",
     "index": "node scripts/build-index.mjs",
     "dev:extension": "pnpm --filter @wechatsync/extension dev",
     "build:core": "pnpm --filter @wechatsync/core build",
     "build:extension": "pnpm --filter @wechatsync/extension build",
-    "typecheck": "pnpm -r --if-present typecheck"
+    "typecheck": "pnpm -r --if-present typecheck",
+    "verify:install": "node scripts/verify-install.mjs"
+  },
+  "devDependencies": {
+    "@babel/parser": "^7.29.17",
+    "@deepseek-ai/dsh-plugin-market-index": "^0.2.1-rc.2",
+    "@lezer/css": "^1.3.9",
+    "@lezer/python": "^1.1.20",
+    "@lezer/yaml": "^1.0.4",
+    "entities": "^6.0.1",
+    "jsonc-parser": "^3.3.1",
+    "parse5": "^7.3.0",
+    "sh-syntax": "^0.8.7"
   }
 }

@@ -20,7 +20,7 @@
   },
   "plugins": [
     {
-      "name": "dsh-writing-desk",
+      "name": "@jspi-fu/dsh-writing-desk",
       "title": {
         "en": "Writing Desk",
         "zh": "图文创作台"

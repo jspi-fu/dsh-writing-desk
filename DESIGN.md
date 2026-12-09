@@ -1,5 +1,5 @@
 ---
-name: 图文创作台（dsh-writing-desk）
+name: 图文创作台（@jspi-fu/dsh-writing-desk）
 description: DeepSeek Harness 插件——一句话记灵感，一键做出图文正文、标题、封面与配图。
 colors:
   ink: "#1f2329"
@@ -120,7 +120,7 @@ components:
     rounded: "{rounded.capture}"
 ---
 
-# Design System: 图文创作台（dsh-writing-desk）
+# Design System: 图文创作台（@jspi-fu/dsh-writing-desk）
 
 ## Overview
 

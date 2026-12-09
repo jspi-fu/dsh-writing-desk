@@ -170,6 +170,6 @@ export function mountScheduleReminder(ctx, panelId) {
       )),
     )
   } catch (error) {
-    console.warn('[dsh-writing-desk] reminder banner skipped:', error)
+    console.warn('[@jspi-fu/dsh-writing-desk] reminder banner skipped:', error)
   }
 }

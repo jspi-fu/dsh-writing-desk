@@ -44,7 +44,7 @@ function blockOf(blocks, id) {
 test('patch 同时插入全局工作台行与创作模式 preset 行,互不混淆', () => {
   const blocks = patchBlocks(PATCH)
   const desk = blockOf(blocks, 'writing-desk')
-  assert.match(desk.text, /name: '?dsh-writing-desk'?/, '全局行必须挂 dsh-writing-desk 包')
+  assert.match(desk.text, /name: '?@jspi-fu\/dsh-writing-desk'?/, '全局行必须挂 @jspi-fu/dsh-writing-desk 包')
   assert.doesNotMatch(desk.text, /preset-tool|preset-skill|agent-preset/, '全局行不得夹带创作模式的 tool/skill provider')
   const preset = blockOf(blocks, 'preset-writing')
   assert.match(preset.text, /name: '?@deepseek-ai\/dsh-agent-preset'?/, 'preset 行挂官方 dsh-agent-preset 声明插件')
@@ -57,7 +57,7 @@ test('preset 的 plugins 子项只有本插件两个 provider 与官方 skill �
   const blocks = patchBlocks(PATCH)
   const preset = blockOf(blocks, 'preset-writing')
   const desk = blockOf(blocks, 'writing-desk')
-  for (const name of ['dsh-writing-desk/preset-tool', 'dsh-writing-desk/preset-skill', '@deepseek-ai/dsh-tool-skill']) {
+  for (const name of ['@jspi-fu/dsh-writing-desk/preset-tool', '@jspi-fu/dsh-writing-desk/preset-skill', '@deepseek-ai/dsh-tool-skill']) {
     const escaped = name.replace(/[/.]/g, '\\$&')
     assert.match(preset.text, new RegExp(`name: '?${escaped}'?`), `plugins 子项缺少 ${name}`)
     assert.doesNotMatch(desk.text, new RegExp(escaped), `${name} 混进了全局工作台行`)

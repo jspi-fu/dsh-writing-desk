@@ -94,23 +94,23 @@ GitHub 直连不通时，换成这个 CDN 镜像，代价是它最多可能比�
 https://cdn.jsdelivr.net/gh/jspi-fu/dsh-writing-desk@main/index.json
 ```
 
-列表里会出现「图文创作台」，点安装即可。它装的就是同一个 npm 包 `dsh-writing-desk`，索引只是省掉手输包名这一步。
+列表里会出现「图文创作台」，点安装即可。它装的就是同一个 npm 包 `@jspi-fu/dsh-writing-desk`，索引只是省掉手输包名这一步；索引里的版本要等对应版本发布到 npm 之后才装得上，还没发布时用下面的包名或 tgz 方式。
 
-不想加索引，也可以在「插件」→「添加插件」里输入包名 `dsh-writing-desk` 点安装，或者用命令行。桌面版要先完全退出（⌘Q）再装，装好重新打开；网页版装好后重启 `dsh web`。终端里没有 `dsh` 的话，先在桌面版菜单里选「管理 dsh 命令」。
+不想加索引，也可以在「插件」→「添加插件」里输入包名 `@jspi-fu/dsh-writing-desk` 点安装，或者用命令行。桌面版要先完全退出（⌘Q）再装，装好重新打开；网页版装好后重启 `dsh web`。终端里没有 `dsh` 的话，先在桌面版菜单里选「管理 dsh 命令」。
 
 ```bash
-dsh plugin --profile desktop add dsh-writing-desk
+dsh plugin --profile desktop add @jspi-fu/dsh-writing-desk
 ```
 
 ```bash
-dsh plugin --profile web add dsh-writing-desk
+dsh plugin --profile web add @jspi-fu/dsh-writing-desk
 ```
 
-**2. 更新。** 有新版本时，插件页会显示可更新，点一下就行；用命令行装的重跑一次上面的命令。工作台自己也会查 npm 上的最新版本（每小时最多一次，只读版本号）：有新版本时顶栏出现 `↑ v新版本号` 的小提示，设置底部能看到当前版本，点提示去 npm 页面看升级命令。想离线安装的话，也可以到 [Releases](https://github.com/jspi-fu/dsh-writing-desk/releases/latest) 下载 `dsh-writing-desk-*.tgz`，把包名换成 `"file:$PWD/dsh-writing-desk-版本号.tgz"`。
+**2. 更新。** 有新版本时，插件页会显示可更新，点一下就行；用命令行装的重跑一次上面的命令。工作台自己也会查 npm 上的最新版本（每小时最多一次，只读版本号）：有新版本时顶栏出现 `↑ v新版本号` 的小提示，设置底部能看到当前版本，点提示去 npm 页面看升级命令。想离线安装的话，也可以到 [Releases](https://github.com/jspi-fu/dsh-writing-desk/releases/latest) 下载 `jspi-fu-dsh-writing-desk-*.tgz`，把包名换成 `"file:$PWD/jspi-fu-dsh-writing-desk-版本号.tgz"`。
 
 **3. 打开。** 右侧栏会出现「图文创作台」。第一次看到的是极简示例：笔记、文件、链接各一张，加一张胶囊；文件卡排在安装次日 20:00，另有 3 件示例作品与 15 张风格预设。点「示例数据 · 清空」就能换成自己的。
 
-卸载时把 `add` 换成 `remove dsh-writing-desk`。你的内容一直在 `~/.dsh/writing-desk/`，不会跟着删。
+卸载时把 `add` 换成 `remove @jspi-fu/dsh-writing-desk`。你的内容一直在 `~/.dsh/writing-desk/`，不会跟着删。
 
 <br>
 
@@ -175,28 +175,30 @@ DSH创作助手 侧栏有「收录」（整页或选区一键收进灵感墙；D
 
 ## 开发
 
+日常迭代在桌面版里做：先完全退出桌面版，用 `dsh plugin --profile desktop add link:/仓库绝对路径/dsh-writing-desk/dsh-plugin` 把本包以 `link:` 装进桌面 profile，再启动。之后改 `client/` 跑 `pnpm build`，新的 `dist/client.js` 会被 `dsh-client-hmr` 热替换进已打开的页面；改 `src/` 要重启 DeepSeek Harness。
+
 ```bash
 pnpm install && pnpm test      # 全仓安装与 Host 逻辑测试
 pnpm build                     # 打包 dsh-plugin/client/ → dist/client.js
 pnpm watch                     # 监听 client/ 并重新打包
 pnpm index                     # 发布后更新 index.json 的版本和发布时间
 pnpm build:extension           # 构建 DSH创作助手 扩展
-scripts/dev-sandbox.sh         # 在隔离的 DSH_HOME 里跑网页版，不碰 ~/.dsh
+pnpm verify:install            # 发版前在仓内一次性 DSH_HOME 里验安装与网页版
 cd dsh-plugin && npm pack      # 打出可安装的 tgz
 ```
 
-`index.json` 是插件市场索引，`npm run index` 会按 npm 上的最新发布刷新里面的版本号和发布时间，所以每次发版后跑一次，索引里才是新版本。
+`pnpm verify:install` 验的是用户真实走的安装路径：它在 `.dsh-verify/` 这个干净 `DSH_HOME` 里用 `file:` 装本包并起网页版，日常看界面不用跑；要验首跑先删掉 `.dsh-verify/`。它需要 `dsh` 在 PATH（桌面版菜单「管理 dsh 命令」）。
+
+`index.json` 是插件索引，`pnpm index` 会按 npm 上的最新发布刷新里面的版本号和发布时间，所以每次发版后跑一次，索引里才是新版本。
 
 | 目录 | 内容 |
 | --- | --- |
 | `dsh-plugin/` | DSH 插件 npm 包（包根即此目录）：`src/` Host 接口、状态机、harness 工具与 skill、本地存储、桥接投递箱；`client/` 界面；`native/` 本地助手与 NM 注册器；`dist/` 打包产物；`assets/` 示例素材；`locale/` 多语言 |
 | `browser-extension/` | DSH创作助手（原 DSwritesync）：Wechatsync 2.0.10 的 GPL-3.0 vendored fork + StashDock 式收录侧栏（在 `browser-extension/packages/extension`） |
-| `scripts/` | 打包、沙盒、示例素材生成、插件市场索引（仓库级） |
+| `scripts/` | 注释审计、插件索引与发版验收（仓库级） |
 | `docs/` | 术语表、产品说明、ADR 与 logo 存档 |
 
 结构决策见 [ADR 0040](docs/adr/0040-monorepo-two-top-level-packages.md)。扩展不进 npm 插件包；在 `dsh-plugin/` 下 `npm pack` 的产物是插件本体加 `native/` 本地助手。扩展接入面(Native Messaging 自动配对)见 [ADR 0012](docs/adr/0012-bridge-native-messaging.md)（Native Messaging 自动配对，CLI/token 已退役；投递箱数据契约仍循 ADR 0009/0010）。两个包各自独立发版，统一按 GPL-3.0 发布。
-
-改了 `dsh-plugin/src/` 要重启 DeepSeek Harness。
 
 **安全：** 每个接口都经过 Host 鉴权；模型输出和读到的外部内容只取固定字段、限制长度，操作走白名单；粘贴的链接不能访问本机和内网。漏洞请走 [Security Advisories](https://github.com/jspi-fu/dsh-writing-desk/security/advisories/new) 私下报告。
 

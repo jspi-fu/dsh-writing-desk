@@ -1,6 +1,6 @@
 # 0040 单仓双包：DSH 插件与浏览器扩展各据一个一级目录
 
-状态：已采纳；2026-12-06 与用户三轮逐项定案。取代 [ADR 0009](0009-bridge-extension.md) 中「不引 npm workspaces、不动单包结构（JUNCTION 约束）」及「桌面 profile 是指向仓库根的 JUNCTION」的安装目标假设，取代 [ADR 0035](0035-build-and-release-boundaries.md) 中「插件重装、Web 启动都指向同一个隔离的 `DSH_HOME`」隐含的安装目标＝仓库根（沙箱隔离本身仍有效），并取代 [ADR 0038](0038-single-license-and-version.md) 中「版本号统一为 0.7.0」一条；其 GPL-3.0 统一许可仍有效。旧 ADR 原文保留，文首加说明。
+状态：已采纳；2026-12-06 与用户三轮逐项定案。取代 [ADR 0009](0009-bridge-extension.md) 中「不引 npm workspaces、不动单包结构（JUNCTION 约束）」及「桌面 profile 是指向仓库根的 JUNCTION」的安装目标假设，取代 [ADR 0035](0035-build-and-release-boundaries.md) 中「插件重装、Web 启动都指向同一个隔离的 `DSH_HOME`」隐含的安装目标＝仓库根（沙箱隔离本身仍有效），并取代 [ADR 0038](0038-single-license-and-version.md) 中「版本号统一为 0.7.0」一条；其 GPL-3.0 统一许可仍有效。旧 ADR 原文保留，文首加说明。2026-12-09 修订：npm name 由 `dsh-writing-desk` 改为 `@jspi-fu/dsh-writing-desk`（原名在 npm 上已被他人占用），本 ADR「插件包必须保留 npm name」只保留「名字须与 `index.json`、`cordis.patch.yml` 同步」的约束；目录结构与 workspace 决策不变。
 
 ## 背景
 

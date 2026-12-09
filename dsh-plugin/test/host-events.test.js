@@ -114,14 +114,14 @@ test('现有鉴权入口在建立SSE订阅前拒绝401和403', async () => {
       webServer: { register(route) { handler = route.handler; return () => {} } },
     }
     host.apply(ctx)
-    effects.find(row => row.label === 'dsh-writing-desk: /writing-desk routes').factory()
+    effects.find(row => row.label === '@jspi-fu/dsh-writing-desk: /writing-desk routes').factory()
     const req = { method: 'GET', url: '/writing-desk/bridge/events', headers: {} }
     const res = { setHeader() {}, end(value) { body = value } }
     await handler(req, res)
     assert.equal(res.statusCode, code)
     assert.ok(JSON.parse(body).error)
     assert.equal(provides, 1)
-    const dispose = effects.find(row => row.label === 'dsh-writing-desk: bridge events')?.factory()
+    const dispose = effects.find(row => row.label === '@jspi-fu/dsh-writing-desk: bridge events')?.factory()
     assert.equal(typeof dispose, 'function')
     dispose()
   }

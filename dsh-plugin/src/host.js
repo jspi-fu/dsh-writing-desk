@@ -516,7 +516,7 @@ export function requestRejection(ctx, req) {
   return connection.requestRejection({ headers: req.headers })
 }
 
-export const name = 'dsh-writing-desk'
+export const name = '@jspi-fu/dsh-writing-desk'
 
 export default {
   inject: ['webServer', 'connection'],
@@ -552,8 +552,8 @@ export default {
         json(res, err.status || 500, { error: err.message })
       }
     },
-  }), 'dsh-writing-desk: /writing-desk routes')
-  ctx.effect(() => () => events.close(), 'dsh-writing-desk: bridge events')
+  }), '@jspi-fu/dsh-writing-desk: /writing-desk routes')
+  ctx.effect(() => () => events.close(), '@jspi-fu/dsh-writing-desk: bridge events')
   ctx.effect(() => {
     let lastBeat = 0
     const timer = setInterval(() => {
@@ -565,9 +565,9 @@ export default {
     }, 3000)
     timer.unref?.()
     return () => clearInterval(timer)
-  }, 'dsh-writing-desk: bridge digest timer')
+  }, '@jspi-fu/dsh-writing-desk: bridge digest timer')
   ctx.effect(() => {
     ensurePairing().catch(error => console.error('[writing-desk] NM 配对失败:', error?.message ?? error))
-  }, 'dsh-writing-desk: nm pairing')
+  }, '@jspi-fu/dsh-writing-desk: nm pairing')
   },
 }

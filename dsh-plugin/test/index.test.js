@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { marketInstallTarget, parseMarketIndex } from '@deepseek-ai/dsh-plugin-market-index'
-import { latestMarketVersion, reconcileDistTags } from '../../scripts/index-entry.mjs'
+import { latestMarketVersion } from '../../scripts/index-entry.mjs'
 
 const INDEX_URL = 'https://raw.githubusercontent.com/jspi-fu/dsh-writing-desk/main/index.json'
 
@@ -10,19 +10,19 @@ const doc = (overrides = {}) => ({
   'dist-tags': { latest: '2.6.2' },
   time: { '2.6.2': '2026-11-08T04:13:33.815Z' },
   versions: {
-    '2.6.2': { name: 'dsh-writing-desk', version: '2.6.2', engines: { dsh: '>=0.2.1-rc.5 <0.3.0' } },
+    '2.6.2': { name: '@jspi-fu/dsh-writing-desk', version: '2.6.2', engines: { dsh: '>=0.2.1-rc.5 <0.3.0' } },
   },
   ...overrides,
 })
 
-test('index.json：官方校验器接受，安装地址指向 npm 上的 dsh-writing-desk', () => {
+test('index.json：官方校验器接受，安装地址指向 npm 上的 @jspi-fu/dsh-writing-desk', () => {
   const index = JSON.parse(readFileSync(new URL('../../index.json', import.meta.url), 'utf8'))
   const parsed = parseMarketIndex(index, INDEX_URL)
   assert.equal(parsed.plugins.length, 1)
   const [plugin] = parsed.plugins
-  assert.equal(plugin.name, 'dsh-writing-desk')
+  assert.equal(plugin.name, '@jspi-fu/dsh-writing-desk')
   const [version] = plugin.versions
-  assert.match(marketInstallTarget(plugin.name, version).spec, /^dsh-writing-desk@\d+\.\d+\.\d+$/)
+  assert.match(marketInstallTarget(plugin.name, version).spec, /^@jspi-fu\/dsh-writing-desk@\d+\.\d+\.\d+$/)
 })
 
 test('index.json：列表里的版本和 engines 与 package.json 一致', () => {
@@ -51,7 +51,7 @@ test('latestMarketVersion：最新版不在 versions 里就报错', () => {
 })
 
 test('latestMarketVersion：发布版没有 engines.dsh 就报错', () => {
-  const broken = doc({ versions: { '2.6.2': { name: 'dsh-writing-desk', version: '2.6.2' } } })
+  const broken = doc({ versions: { '2.6.2': { name: '@jspi-fu/dsh-writing-desk', version: '2.6.2' } } })
   assert.throws(() => latestMarketVersion(broken), /engines\.dsh/)
 })
 
@@ -66,7 +66,7 @@ test('官方校验器：engines.dsh 不是 SemVer 区间时整份索引被拒', 
     title: { en: 'Writing Desk', zh: '图文创作台' },
     metadata: {},
     plugins: [{
-      name: 'dsh-writing-desk',
+      name: '@jspi-fu/dsh-writing-desk',
       metadata: {},
       versions: [{ version: '2.6.2', publishTimestamp: 1794111213, source: { type: 'npm' }, engines: { dsh: 'not a range at all' } }],
     }],
@@ -80,31 +80,10 @@ test('官方校验器：分类没在 metadata 里声明时整份索引被拒', (
     title: 'Writing Desk',
     metadata: {},
     plugins: [{
-      name: 'dsh-writing-desk',
+      name: '@jspi-fu/dsh-writing-desk',
       metadata: { category: 'content-creation' },
       versions: [{ version: '2.6.2', publishTimestamp: 1794111213, source: { type: 'npm' }, engines: { dsh: '>=0.2.1-rc.5 <0.3.0' } }],
     }],
   }
   assert.throws(() => parseMarketIndex(index, INDEX_URL), /category/)
-})
-
-test('reconcileDistTags：保留指向已列出版本的标签，丢掉指空的', () => {
-  const warned = []
-  const plugin = { 'dist-tags': { latest: '2.6.2', next: '2.7.0-rc.1' } }
-  reconcileDistTags(plugin, [{ version: '2.6.2' }], message => warned.push(message))
-  assert.deepEqual(plugin['dist-tags'], { latest: '2.6.2' })
-  assert.equal(warned.length, 1)
-  assert.match(warned[0], /2\.7\.0-rc\.1/)
-})
-
-test('reconcileDistTags：全都不指向列出的版本时删掉整个字段', () => {
-  const plugin = { 'dist-tags': { next: '2.7.0-rc.1' } }
-  reconcileDistTags(plugin, [{ version: '2.6.2' }], () => {})
-  assert.equal('dist-tags' in plugin, false)
-})
-
-test('reconcileDistTags：没有 dist-tags 时什么都不做', () => {
-  const plugin = {}
-  reconcileDistTags(plugin, [{ version: '2.6.2' }], () => {})
-  assert.deepEqual(plugin, {})
 })
