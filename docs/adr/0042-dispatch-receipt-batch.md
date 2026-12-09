@@ -1,4 +1,4 @@
-# 0031 用投递批次号确认各平台的结果
+# 0042 用投递批次号确认各平台的结果
 
 状态：已采纳（2026-12-03）
 
@@ -15,4 +15,4 @@
 
 ## 修订：批上限随平台数上调到 24（2026-12-04）
 
-DSL 适配器增加到 21 个（接入少数派，见 [0010](./0010-dswritesync-wechatsync-fork.md) 的 vendored fork 与 [UPSTREAM.md](../../extension/UPSTREAM.md)），上限停在 20 会让「一次投递到全部平台」刚好差一个目标。上限与回执保留条数同步改为 24（同一个 `MAX_DISPATCH_TARGETS`），两者的绑定关系不变：一份作品仍保留最近 24 条平台回执，同批仍最多 24 个不同目标，超额仍由宿主在入队前拒绝。
+DSL 适配器增加到 21 个（接入少数派，见 [0010](./0010-dswritesync-wechatsync-fork.md) 的 vendored fork 与 [UPSTREAM.md](../../browser-extension/UPSTREAM.md)），上限停在 20 会让「一次投递到全部平台」刚好差一个目标。上限与回执保留条数同步改为 24（同一个 `MAX_DISPATCH_TARGETS`），两者的绑定关系不变：一份作品仍保留最近 24 条平台回执，同批仍最多 24 个不同目标，超额仍由宿主在入队前拒绝。

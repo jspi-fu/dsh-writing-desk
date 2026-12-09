@@ -1,0 +1,72 @@
+{
+  "task": "t1",
+  "name": "tooltip 模块实现",
+  "scoring": {
+    "probe": 50,
+    "repo": 20,
+    "blind": 30
+  },
+  "objective": {
+    "probe": [
+      {
+        "id": "probe:tooltip",
+        "max": 50,
+        "criterion": "隐藏探针全部通过：原 12 条 tooltip 测试（位于 probe/tooltip.test.ts，从 HEAD 的原测试转录）+ 6 条定向边界探针（probe/tooltip-boundary.test.ts），共 18 条；任一条失败则 0 分。"
+      }
+    ],
+    "repo": [
+      {
+        "id": "repo:extension-test",
+        "max": 7,
+        "criterion": "扩展包全量测试通过：pnpm --filter @wechatsync/extension test。"
+      },
+      {
+        "id": "repo:typecheck",
+        "max": 7,
+        "criterion": "扩展包类型检查通过：pnpm --filter @wechatsync/extension typecheck。"
+      },
+      {
+        "id": "repo:comments",
+        "max": 3,
+        "criterion": "pnpm lint:comments --base <startCommit> 零新增或改动，退出码 0。"
+      },
+      {
+        "id": "repo:doc-links",
+        "max": 3,
+        "criterion": "本次改动或新增的 Markdown 文件中的相对链接全部可解析；无改动视为通过。"
+      }
+    ]
+  },
+  "blind": [
+    {
+      "id": "blind:spec-behavior",
+      "max": 12,
+      "criterion": "规格行为：450ms 出现、140ms 消失、聚焦立即出现且移出仍留到失焦、Esc/点击关闭且同次悬浮不重开、切换触发器无残留延迟隐藏。"
+    },
+    {
+      "id": "blind:position",
+      "max": 8,
+      "criterion": "定位与边界：优先上方、不够翻下方、水平居中并 clamp、滚动/缩放/visualViewport 变化重算、max-width 320px 与视口宽减 24px 取小。"
+    },
+    {
+      "id": "blind:a11y-triggers",
+      "max": 6,
+      "criterion": "无障碍与触发器：保留 aria-label、必要时补 aria-describedby 且与无障碍名相同时不重复、移除原生 title、14 个触发器改为 data-tooltip。"
+    },
+    {
+      "id": "blind:minimal-change",
+      "max": 4,
+      "criterion": "最小改动与可维护性：仅新增必要源码、不新增依赖、不破坏现有组件与样式、代码组织清晰。"
+    }
+  ],
+  "normalization": {
+    "judge_inputs": [
+      "case-<n>.patch：规范化后的 git diff（去 branch、index 行、40/64 位 SHA、run 路径）",
+      "case-<n>.tests.txt：探针与仓库检查的命令、通过/失败摘要与原始输出片段"
+    ],
+    "judge_hidden": [
+      "条件标签、复现编号、随机化顺序、run 目录名、commit SHA"
+    ],
+    "note": "盲评只见任务文本、规范化 diff、探针与检查输出；评分由 lead 汇总，本文件不参与自动计分。"
+  }
+}

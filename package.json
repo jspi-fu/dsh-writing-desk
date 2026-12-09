@@ -9,8 +9,9 @@
   "scripts": {
     "build": "pnpm --filter @jspi-fu/dsh-writing-desk build",
     "watch": "pnpm --filter @jspi-fu/dsh-writing-desk watch",
-    "test": "node --test test/comment-lint.test.js && pnpm -r --if-present test",
+    "test": "node --test test/comment-lint.test.js test/agent-text.test.js && pnpm run lint:docs && pnpm -r --if-present test",
     "lint:comments": "node scripts/comment-lint.mjs",
+    "lint:docs": "node scripts/agent-text-lint.mjs",
     "index": "node scripts/build-index.mjs",
     "dev:extension": "pnpm --filter @wechatsync/extension dev",
     "build:core": "pnpm --filter @wechatsync/core build",

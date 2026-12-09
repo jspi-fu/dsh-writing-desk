@@ -19,3 +19,4 @@ tmp/
 .dsh-verify/
 
 .agents/worktrees/
+eval/.runs/

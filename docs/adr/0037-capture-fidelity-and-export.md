@@ -5,10 +5,10 @@
 ## 决定
 
 - **Defuddle 从 0.14.0 升到 0.19.13，并开启 `standardize: true`。** 0.14 在关闭标准化时会把标题内的锚点当作正文链接输出，`mark`、`del`、`sup`、`sub` 等语义标签也会在提取阶段被压成纯文本。0.19.13 的 `standardizeHeadings` 重建标题、去掉 permalink/anchor，`standardizeContent` 保留脚注、callout 等结构，正好覆盖收录缺口。样本页验证：10 个 h2 全部输出为干净的 `## 标题`，不再带 `](https://…/#…)`。
-- **Markdown 转换补齐 Obsidian 风格语法。** 在 [turndown.ts](../../extension/packages/core/src/lib/turndown.ts) 增加标题锚点清洗、`==高亮==`、`~~删除线~~`、`<sup>/<sub>`、任务列表、脚注、callout、`<details>`、MathML 公式，以及 `colspan`/`rowspan` 表格回退为 HTML 的规则。标题规则同时服务标准 Reader 和没有标准化的微信/选区路径，避免只修一条链路。
-- **收录页复制带 YAML frontmatter。** [buildClipboardMarkdown](../../extension/packages/extension/src/popup/stores/stash.ts) 输出 `title`、`source`、`tags` 三个字段和正文；字符串按 YAML 双引号规则转义，标签输出为块状数组。复制的是当前编辑后的标题、正文和标签，不是重新提取的原页内容。
-- **下载成为收录页的独立动作。** 「收录至工作台」右侧增加复制、下载两个图标按钮，悬浮显示文字提示。下载复用 [ZipDownloadAdapter](../../extension/packages/core/src/adapters/platforms/zip-download.ts)，把当前标题和正文打成 `article.md` 加 `images/` 的压缩包；`STASH_DOWNLOAD` 消息只负责这次本地导出，不再经过投递目标或账号登录检查。
-- **Markdown 压缩包不再是账号。** [adapters/index.ts](../../extension/packages/extension/src/adapters/index.ts) 的 `LOCAL_ONLY_PLATFORM_IDS` 在平台元数据和登录态检查中排除 `zip-download`，但保留适配器注册，供下载按钮按 id 取用。账号页、投递页和平台目标不再显示「Markdown 压缩包」。
+- **Markdown 转换补齐 Obsidian 风格语法。** 在 [turndown.ts](../../browser-extension/packages/core/src/lib/turndown.ts) 增加标题锚点清洗、`==高亮==`、`~~删除线~~`、`<sup>/<sub>`、任务列表、脚注、callout、`<details>`、MathML 公式，以及 `colspan`/`rowspan` 表格回退为 HTML 的规则。标题规则同时服务标准 Reader 和没有标准化的微信/选区路径，避免只修一条链路。
+- **收录页复制带 YAML frontmatter。** [buildClipboardMarkdown](../../browser-extension/packages/extension/src/popup/stores/stash.ts) 输出 `title`、`source`、`tags` 三个字段和正文；字符串按 YAML 双引号规则转义，标签输出为块状数组。复制的是当前编辑后的标题、正文和标签，不是重新提取的原页内容。
+- **下载成为收录页的独立动作。** 「收录至工作台」右侧增加复制、下载两个图标按钮，悬浮显示文字提示。下载复用 [ZipDownloadAdapter](../../browser-extension/packages/core/src/adapters/platforms/zip-download.ts)，把当前标题和正文打成 `article.md` 加 `images/` 的压缩包；`STASH_DOWNLOAD` 消息只负责这次本地导出，不再经过投递目标或账号登录检查。
+- **Markdown 压缩包不再是账号。** [adapters/index.ts](../../browser-extension/packages/extension/src/adapters/index.ts) 的 `LOCAL_ONLY_PLATFORM_IDS` 在平台元数据和登录态检查中排除 `zip-download`，但保留适配器注册，供下载按钮按 id 取用。账号页、投递页和平台目标不再显示「Markdown 压缩包」。
 
 ## 取舍
 

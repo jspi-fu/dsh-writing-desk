@@ -1,0 +1,5 @@
+{
+  "AGENTS.md": 500,
+  "docs/agents/*.md": 950,
+  ".agents/skills/*/SKILL.md": 2650
+}
