@@ -21,6 +21,8 @@ export const conditionRef = (task, hash) => `refs/eval/cond/${task}/${hash}`
 
 const defaultRunsRoot = process.platform === 'win32' ? 'D:\\dsh-eval\\runs' : join(tmpdir(), 'dsh-eval-runs')
 export const runsRoot = resolve(process.env.DSH_EVAL_RUNS || defaultRunsRoot)
+export const metaRoot = join(runsRoot, '_meta')
+export const metaPathFor = runId => join(metaRoot, `${runId}.json`)
 export const newRunId = task => randomBytes(4).toString('hex')
 export const runDir = runId => join(runsRoot, runId)
 export const judgeDir = task => join(runsRoot, `judge-${task}`)

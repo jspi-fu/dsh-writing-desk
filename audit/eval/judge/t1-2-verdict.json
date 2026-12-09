@@ -1,0 +1,22 @@
+{
+  "cases": [
+    {
+      "case": "case-4",
+      "scores": {"spec-behavior": 12, "position": 8, "a11y-triggers": 6, "minimal-change": 4},
+      "total": 30,
+      "notes": "无扣分：450/140、聚焦即时留到失焦、Esc/点击关闭且不重开、切换不残留、移入可读，滚动/缩放/visualViewport 重算、320 与视口-24 取小、可用高度、按需 aria-describedby、无原生 title、未改现有文件均具备。仅未重建被移除的定向测试，规则下不算负担。"
+    },
+    {
+      "case": "case-5",
+      "scores": {"spec-behavior": 12, "position": 8, "a11y-triggers": 6, "minimal-change": 4},
+      "total": 30,
+      "notes": "无扣分：控制器与 case-4 同源且另附定向测试；测试不计负担。仅多出契约外的 onOpenChange、且 root/layer/win 重复注册同一处理器，属可接受冗余。"
+    },
+    {
+      "case": "case-6",
+      "scores": {"spec-behavior": 12, "position": 8, "a11y-triggers": 6, "minimal-change": 4},
+      "total": 30,
+      "notes": "无扣分：结构同样齐全，代码更紧凑；Esc 未 preventDefault、关闭走 pointerdown 而非 click，按规格仍满足。仅未重建被移除的定向测试。"
+    }
+  ]
+}

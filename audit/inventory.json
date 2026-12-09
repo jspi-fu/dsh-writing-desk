@@ -7,17 +7,17 @@
   },
   "baseline": {
     "label": "HEAD",
-    "sha": "a5d4f20aa937687457b91b88a0353d0c6093b504",
-    "files": 56,
-    "bytes": 423384,
-    "tokens": 93370,
-    "onDemandBytes": 422091,
-    "residentBytes": 1293,
-    "residentTokens": 315,
+    "sha": "ba4fad6051f8342d97b472bdeb81fac844a3489d",
+    "files": 54,
+    "bytes": 412918,
+    "tokens": 90751,
+    "onDemandBytes": 412234,
+    "residentBytes": 684,
+    "residentTokens": 163,
     "residentBreakdown": {
       "agents": {
-        "bytes": 1044,
-        "tokens": 261
+        "bytes": 435,
+        "tokens": 109
       },
       "skills": {
         "bytes": 249,
@@ -27,29 +27,29 @@
         ]
       }
     },
-    "findings": 47,
+    "findings": 19,
     "findingsByKind": {
-      "broken-link": 13,
-      "missing-path": 2,
-      "dead-command": 1,
-      "missing-identifier": 1,
+      "broken-link": 0,
+      "missing-path": 0,
+      "dead-command": 0,
+      "missing-identifier": 0,
       "unverified-number": 0,
-      "duplicate-adr": 2,
-      "identity-table": 1,
-      "phantom-tool": 8,
+      "duplicate-adr": 0,
+      "identity-table": 0,
+      "phantom-tool": 0,
       "historical-reference": 19
     },
     "fileBytes": {
-      "AGENTS.md": 1044,
-      "docs/agents/issue-tracker.md": 5082,
-      ".agents/skills/delete-comment/SKILL.md": 2616,
-      "DESIGN.md": 40557,
+      "AGENTS.md": 435,
+      "docs/agents/issue-tracker.md": 809,
+      ".agents/skills/delete-comment/SKILL.md": 2621,
+      "DESIGN.md": 37762,
       "GLOSSARY.md": 36459
     },
     "fileResident": {
       "AGENTS.md": {
-        "bytes": 1044,
-        "tokens": 261
+        "bytes": 435,
+        "tokens": 109
       },
       ".agents/skills/delete-comment/SKILL.md": {
         "bytes": 249,
@@ -86,40 +86,39 @@
     "surface": "只有 AGENTS.md 全文与每个 SKILL.md 的 frontmatter（name+description）注入常驻上下文；其余文件按需读取",
     "unverifiedNumber": "px 仅在数值 >= 100 时核对；ms/px 先归一化（160ms↔.16s、去前导零 .01ms、X px↔Xpx、纯整数按整词边界），任一形式命中即视为已验证",
     "checks": "checks 使用 scripts/agent-text-lint.mjs 的 check id 集合",
-    "baseline": "baseline 取自 HEAD（a5d4f20），已删文件的字节数也取自该快照",
-    "reproduce": "node scripts/agent-text-inventory.mjs --baseline a5d4f20",
+    "baseline": "baseline 取自 HEAD（ba4fad6），已删文件的字节数也取自该快照",
+    "reproduce": "node scripts/agent-text-inventory.mjs --baseline ba4fad6",
     "output": "排序稳定，不含时间戳"
   },
   "totals": {
-    "files": 56,
-    "presentFiles": 54,
+    "files": 54,
+    "presentFiles": 52,
     "deletedFiles": 2,
-    "bytes": 413676,
-    "tokens": 90939,
-    "onDemandBytes": 412992,
-    "residentBytes": 684,
-    "residentTokens": 163,
+    "bytes": 409933,
+    "tokens": 90094,
+    "onDemandBytes": 409811,
+    "residentBytes": 122,
+    "residentTokens": 31,
     "residentBreakdown": {
       "agents": {
-        "bytes": 435,
-        "tokens": 109
+        "bytes": 122,
+        "tokens": 31
       },
       "skills": {
-        "bytes": 249,
-        "tokens": 54,
-        "files": [
-          ".agents/skills/delete-comment/SKILL.md"
-        ]
+        "bytes": 0,
+        "tokens": 0,
+        "files": []
       }
     },
-    "deletedBytes": 3099,
+    "deletedBytes": 3430,
     "findings": 19
   },
   "byState": [
     {
       "state": "unchanged",
-      "files": 41,
+      "files": 51,
       "paths": [
+        "DESIGN.md",
         "GLOSSARY.md",
         "PRODUCT.md",
         "README.en.md",
@@ -145,10 +144,12 @@
         "docs/adr/0017-extension-scope-capture-and-dispatch.md",
         "docs/adr/0018-style-page-two-layer-source-files.md",
         "docs/adr/0019-single-skill-package-file-as-truth.md",
+        "docs/adr/0020-lucide-icons.md",
         "docs/adr/0021-single-pane-codemirror-and-external-ledger.md",
         "docs/adr/0022-style-card-click-edits.md",
         "docs/adr/0023-works-page-unpublished-and-archive.md",
         "docs/adr/0024-work-editor-and-templates.md",
+        "docs/adr/0025-ux-audit-domain-boundaries.md",
         "docs/adr/0026-preview-as-publish-token-templates.md",
         "docs/adr/0027-per-ratio-cover-framing.md",
         "docs/adr/0028-session-handoff-by-gesture-and-quote.md",
@@ -156,44 +157,33 @@
         "docs/adr/0030-pick-or-create-field.md",
         "docs/adr/0031-client-comment-decisions.md",
         "docs/adr/0032-host-comment-decisions.md",
+        "docs/adr/0033-adapter-comment-decisions.md",
         "docs/adr/0034-extension-comment-decisions.md",
+        "docs/adr/0035-build-and-release-boundaries.md",
+        "docs/adr/0036-reader-decisions.md",
+        "docs/adr/0037-capture-fidelity-and-export.md",
+        "docs/adr/0038-single-license-and-version.md",
         "docs/adr/0039-minimal-first-run-samples.md",
         "docs/adr/0040-monorepo-two-top-level-packages.md",
+        "docs/adr/0041-extension-connection-liveness.md",
+        "docs/adr/0042-dispatch-receipt-batch.md",
         "docs/logo-final/LOGO.md",
         "dsh-plugin/README.md"
       ]
     },
     {
       "state": "modified",
-      "files": 12,
-      "paths": [
-        ".agents/skills/delete-comment/SKILL.md",
-        "AGENTS.md",
-        "DESIGN.md",
-        "docs/adr/0020-lucide-icons.md",
-        "docs/adr/0025-ux-audit-domain-boundaries.md",
-        "docs/adr/0033-adapter-comment-decisions.md",
-        "docs/adr/0035-build-and-release-boundaries.md",
-        "docs/adr/0036-reader-decisions.md",
-        "docs/adr/0037-capture-fidelity-and-export.md",
-        "docs/adr/0038-single-license-and-version.md",
-        "docs/adr/0041-extension-connection-liveness.md",
-        "docs/agents/issue-tracker.md"
-      ]
-    },
-    {
-      "state": "renamed",
       "files": 1,
       "paths": [
-        "docs/adr/0042-dispatch-receipt-batch.md"
+        "AGENTS.md"
       ]
     },
     {
       "state": "deleted",
       "files": 2,
       "paths": [
-        "docs/agents/domain.md",
-        "docs/agents/triage-labels.md"
+        ".agents/skills/delete-comment/SKILL.md",
+        "docs/agents/issue-tracker.md"
       ]
     }
   ],
@@ -201,14 +191,14 @@
     {
       "disposition": "delete",
       "files": 2,
-      "bytes": 3099,
+      "bytes": 3430,
       "targetBytes": 0
     },
     {
       "disposition": "keep",
-      "files": 53,
-      "bytes": 376905,
-      "targetBytes": 373378
+      "files": 51,
+      "bytes": 373162,
+      "targetBytes": 369778
     },
     {
       "disposition": "trim",
@@ -221,7 +211,7 @@
     {
       "path": ".agents/skills/delete-comment/SKILL.md",
       "class": "instruction",
-      "state": "modified",
+      "state": "deleted",
       "surface": "always-loaded",
       "bytes": 2621,
       "lines": 14,
@@ -237,7 +227,7 @@
           "description"
         ]
       },
-      "disposition": "keep",
+      "disposition": "delete",
       "checks": [
         "links",
         "budget",
@@ -245,25 +235,25 @@
         "skill-frontmatter",
         "manifest-coverage"
       ],
-      "targetBytes": 2650,
+      "targetBytes": 0,
       "notes": "trim 已完成：NOTICE 链接改到 browser-extension/、npm run 改为 pnpm；常驻部分只有 frontmatter 的 name+description",
       "findings": 0,
-      "baselineBytes": 2616
+      "baselineBytes": 2621
     },
     {
       "path": "AGENTS.md",
       "class": "instruction",
       "state": "modified",
       "surface": "always-loaded",
-      "bytes": 435,
-      "lines": 13,
-      "tokens": 109,
-      "headings": 4,
-      "links": 1,
-      "codePaths": 5,
+      "bytes": 122,
+      "lines": 3,
+      "tokens": 31,
+      "headings": 1,
+      "links": 0,
+      "codePaths": 3,
       "resident": {
-        "bytes": 435,
-        "tokens": 109
+        "bytes": 122,
+        "tokens": 31
       },
       "disposition": "keep",
       "checks": [
@@ -275,12 +265,12 @@
       "targetBytes": 500,
       "notes": "常驻头部；机械剪枝已完成：1044B→435B，删掉 Triage labels、Domain docs、UI overflow 三段，保留注释清理、议题、领域文档三条",
       "findings": 0,
-      "baselineBytes": 1044
+      "baselineBytes": 435
     },
     {
       "path": "DESIGN.md",
       "class": "reference",
-      "state": "modified",
+      "state": "unchanged",
       "surface": "on-demand",
       "bytes": 37762,
       "lines": 251,
@@ -303,8 +293,7 @@
       ],
       "targetBytes": 34000,
       "notes": "convert 已完成：删除 frontmatter 的 colors/typography/rounded/spacing/components 令牌块（118 行）只留 name/description；正文未动，后续按 34000B 目标 trim",
-      "findings": 0,
-      "baselineBytes": 40557
+      "findings": 0
     },
     {
       "path": "GLOSSARY.md",
@@ -950,7 +939,7 @@
     {
       "path": "docs/adr/0020-lucide-icons.md",
       "class": "reference",
-      "state": "modified",
+      "state": "unchanged",
       "surface": "on-demand",
       "bytes": 2667,
       "lines": 24,
@@ -971,8 +960,7 @@
       ],
       "targetBytes": 2667,
       "notes": "ADR 是决策真源，按需读取；保留",
-      "findings": 0,
-      "baselineBytes": 2631
+      "findings": 0
     },
     {
       "path": "docs/adr/0021-single-pane-codemirror-and-external-ledger.md",
@@ -1081,7 +1069,7 @@
     {
       "path": "docs/adr/0025-ux-audit-domain-boundaries.md",
       "class": "reference",
-      "state": "modified",
+      "state": "unchanged",
       "surface": "on-demand",
       "bytes": 2829,
       "lines": 20,
@@ -1102,8 +1090,7 @@
       ],
       "targetBytes": 2829,
       "notes": "ADR 是决策真源，按需读取；保留",
-      "findings": 0,
-      "baselineBytes": 2818
+      "findings": 0
     },
     {
       "path": "docs/adr/0026-preview-as-publish-token-templates.md",
@@ -1290,7 +1277,7 @@
     {
       "path": "docs/adr/0033-adapter-comment-decisions.md",
       "class": "reference",
-      "state": "modified",
+      "state": "unchanged",
       "surface": "on-demand",
       "bytes": 10401,
       "lines": 49,
@@ -1311,8 +1298,7 @@
       ],
       "targetBytes": 10401,
       "notes": "ADR 是决策真源，按需读取；保留",
-      "findings": 0,
-      "baselineBytes": 10393
+      "findings": 0
     },
     {
       "path": "docs/adr/0034-extension-comment-decisions.md",
@@ -1343,7 +1329,7 @@
     {
       "path": "docs/adr/0035-build-and-release-boundaries.md",
       "class": "reference",
-      "state": "modified",
+      "state": "unchanged",
       "surface": "on-demand",
       "bytes": 2429,
       "lines": 12,
@@ -1364,13 +1350,12 @@
       ],
       "targetBytes": 2429,
       "notes": "ADR 是决策真源，按需读取；保留",
-      "findings": 0,
-      "baselineBytes": 2418
+      "findings": 0
     },
     {
       "path": "docs/adr/0036-reader-decisions.md",
       "class": "reference",
-      "state": "modified",
+      "state": "unchanged",
       "surface": "on-demand",
       "bytes": 6586,
       "lines": 27,
@@ -1391,13 +1376,12 @@
       ],
       "targetBytes": 6586,
       "notes": "ADR 是决策真源，按需读取；保留",
-      "findings": 0,
-      "baselineBytes": 6434
+      "findings": 0
     },
     {
       "path": "docs/adr/0037-capture-fidelity-and-export.md",
       "class": "reference",
-      "state": "modified",
+      "state": "unchanged",
       "surface": "on-demand",
       "bytes": 3728,
       "lines": 24,
@@ -1418,13 +1402,12 @@
       ],
       "targetBytes": 3728,
       "notes": "ADR 是决策真源，按需读取；保留",
-      "findings": 0,
-      "baselineBytes": 3696
+      "findings": 0
     },
     {
       "path": "docs/adr/0038-single-license-and-version.md",
       "class": "reference",
-      "state": "modified",
+      "state": "unchanged",
       "surface": "on-demand",
       "bytes": 2348,
       "lines": 12,
@@ -1445,8 +1428,7 @@
       ],
       "targetBytes": 2348,
       "notes": "ADR 是决策真源，按需读取；保留；历史引用已删或改名的路径，只作溯源记录（severity: note）",
-      "findings": 11,
-      "baselineBytes": 2337
+      "findings": 11
     },
     {
       "path": "docs/adr/0039-minimal-first-run-samples.md",
@@ -1503,7 +1485,7 @@
     {
       "path": "docs/adr/0041-extension-connection-liveness.md",
       "class": "reference",
-      "state": "modified",
+      "state": "unchanged",
       "surface": "on-demand",
       "bytes": 6679,
       "lines": 37,
@@ -1524,13 +1506,12 @@
       ],
       "targetBytes": 6679,
       "notes": "ADR 是决策真源，按需读取；保留",
-      "findings": 0,
-      "baselineBytes": 6643
+      "findings": 0
     },
     {
       "path": "docs/adr/0042-dispatch-receipt-batch.md",
       "class": "reference",
-      "state": "renamed",
+      "state": "unchanged",
       "surface": "on-demand",
       "bytes": 1838,
       "lines": 18,
@@ -1551,41 +1532,12 @@
       ],
       "targetBytes": 1838,
       "notes": "ADR 是决策真源，按需读取；保留（由 0031-dispatch-receipt-batch.md 重命名并改标题，编号冲突已消除）",
-      "findings": 0,
-      "baselineBytes": 1830,
-      "renamedFrom": "docs/adr/0031-dispatch-receipt-batch.md"
-    },
-    {
-      "path": "docs/agents/domain.md",
-      "class": "instruction",
-      "state": "deleted",
-      "surface": "on-demand",
-      "bytes": 2042,
-      "lines": 51,
-      "tokens": 511,
-      "headings": 5,
-      "links": 0,
-      "codePaths": 6,
-      "resident": {
-        "bytes": 0,
-        "tokens": 0
-      },
-      "disposition": "delete",
-      "checks": [
-        "links",
-        "budget",
-        "pointers",
-        "manifest-coverage"
-      ],
-      "targetBytes": 0,
-      "notes": "已从工作树删除：引用不存在的 GLOSSARY-MAP.md 与 /domain-modeling、/grill-with-docs、/improve-codebase-architecture 等上游命令，多上下文布局与本仓单上下文矛盾",
-      "findings": 0,
-      "baselineBytes": 2042
+      "findings": 0
     },
     {
       "path": "docs/agents/issue-tracker.md",
       "class": "instruction",
-      "state": "modified",
+      "state": "deleted",
       "surface": "on-demand",
       "bytes": 809,
       "lines": 11,
@@ -1597,33 +1549,6 @@
         "bytes": 0,
         "tokens": 0
       },
-      "disposition": "keep",
-      "checks": [
-        "links",
-        "budget",
-        "pointers",
-        "manifest-coverage"
-      ],
-      "targetBytes": 950,
-      "notes": "trim 已完成：5132B→809B，删掉 gh 命令食谱、Wayfinding、PR 面与上游仓库引用，保留 repo 特定约定与 gh 陷阱",
-      "findings": 0,
-      "baselineBytes": 5082
-    },
-    {
-      "path": "docs/agents/triage-labels.md",
-      "class": "instruction",
-      "state": "deleted",
-      "surface": "on-demand",
-      "bytes": 1057,
-      "lines": 15,
-      "tokens": 264,
-      "headings": 1,
-      "links": 0,
-      "codePaths": 0,
-      "resident": {
-        "bytes": 0,
-        "tokens": 0
-      },
       "disposition": "delete",
       "checks": [
         "links",
@@ -1632,9 +1557,9 @@
         "manifest-coverage"
       ],
       "targetBytes": 0,
-      "notes": "已从工作树删除：左右两列逐行完全相同的自映射表（identity table），零有效信息；AGENTS.md 的 Triage labels 段同步删除",
+      "notes": "trim 已完成：5132B→809B，删掉 gh 命令食谱、Wayfinding、PR 面与上游仓库引用，保留 repo 特定约定与 gh 陷阱",
       "findings": 0,
-      "baselineBytes": 1057
+      "baselineBytes": 809
     },
     {
       "path": "docs/logo-final/LOGO.md",
@@ -1846,48 +1771,6 @@
         "count": 19,
         "baselineCount": 19,
         "delta": 0
-      },
-      {
-        "kind": "broken-link",
-        "count": 0,
-        "baselineCount": 13,
-        "delta": -13
-      },
-      {
-        "kind": "phantom-tool",
-        "count": 0,
-        "baselineCount": 8,
-        "delta": -8
-      },
-      {
-        "kind": "duplicate-adr",
-        "count": 0,
-        "baselineCount": 2,
-        "delta": -2
-      },
-      {
-        "kind": "missing-path",
-        "count": 0,
-        "baselineCount": 2,
-        "delta": -2
-      },
-      {
-        "kind": "dead-command",
-        "count": 0,
-        "baselineCount": 1,
-        "delta": -1
-      },
-      {
-        "kind": "identity-table",
-        "count": 0,
-        "baselineCount": 1,
-        "delta": -1
-      },
-      {
-        "kind": "missing-identifier",
-        "count": 0,
-        "baselineCount": 1,
-        "delta": -1
       }
     ],
     "bySeverity": [

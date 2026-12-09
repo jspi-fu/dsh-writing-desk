@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { zstdDecompressSync } from 'node:zlib'
-import { conditionsRoot, runsRoot } from './lib/paths.mjs'
+import { conditionsRoot, metaPathFor, runsRoot } from './lib/paths.mjs'
 import { blobOf, git } from './lib/git.mjs'
 import { readJson, writeJson } from './lib/util.mjs'
 import { readCondition } from './lib/condition.mjs'
@@ -128,7 +128,8 @@ function main() {
   const { values } = parseArgs({ options: { run: { type: 'string' }, sessions: { type: 'string' } } })
   if (!values.run) throw new Error('missing --run <runDir>')
   const runPath = resolve(runsRoot, values.run)
-  const meta = readJson(join(runPath, 'META.json'))
+  const metaSource = existsSync(metaPathFor(values.run)) ? metaPathFor(values.run) : join(runPath, 'META.json')
+  const meta = readJson(metaSource)
   const worktree = meta.worktree ?? runPath
   if (!existsSync(worktree)) throw new Error(`missing worktree: ${worktree}`)
   const root = values.sessions ? resolve(values.sessions) : defaultSessionsRoot
@@ -142,11 +143,17 @@ function main() {
     const decoded = decodeSession(file)
     const first = decoded.records.find(record => record.type === 'session')
     if (!first) continue
-    const cwd = normalizePath(first.cwd ?? '')
-    if (!cwd || !(cwd === runPrefix || cwd.startsWith(`${runPrefix}/`))) continue
+    const recordedCwds = [
+      first.cwd,
+      ...decoded.records.filter(record => record.type === 'working-directory/change').map(record => record.data?.cwd)
+    ]
+    const matchedCwd = recordedCwds
+      .map(value => normalizePath(value ?? ''))
+      .find(value => value && (value === runPrefix || value.startsWith(`${runPrefix}/`)))
+    if (!matchedCwd) continue
     const session = {
       id: first.id ?? null,
-      cwd: first.cwd ?? null,
+      cwd: matchedCwd,
       file,
       records: decoded.records.length,
       unreadable: decoded.unreadable,

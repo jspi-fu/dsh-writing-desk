@@ -24,7 +24,7 @@
       "class": "instruction",
       "surface": "always-loaded",
       "bytes": 2621,
-      "disposition": "keep",
+      "disposition": "delete",
       "checks": [
         "links",
         "budget",
@@ -32,14 +32,14 @@
         "skill-frontmatter",
         "manifest-coverage"
       ],
-      "targetBytes": 2650,
+      "targetBytes": 0,
       "notes": "trim 已完成：NOTICE 链接改到 browser-extension/、npm run 改为 pnpm；常驻部分只有 frontmatter 的 name+description"
     },
     {
       "path": "AGENTS.md",
       "class": "instruction",
       "surface": "always-loaded",
-      "bytes": 435,
+      "bytes": 122,
       "disposition": "keep",
       "checks": [
         "links",
@@ -779,40 +779,10 @@
       "notes": "ADR 是决策真源，按需读取；保留（由 0031-dispatch-receipt-batch.md 重命名并改标题，编号冲突已消除）"
     },
     {
-      "path": "docs/agents/domain.md",
-      "class": "instruction",
-      "surface": "on-demand",
-      "bytes": 2042,
-      "disposition": "delete",
-      "checks": [
-        "links",
-        "budget",
-        "pointers",
-        "manifest-coverage"
-      ],
-      "targetBytes": 0,
-      "notes": "已从工作树删除：引用不存在的 GLOSSARY-MAP.md 与 /domain-modeling、/grill-with-docs、/improve-codebase-architecture 等上游命令，多上下文布局与本仓单上下文矛盾"
-    },
-    {
       "path": "docs/agents/issue-tracker.md",
       "class": "instruction",
       "surface": "on-demand",
       "bytes": 809,
-      "disposition": "keep",
-      "checks": [
-        "links",
-        "budget",
-        "pointers",
-        "manifest-coverage"
-      ],
-      "targetBytes": 950,
-      "notes": "trim 已完成：5132B→809B，删掉 gh 命令食谱、Wayfinding、PR 面与上游仓库引用，保留 repo 特定约定与 gh 陷阱"
-    },
-    {
-      "path": "docs/agents/triage-labels.md",
-      "class": "instruction",
-      "surface": "on-demand",
-      "bytes": 1057,
       "disposition": "delete",
       "checks": [
         "links",
@@ -821,7 +791,7 @@
         "manifest-coverage"
       ],
       "targetBytes": 0,
-      "notes": "已从工作树删除：左右两列逐行完全相同的自映射表（identity table），零有效信息；AGENTS.md 的 Triage labels 段同步删除"
+      "notes": "trim 已完成：5132B→809B，删掉 gh 命令食谱、Wayfinding、PR 面与上游仓库引用，保留 repo 特定约定与 gh 陷阱"
     },
     {
       "path": "docs/logo-final/LOGO.md",

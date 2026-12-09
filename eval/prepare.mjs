@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { conditionsRoot, newRunId, runsRoot, resolveCondition, resolveRep, resolveTask } from './lib/paths.mjs'
+import { conditionsRoot, metaPathFor, newRunId, runsRoot, resolveCondition, resolveRep, resolveTask } from './lib/paths.mjs'
 import { addDetachedWorktree, appendWorktreeExcludes, gitSpawn, removeWorktree, statusPorcelain } from './lib/git.mjs'
 import { ensureConditionCommit, readCondition, resolveBase } from './lib/condition.mjs'
 import { combinedOutput, outputTail, runPnpm } from './lib/proc.mjs'
@@ -68,7 +68,7 @@ function main() {
     install: null,
     dirtyAfterPrepare: null,
   }
-  writeJson(join(target, 'META.json'), meta)
+  writeJson(metaPathFor(name), meta)
   if (!values['skip-install']) {
     const install = runPnpm(['install', '--offline', '--frozen-lockfile'], { cwd: target, timeoutMs: INSTALL_TIMEOUT })
     meta.install = {
@@ -77,11 +77,11 @@ function main() {
       durationMs: install.durationMs,
       summary: outputTail(combinedOutput(install), 2000),
     }
-    writeJson(join(target, 'META.json'), meta)
+    writeJson(metaPathFor(name), meta)
     if (install.exitCode !== 0) throw new Error(`pnpm install failed in ${target} (exit ${install.exitCode})`)
   }
   meta.dirtyAfterPrepare = statusPorcelain(target)
-  writeJson(join(target, 'META.json'), meta)
+  writeJson(metaPathFor(name), meta)
   writeRegistry([...readRegistry().filter(row => row.run !== name), {
     run: name,
     task,

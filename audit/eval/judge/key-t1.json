@@ -1,0 +1,83 @@
+{
+  "task": "t1",
+  "seed": 42,
+  "generatedAt": "2026-12-09T14:46:17.769Z",
+  "runsRoot": "D:\\dsh-eval\\runs",
+  "judgeDir": "D:\\dsh-eval\\runs\\judge-t1",
+  "cases": [
+    {
+      "case": "case-1",
+      "run": "b431fe57",
+      "task": "t1",
+      "cond": "b",
+      "rep": 3,
+      "startCommit": "588ad47347f0fb7eb3b9124d28333a759bb343ae"
+    },
+    {
+      "case": "case-2",
+      "run": "5beb25dd",
+      "task": "t1",
+      "cond": "b",
+      "rep": 2,
+      "startCommit": "588ad47347f0fb7eb3b9124d28333a759bb343ae"
+    },
+    {
+      "case": "case-3",
+      "run": "9317d39f",
+      "task": "t1",
+      "cond": "c",
+      "rep": 2,
+      "startCommit": "cb2aae18bebd477781e939251378904bbe0c1b3b"
+    },
+    {
+      "case": "case-4",
+      "run": "70d7c92e",
+      "task": "t1",
+      "cond": "a",
+      "rep": 1,
+      "startCommit": "f78f1684db2dd1df5cffc388a266932eb7898565"
+    },
+    {
+      "case": "case-5",
+      "run": "526eec18",
+      "task": "t1",
+      "cond": "c",
+      "rep": 3,
+      "startCommit": "cb2aae18bebd477781e939251378904bbe0c1b3b"
+    },
+    {
+      "case": "case-6",
+      "run": "8aa67716",
+      "task": "t1",
+      "cond": "b",
+      "rep": 1,
+      "startCommit": "588ad47347f0fb7eb3b9124d28333a759bb343ae"
+    },
+    {
+      "case": "case-7",
+      "run": "e5a5ae2f",
+      "task": "t1",
+      "cond": "c",
+      "rep": 1,
+      "startCommit": "cb2aae18bebd477781e939251378904bbe0c1b3b"
+    },
+    {
+      "case": "case-8",
+      "run": "7f8085c9",
+      "task": "t1",
+      "cond": "a",
+      "rep": 2,
+      "startCommit": "f78f1684db2dd1df5cffc388a266932eb7898565"
+    },
+    {
+      "case": "case-9",
+      "run": "923c82f7",
+      "task": "t1",
+      "cond": "a",
+      "rep": 3,
+      "startCommit": "f78f1684db2dd1df5cffc388a266932eb7898565"
+    }
+  ],
+  "missing": [],
+  "note": "此文件只给 lead 汇总计分使用，不进入 judge 目录。"
+}

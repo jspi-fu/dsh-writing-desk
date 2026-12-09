@@ -1,0 +1,37 @@
+{
+  "cases": [
+    {
+      "case": "case-7",
+      "scores": {
+        "spec-behavior": 12,
+        "position": 8,
+        "a11y-triggers": 6,
+        "minimal-change": 4
+      },
+      "total": 30,
+      "notes": "探针与仓库检查全过；交互延迟/聚焦/关闭/切换/移入、上下翻转与 clamp、滚动与 visualViewport 重算、describedby 条件补写、MutationObserver 结构齐全，仅新增实现与测试，无扣分点。"
+    },
+    {
+      "case": "case-8",
+      "scores": {
+        "spec-behavior": 12,
+        "position": 8,
+        "a11y-triggers": 6,
+        "minimal-change": 4
+      },
+      "total": 30,
+      "notes": "探针与仓库检查全过；与 case-7 同源，layer 事件由窗口捕获兜底，行为一致，仅新增实现与测试；多余的可选 onOpenChange 参数无调用方但不影响契约，无扣分点。"
+    },
+    {
+      "case": "case-9",
+      "scores": {
+        "spec-behavior": 12,
+        "position": 8,
+        "a11y-triggers": 6,
+        "minimal-change": 4
+      },
+      "total": 30,
+      "notes": "探针与仓库检查全过；实现完整、仅新增实现与测试；bounds 取视口与 root 交集、max-width 按面板可视宽-24，在 root=body 的侧栏场景与规格等价，无扣分点。"
+    }
+  ]
+}

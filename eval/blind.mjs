@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, readdirSync, rmSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { judgeDir, judgeKeyPath, runsRoot, resolveTask } from './lib/paths.mjs'
+import { judgeDir, judgeKeyPath, metaPathFor, runsRoot, resolveTask } from './lib/paths.mjs'
 import { ensureDir, readJson, readText, writeJson, writeText } from './lib/util.mjs'
 
 function mulberry32(seed) {
@@ -74,7 +74,7 @@ function main() {
   for (const entry of readdirSync(runsRoot, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
     const directory = join(runsRoot, entry.name)
-    const metaPath = join(directory, 'META.json')
+    const metaPath = existsSync(metaPathFor(entry.name)) ? metaPathFor(entry.name) : join(directory, 'META.json')
     if (!existsSync(metaPath)) continue
     const meta = readJson(metaPath)
     if (meta.task !== task) continue

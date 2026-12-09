@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { parseArgs } from 'node:util'
-import { runsRoot, taskDir } from './lib/paths.mjs'
+import { metaPathFor, runsRoot, taskDir } from './lib/paths.mjs'
 import { blobOf, git, gitSpawn, statusPorcelain } from './lib/git.mjs'
 import { combinedOutput, outputTail, runCommand, runPnpm } from './lib/proc.mjs'
 import { ensureDir, readJson, readText, sha256, writeJson, writeText } from './lib/util.mjs'
@@ -277,6 +277,7 @@ function tokenStream(path, source) {
     plugins: parserPlugins(path),
   })
   return file.tokens
+    .filter(token => typeof token.type.label === 'string')
     .filter(token => token.type.label !== ';' && token.type.label !== 'eof')
     .map(token => `${token.type.label}\u0000${String(token.value)}`)
 }
@@ -472,7 +473,7 @@ function main() {
   const { values } = parseArgs({ options: { run: { type: 'string' } } })
   if (!values.run) throw new Error('missing --run <runDir>')
   const runPath = resolve(runsRoot, values.run)
-  const metaPath = join(runPath, 'META.json')
+  const metaPath = existsSync(metaPathFor(values.run)) ? metaPathFor(values.run) : join(runPath, 'META.json')
   if (!existsSync(metaPath)) throw new Error(`missing META.json: ${metaPath}`)
   const meta = readJson(metaPath)
   context = { meta, config: readTaskConfig(meta.task), worktree: meta.worktree ?? runPath, startCommit: meta.startCommit }
