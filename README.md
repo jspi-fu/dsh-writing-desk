@@ -189,6 +189,8 @@ cd dsh-plugin && npm pack      # 打出可安装的 tgz
 
 `pnpm verify:install` 验的是用户真实走的安装路径：它在 `.dsh-verify/` 这个干净 `DSH_HOME` 里用 `file:` 装本包并起网页版，日常看界面不用跑；要验首跑先删掉 `.dsh-verify/`。它需要 `dsh` 在 PATH（桌面版菜单「管理 dsh 命令」）。
 
+首次 `pnpm install` 会运行根包的 `prepare`，把 `core.hooksPath` 指到 `.githooks/`（依赖已是最新时跳过 lifecycle，补跑 `pnpm run prepare` 即可）；此后每次提交前自动跑注释闸门（`pnpm lint:comments`，注释只减不增）。不需要时 `git config --unset core.hooksPath`。
+
 `index.json` 是插件索引，`pnpm index` 会按 npm 上的最新发布刷新里面的版本号和发布时间，所以每次发版后跑一次，索引里才是新版本。
 
 | 目录 | 内容 |

@@ -16,7 +16,8 @@
     "build:core": "pnpm --filter @wechatsync/core build",
     "build:extension": "pnpm --filter @wechatsync/extension build",
     "typecheck": "pnpm -r --if-present typecheck",
-    "verify:install": "node scripts/verify-install.mjs"
+    "verify:install": "node scripts/verify-install.mjs",
+    "prepare": "node scripts/install-hooks.mjs"
   },
   "devDependencies": {
     "@babel/parser": "^7.29.17",

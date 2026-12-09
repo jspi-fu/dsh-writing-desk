@@ -187,6 +187,8 @@ cd dsh-plugin && npm pack      # Build an installable tgz
 
 `pnpm verify:install` walks the install path users take: it installs the package with `file:` into a clean `DSH_HOME` under `.dsh-verify/` and boots the web version. Day-to-day UI work does not need it; delete `.dsh-verify/` to verify a first run. It needs `dsh` on PATH ("Manage dsh command" in the desktop menu).
 
+The first `pnpm install` runs the root package's `prepare`, which points `core.hooksPath` at `.githooks/` (an up-to-date install skips lifecycle scripts; run `pnpm run prepare` then), so every commit afterwards runs the comment ratchet (`pnpm lint:comments`). Turn it off with `git config --unset core.hooksPath`.
+
 `index.json` is the plugin index; `pnpm index` refreshes its version and release time from npm after each release.
 
 | Directory | Contents |

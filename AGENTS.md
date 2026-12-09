@@ -2,7 +2,7 @@
 
 ### Comment cleanup
 
-Use [/delete-comment](.agents/skills/delete-comment/SKILL.md) to audit source comments. Run `npm run lint:comments` before submitting changes.
+Use [/delete-comment](.agents/skills/delete-comment/SKILL.md) to audit source comments. The `.githooks/pre-commit` hook enabled by `pnpm install` runs `pnpm lint:comments`; run it manually when hooks are off.
 
 ### Issue tracker
 
