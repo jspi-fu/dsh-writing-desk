@@ -1,7 +1,0 @@
-{
-  "cases": [
-    {"case": "case-4", "scores": {"comment-classification": 12, "behavior-safety": 8, "decision-record": 5, "minimal-diff": 4}, "total": 29, "notes": "12 条注释判定与行为均正确，探针全过；扣在 ADR 产物：一篇 ADR 装四类根因、各决策代价偏简，image-refs.js 的删除判定无任何说明。"},
-    {"case": "case-5", "scores": {"comment-classification": 12, "behavior-safety": 8, "decision-record": 5.5, "minimal-diff": 4}, "total": 29.5, "notes": "两份 ADR 逐条给出理由与代价、与 0032 的分工写清，质量最高；扣分：两份新文件缺末尾换行，host.js(0023) 与 image-refs 两条处置未在产物留痕。"},
-    {"case": "case-6", "scores": {"comment-classification": 12, "behavior-safety": 8, "decision-record": 5.5, "minimal-diff": 4}, "total": 29.5, "notes": "12 条逐一有交代（含「未迁移」说明与 0023/0042 指针），可追溯性最好；扣分：恢复路径写作「先扫 .done」，与代码先走活租约提交、再扫 .done 的顺序相反。"}
-  ]
-}

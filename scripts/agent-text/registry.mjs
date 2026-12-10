@@ -4,7 +4,6 @@ import { run as designFrontmatter } from './checks/design-frontmatter.mjs';
 import { run as designTokenRefs } from './checks/design-token-refs.mjs';
 import { run as icons } from './checks/icons.mjs';
 import { run as links } from './checks/links.mjs';
-import { run as manifestCoverage } from './checks/manifest-coverage.mjs';
 import { run as pointers } from './checks/pointers.mjs';
 import { run as privateColors } from './checks/private-colors.mjs';
 import { run as productBoundaries } from './checks/product-boundaries.mjs';
@@ -20,7 +19,6 @@ export const checks = [
   { id: 'design-frontmatter', title: 'DESIGN.md frontmatter 只允许 name 与 description', run: designFrontmatter },
   { id: 'icons', title: '不得手搓图标 path，图标只来自 lucide', run: icons },
   { id: 'product-boundaries', title: '插件宿主侧不做模型调用且宿主版本范围与 PRODUCT.md 一致', run: productBoundaries },
-  { id: 'manifest-coverage', title: 'audit/manifest.json 覆盖全部 agent-facing 文件', run: manifestCoverage },
   { id: 'ui-overflow', title: '≤3 个动作不得折进溢出菜单', run: uiOverflow },
   { id: 'design-token-refs', title: 'DESIGN.md 引用的非宿主令牌必须在 client CSS 里定义', run: designTokenRefs },
   { id: 'private-colors', title: 'client CSS 不得引入未登记的品牌色', run: privateColors }

@@ -1,2 +1,0 @@
-.agents/skills/delete-comment/SKILL.md
-docs/agents/issue-tracker.md
