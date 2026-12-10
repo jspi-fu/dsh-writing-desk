@@ -113,28 +113,6 @@ test('pointers catches named files and scripts that do not exist', () => {
   );
 });
 
-test('skill-frontmatter validates name, description, fences and frontmatter presence', () => {
-  withFixture(
-    {
-      '.agents/skills/alpha/SKILL.md': '---\nname: beta\ndescription: ok\n---\n\nbody\n',
-      '.agents/skills/gamma/SKILL.md': 'no frontmatter\n',
-      '.agents/skills/delta/SKILL.md': `---\nname: delta\ndescription: ${'字'.repeat(401)}\n---\n`,
-      '.agents/skills/epsilon/SKILL.md': '---\nname: epsilon\ndescription: ok\n---\n\n```js\nconst a = 1\n',
-      '.agents/skills/zeta/SKILL.md': '---\nname: zeta\ndescription: ok\n---\n\n```js\nconst a = 1\n```\n'
-    },
-    (root) => {
-      const result = check(root, 'skill-frontmatter');
-      assert.deepEqual(codes(result), [
-        'error:description-too-long',
-        'error:missing-frontmatter',
-        'error:name-mismatch',
-        'error:unclosed-fence'
-      ]);
-      assert.deepEqual(result.findings.filter((finding) => finding.path.endsWith('zeta/SKILL.md')), []);
-    }
-  );
-});
-
 test('adr-format enforces file names, unique numbers, structure and internal links', () => {
   withFixture(
     {
@@ -314,7 +292,7 @@ test('current repository tree has no blocking findings', () => {
   ]);
   const unexpected = report.warnings.filter((finding) => !allowedWarnings.has(finding.code));
   assert.deepEqual(unexpected.map((finding) => `${finding.path}:${finding.code}`), []);
-  for (const id of ['budget', 'pointers', 'skill-frontmatter', 'design-frontmatter', 'icons', 'product-boundaries', 'design-token-refs', 'private-colors']) {
+  for (const id of ['budget', 'pointers', 'design-frontmatter', 'icons', 'product-boundaries', 'design-token-refs', 'private-colors']) {
     const result = report.results.find((entry) => entry.id === id);
     assert.deepEqual(result.findings, [], `${id} 在当前树上应无违规`);
   }

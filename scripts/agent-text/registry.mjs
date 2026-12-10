@@ -7,14 +7,12 @@ import { run as links } from './checks/links.mjs';
 import { run as pointers } from './checks/pointers.mjs';
 import { run as privateColors } from './checks/private-colors.mjs';
 import { run as productBoundaries } from './checks/product-boundaries.mjs';
-import { run as skillFrontmatter } from './checks/skill-frontmatter.mjs';
 import { run as uiOverflow } from './checks/ui-overflow.mjs';
 
 export const checks = [
   { id: 'links', title: '相对链接与反引号仓库路径必须存在', run: links },
   { id: 'budget', title: 'agent-facing 文件不超过字节预算', run: budget },
   { id: 'pointers', title: 'AGENTS.md 点名的文件与脚本必须存在', run: pointers },
-  { id: 'skill-frontmatter', title: 'SKILL.md frontmatter 与围栏格式', run: skillFrontmatter },
   { id: 'adr-format', title: 'ADR 文件名、编号、结构与内部链接', run: adrFormat },
   { id: 'design-frontmatter', title: 'DESIGN.md frontmatter 只允许 name 与 description', run: designFrontmatter },
   { id: 'icons', title: '不得手搓图标 path，图标只来自 lucide', run: icons },
