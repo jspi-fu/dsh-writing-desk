@@ -8,6 +8,7 @@ import { Icon, IconButton, Dialog, openMenuAt, useEscapeLayer } from './ui.jsx'
 import { entryTagShelf } from './tags.js'
 import { railOrder } from './rail-order.js'
 import { capsuleMembers, categoryOf, isIdea, itemIcon, posterOf } from './util.js'
+import { marqueeRect, overlapsRect, toLocalRect } from './marquee.js'
 
 const CATEGORY_OPTIONS = [{ value: 'all', label: '全部' }, { value: 'note', label: '笔记' }, { value: 'file', label: '文件' }, { value: 'link', label: '链接' }]
 const SORT_OPTIONS = [{ value: 'new', label: '最近添加' }, { value: 'old', label: '最早添加' }, { value: 'title', label: '按标题' }]
@@ -363,29 +364,34 @@ export function Wall() {
 
   const wallRef = React.useRef(null)
   const bandCleanup = React.useRef(null)
+  const suppressClick = React.useRef(false)
   React.useEffect(() => () => bandCleanup.current?.(), [])
   const [band, setBand] = React.useState(null)
   const onWallPointerDown = (event) => {
-    if (event.button !== 0 || !wallRef.current) return
-    if (event.target.closest?.('.md-tile, .md-rail-cell, .md-wallhead, button, a, input, textarea')) return
+    if (event.button !== 0 || (event.pointerType && event.pointerType !== 'mouse') || !wallRef.current) return
+    if (event.target.closest?.('.md-rail-cell, .md-wallhead, button, a, input, textarea, select')) return
+    suppressClick.current = false
+    const surface = event.currentTarget
+    const pointerId = event.pointerId
+    surface.setPointerCapture?.(pointerId)
     const x0 = event.clientX
     const y0 = event.clientY
     const baseItems = event.shiftKey ? [...(selection?.items ?? [])] : []
     const baseCapsules = event.shiftKey ? [...(selection?.capsules ?? [])] : []
     let active = false
     const onMove = (moveEvent) => {
+      if (moveEvent.pointerId !== pointerId) return
       if (!active && Math.hypot(moveEvent.clientX - x0, moveEvent.clientY - y0) < 6) return
       active = true
-      const left = Math.min(x0, moveEvent.clientX)
-      const right = Math.max(x0, moveEvent.clientX)
-      const top = Math.min(y0, moveEvent.clientY)
-      const bottom = Math.max(y0, moveEvent.clientY)
-      setBand({ left, top, width: right - left, height: bottom - top })
+      const viewportBand = marqueeRect({ x: x0, y: y0 }, { x: moveEvent.clientX, y: moveEvent.clientY })
+      const surfaceRect = wallRef.current?.getBoundingClientRect()
+      if (!surfaceRect) return
+      setBand(toLocalRect(viewportBand, surfaceRect))
       const itemsHit = new Set(baseItems)
       const capsulesHit = new Set(baseCapsules)
-      for (const node of wallRef.current?.querySelectorAll('[data-entry-id]') ?? []) {
+      for (const node of wallRef.current.querySelectorAll('[data-entry-id]')) {
         const rect = node.getBoundingClientRect()
-        if (rect.right < left || rect.left > right || rect.bottom < top || rect.top > bottom) continue
+        if (!overlapsRect(viewportBand, { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom })) continue
         if (node.dataset.entryType === 'capsule') capsulesHit.add(node.dataset.entryId)
         else itemsHit.add(node.dataset.entryId)
       }
@@ -394,16 +400,27 @@ export function Wall() {
     const detach = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      surface.releasePointerCapture?.(pointerId)
       bandCleanup.current = null
     }
-    const onUp = () => {
+    const onUp = (endEvent) => {
+      if (endEvent.pointerId !== pointerId) return
       detach()
       setBand(null)
-      if (!active) setDesk({ selection: null })
+      if (active) suppressClick.current = true
+      else setDesk({ selection: null })
     }
     bandCleanup.current = detach
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+  }
+  const onWallClickCapture = (event) => {
+    if (!suppressClick.current) return
+    suppressClick.current = false
+    event.preventDefault()
+    event.stopPropagation()
   }
 
   const sortMenu = (event) => openMenuAt(event, SORT_OPTIONS.map(option => ({
@@ -414,7 +431,7 @@ export function Wall() {
 
   return (
     <div className="md-wallwrap">
-      <div className="md-wallscroll" ref={wallRef} onPointerDown={onWallPointerDown}>
+      <div className={`md-wallscroll${band ? ' is-marqueeing' : ''}`} ref={wallRef} onPointerDown={onWallPointerDown} onClickCapture={onWallClickCapture}>
         <div className="md-wallhead">
           <label className="md-search">
             <Icon name="search" size={15} />

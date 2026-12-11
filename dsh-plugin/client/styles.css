@@ -517,8 +517,10 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-wall-cell { min-width: 0; animation: md-rise .45s var(--ease) both; }
 .md-wall-empty { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 60px 20px; color: var(--ink3); font-size: 13px; line-height: 22px; text-align: center; }
 .md-railcount { flex: none; padding: 2px 2px 0 4px; color: var(--ink4); font-size: 11.5px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.md-wallscroll.is-marqueeing { cursor: crosshair; user-select: none; }
+.md-wallscroll.is-marqueeing .md-tile { pointer-events: none; }
 .md-marquee {
-  position: fixed; z-index: 80; border-radius: 10px; pointer-events: none;
+  position: absolute; z-index: 80; border-radius: 10px; pointer-events: none; will-change: left, top, width, height;
   background: color-mix(in srgb, var(--accent) 9%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent);
 }
