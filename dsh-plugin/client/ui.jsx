@@ -498,7 +498,6 @@ export function FormDialog() {
         <div className="md-form-foot">
           {dialog.onDelete ? <button type="button" className="md-btn is-danger" onClick={() => { dialog.onDelete(); close() }}>{t('删除')}</button> : null}
           <span className="md-grow" />
-          <button type="button" className="md-btn" onClick={close}>{t('取消')}</button>
           <button type="submit" className={`md-btn ${dialog.danger ? 'is-danger' : 'is-primary'}`}>{dialog.submitLabel ?? t('保存')}</button>
         </div>
       </form>

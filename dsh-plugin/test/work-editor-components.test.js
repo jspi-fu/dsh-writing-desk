@@ -331,13 +331,98 @@ test('未改动直接发布只发送已保存稿件，不把编辑器显示默�
   })
   component(h.editor(), 'WorkHead').props.onPublish()
   const dialog = component(h.editor(), 'PublishDialog')
-  let tree = h.render(dialog.type, dialog.props)
+  let tree = h.render(dialog.type, { ...dialog.props, targets: null })
   const target = find(tree, row => row.type === 'button' && row.props.className?.includes('md-chip') && textOf(row).startsWith('掘金'))
   target.props.onClick()
-  tree = h.render(dialog.type, dialog.props)
+  tree = h.render(dialog.type, { ...dialog.props, targets: null })
   await button(tree, '发布').props.onClick()
   assert.equal(sent.length, 1)
   assert.deepEqual(sent[0].snapshot, { ...source.current, draftId: 'general' })
+})
+
+test('发布弹窗只显平台名，按实际取稿分组并从平台稿默认勾选', async t => {
+  const h = harness(t)
+  const source = work()
+  h.setDesk({
+    workId: source.id, settings: {},
+    state: {
+      works: [source], activeStyleId: 'default',
+      styles: [{ id: 'default', name: '默认文风卡' }, { id: 'zh', name: '知乎文风', platforms: ['zhihu'] }],
+    },
+  })
+  await component(h.editor(), 'DraftBar').props.onChange('zhihu')
+  component(h.editor(), 'WorkHead').props.onPublish()
+  const dialog = component(h.editor(), 'PublishDialog')
+  const targets = {
+    platforms: [
+      { id: 'zhihu', name: '知乎', authenticated: true },
+      { id: 'weixin', name: '公众号', authenticated: true },
+      { id: 'juejin', name: '掘金', authenticated: true },
+    ],
+    cms: [],
+  }
+  const tree = h.render(dialog.type, { ...dialog.props, targets })
+  const chip = find(tree, row => row.type === 'button' && row.props.className?.includes('md-chip') && textOf(row) === '知乎')
+  assert.ok(chip)
+  assert.equal(chip.props['aria-pressed'], true)
+  assert.doesNotMatch(textOf(chip), /知乎稿/)
+  const head = find(tree, row => row.props?.className === 'md-publish-draft-head')
+  assert.match(textOf(head), /知乎稿/)
+  assert.match(textOf(head), /知乎文风/)
+  assert.ok(find(tree, row => row.props?.className === 'md-publish-draft-target'))
+})
+
+test('缺平台稿的目标给写平台稿，勾选按作品记忆并在新平台稿出现后自动选上', t => {
+  const h = harness(t)
+  const source = work()
+  h.setDesk({ workId: source.id, settings: {}, state: { works: [source], styles: [] } })
+  component(h.editor(), 'WorkHead').props.onPublish()
+  let dialog = component(h.editor(), 'PublishDialog')
+  let tree = h.render(dialog.type, { ...dialog.props, targets: null }, 'publish-first')
+  const juejin = find(tree, row => row.type === 'button' && row.props.className?.includes('md-chip') && textOf(row) === '掘金')
+  juejin.props.onClick()
+  tree = h.render(dialog.type, { ...dialog.props, targets: null }, 'publish-first')
+  assert.ok(button(tree, '写平台稿'))
+
+  const reopened = h.render(dialog.type, { ...dialog.props, targets: null }, 'publish-reopen')
+  assert.equal(find(reopened, row => row.type === 'button' && row.props.className?.includes('md-chip') && textOf(row) === '掘金').props['aria-pressed'], true)
+
+  source.variants.xiaohongshu = { current: { title: '小红书稿', article: '正文', rev: 1 } }
+  dialog = component(h.editor(), 'PublishDialog')
+  const fresh = h.render(dialog.type, { ...dialog.props, targets: null }, 'publish-new-draft')
+  assert.equal(find(fresh, row => row.type === 'button' && row.props.className?.includes('md-chip') && textOf(row) === '小红书').props['aria-pressed'], true)
+})
+
+test('发布体检按目标平台硬限制列出阻断与提示', async t => {
+  const h = harness(t)
+  const source = work()
+  source.variants.xiaohongshu = { current: { title: '题'.repeat(21), article: '文'.repeat(1001), rev: 1, contentRev: 1 } }
+  h.setDesk({ workId: source.id, settings: {}, state: { works: [source], styles: [] } })
+  await component(h.editor(), 'DraftBar').props.onChange('xiaohongshu')
+  component(h.editor(), 'WorkHead').props.onPublish()
+  const dialog = component(h.editor(), 'PublishDialog')
+  const tree = h.render(dialog.type, { ...dialog.props, targets: null }, 'publish-xhs')
+  const text = textOf(tree)
+  assert.match(text, /平台上限 20 字/)
+  assert.match(text, /平台上限 1000 字/)
+  assert.match(text, /至少需要 1 张图片/)
+})
+
+test('发布目标未加载显示等待态，发布后只留安静的去提炼链接', t => {
+  const h = harness(t)
+  const source = work()
+  h.setDesk({ workId: source.id, settings: {}, state: { works: [source], styles: [] } })
+  component(h.editor(), 'WorkHead').props.onPublish()
+  const dialog = component(h.editor(), 'PublishDialog')
+  let tree = h.render(dialog.type, dialog.props, 'publish-waiting')
+  assert.match(textOf(tree), /正在读取发布目标…/)
+  assert.equal(find(tree, row => row.type === 'button' && row.props.className?.includes('md-chip')), null)
+  assert.doesNotMatch(textOf(tree), /发布成功后记一笔已发布/)
+
+  source.publication = { status: 'published', dispatches: [] }
+  tree = h.render(dialog.type, { ...dialog.props, work: source }, 'publish-waiting')
+  assert.ok(button(tree, '去提炼这篇的腔调'))
+  assert.equal(button(tree, '关闭'), null)
 })
 
 test('风格候选接受和不要按钮走真实操作，默认不切换当前风格', async t => {

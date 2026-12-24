@@ -1,6 +1,7 @@
 import React from 'react'
 import { awaitingSchedule } from '../src/state.js'
 import { selectScheduleFocus } from '../src/schedule-focus.js'
+import { BRIDGE_ADAPTERS } from '../src/platforms.js'
 import { dispatchOps, EMPTY_LIST, openCapsule, openItem, useDesk } from './desk.js'
 import focusCss from './schedule-focus.css'
 import { t, useLang } from './i18n.js'
@@ -377,7 +378,7 @@ function ScheduleFocus({ items, capsules }) {
   const dayMark = focus ? String(new Date(focus.timestamp).getDate()).padStart(2, '0') : ''
 
   return (
-    <section className={`md-schedule-focus ${focus ? 'has-focus' : 'is-empty'}`} aria-label={t('下一条')}>
+      <section className={`md-schedule-focus ${focus ? 'has-focus' : 'is-empty'}`} aria-label={t('排期焦点')}>
       {focus ? (
         <button ref={focusCardRef} type="button" className={`md-schedule-focus-card${rippleActive ? ' is-ripple-active' : ''}`} data-tooltip={`${title || t('未命名')}\n${fmtFullTime(focus.scheduledAt)}`} onClick={() => isCapsule ? openCapsule(focus.id) : openItem(focus.id)}>
           <span className="md-schedule-focus-day" aria-hidden="true">{dayMark}</span>
@@ -385,7 +386,7 @@ function ScheduleFocus({ items, capsules }) {
             {Array.from({ length: 6 }, (_, index) => <span key={index} style={{ '--ripple-index': index }} />)}
           </span>
           <span className="md-schedule-focus-head">
-            <span><Icon name="calendar" size={14} />{t('下一条')}<span className="md-schedule-focus-edition" aria-hidden="true">SCHEDULE</span></span>
+            <span><Icon name="calendar" size={14} /></span>
             <span className={`md-schedule-focus-relative ${focus.timestamp <= now.getTime() ? 'is-due' : ''}`}>{relativeDay(focus.scheduledAt, { now, due: focus.timestamp <= now.getTime() })}</span>
           </span>
           <FocusArtwork focus={focus} />
@@ -393,7 +394,7 @@ function ScheduleFocus({ items, capsules }) {
             <strong>{title || t('未命名')}</strong>
             <span className="md-schedule-focus-time"><Icon name="clock" size={13} /><time dateTime={focus.scheduledAt}>{fmtDate(focus.scheduledAt)} · {fmtTime(focus.scheduledAt)}</time></span>
             <span className="md-schedule-focus-meta">
-              <span>{isCapsule ? `${t('胶囊')} · ${t('{n} 张', { n: focus.members.length })}` : (focus.item.platform ? t(focus.item.platform) : t('灵感'))}</span>
+              <span>{isCapsule ? `${t('胶囊')} · ${t('{n} 张', { n: focus.members.length })}` : (focus.item.platform ? t(BRIDGE_ADAPTERS[focus.item.platform] ?? focus.item.platform) : t('灵感'))}</span>
               <span>{isCapsule ? `${focus.scheduledCount}/${focus.members.length} ${t('已排期')} · ${capsuleSituation(focus)}` : status}</span>
             </span>
           </span>
@@ -401,7 +402,7 @@ function ScheduleFocus({ items, capsules }) {
       ) : (
         <div className="md-schedule-focus-empty">
           <header className="md-schedule-focus-head">
-            <span><Icon name="calendar" size={14} />{t('下一条')}</span>
+            <span><Icon name="calendar" size={14} /></span>
           </header>
           <div className="md-schedule-focus-empty-content">
             <Icon name="calendar" size={24} />

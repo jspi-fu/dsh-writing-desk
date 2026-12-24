@@ -11,9 +11,9 @@ import { createWorkScroll } from './scroll-sync.js'
 import { DEFAULT_TEMPLATE_ID, TEMPLATES, renderPage, renderInline, renderNeutralPage, renderThumb, templateOf } from './template.js'
 import { COVER_RATIOS, fitCrop, normalizeCrop, normalizeCrops, resizeCrop, shiftCrop } from './cover-crop.js'
 import { AVATAR_URI } from './avatar.js'
-import { checkPublishImages, publishImageKey } from './publish-check.js'
+import { checkPublishImages, inspectDraftLimits, publishImageKey } from './publish-check.js'
 import { acceptDispatchGroup, beginDispatch, canQueueDispatch, isOutstanding, observeDispatchReceipts } from './dispatch-progress.js'
-import { dispatchDraftGroups, draftImageCount, draftStyleChanged, draftStyleName, inspectTargetDraft, platformTargetRows, switchWorkDraft } from './variant-client.js'
+import { dispatchDraftGroups, draftImageCount, draftStyleChanged, draftStyleName, inspectTargetImages, platformTargetRows, switchWorkDraft } from './variant-client.js'
 import { openExistingSession, openReviewSession, openRewriteSession, openSelectionSession, openWritingSession } from './session-link.js'
 import { startProduce } from './produce.js'
 
@@ -321,8 +321,8 @@ function DispatchList({ progress, dispatches, labelOf, onRetry, busy }) {
   )
   return <>
     {progress.length > 0 && <div role="status" aria-atomic="false">
-      <span className="md-dispatch-group-title">{t('本次投递')}</span>
-      <ul className="md-dispatch-list md-dispatch-progress" aria-label={t('本次投递')}>
+      <span className="md-dispatch-group-title">{t('本次发布')}</span>
+      <ul className="md-dispatch-list md-dispatch-progress" aria-label={t('本次发布')}>
         {progress.map(row => row.receipt ? result(row.receipt, row.platform, true) : (
           <li key={row.platform} data-platform={row.platform} data-status={row.status}>
             <span className="md-dot" aria-hidden="true" />
@@ -333,30 +333,58 @@ function DispatchList({ progress, dispatches, labelOf, onRetry, busy }) {
       </ul>
     </div>}
     {history.length > 0 && <div>
-      <span className="md-dispatch-group-title">{t('投递记录')}</span>
-      <ul className="md-dispatch-list md-dispatch-history" aria-label={t('投递记录')}>
+      <span className="md-dispatch-group-title">{t('发布记录')}</span>
+      <ul className="md-dispatch-list md-dispatch-history" aria-label={t('发布记录')}>
         {history.map((row, index) => result(row, `${row.platform}-${index}`, !active.has(row.platform) && latest.get(row.platform) === row))}
       </ul>
     </div>}
   </>
 }
 
-function PublishDialog({ work, draftId, draft, flush, busy, setBusy, progress, setProgress, onClose, onDistill }) {
-  const [picks, setPicks] = React.useState([])
-  const [overrides, setOverrides] = React.useState({})
-  const [targets, setTargets] = React.useState(null)
+const publishDrafts = new Map()
+
+function seedPublishDraft(work, draftId) {
+  const memory = publishDrafts.get(work.id)
+  const platformDrafts = draftIds(work).filter(id => id !== GENERAL_DRAFT)
+  if (!memory) return { picks: draftId !== GENERAL_DRAFT && draftOf(work, draftId) ? [draftId] : [], overrides: {} }
+  const fresh = platformDrafts.filter(id => !(memory.knownDrafts ?? []).includes(id))
+  const overrides = { ...memory.overrides }
+  for (const id of fresh) if (overrides[id] === GENERAL_DRAFT) delete overrides[id]
+  return { picks: [...new Set([...memory.picks, ...fresh])], overrides }
+}
+
+function rememberPublishDraft(work, picks, overrides) {
+  publishDrafts.set(work.id, {
+    picks: [...picks],
+    overrides: { ...overrides },
+    knownDrafts: draftIds(work).filter(id => id !== GENERAL_DRAFT),
+  })
+}
+
+function PublishDialog({ work, draftId, draft, targets, state, flush, busy, setBusy, progress, setProgress, onClose, onDistill }) {
+  const [picks, setPicks] = React.useState(() => seedPublishDraft(work, draftId).picks)
+  const [overrides, setOverrides] = React.useState(() => seedPublishDraft(work, draftId).overrides)
   const [showMore, setShowMore] = React.useState(false)
   const dispatches = work.publication?.dispatches ?? EMPTY_LIST
   const firstPublish = React.useRef(work.publication?.status !== 'published')
   const publishedNow = work.publication?.status === 'published'
 
-  React.useEffect(() => {
-    let live = true
-    fetchDispatchTargets().then(next => { if (live) setTargets(next) })
-    return () => { live = false }
-  }, [])
+  React.useEffect(() => { rememberPublishDraft(work, picks, overrides) }, [])
 
-  const toggle = (id) => setPicks(current => current.includes(id) ? current.filter(row => row !== id) : [...current, id])
+  const remember = (nextPicks, nextOverrides) => rememberPublishDraft(work, nextPicks, nextOverrides)
+  const toggle = (id) => {
+    const next = picks.includes(id) ? picks.filter(row => row !== id) : [...picks, id]
+    setPicks(next)
+    remember(next, overrides)
+  }
+  const setOverride = (targetId, value) => {
+    const next = { ...overrides }
+    if (value === null) delete next[targetId]
+    else next[targetId] = value
+    setOverrides(next)
+    remember(picks, next)
+  }
+
   const planned = dispatchDraftGroups(work, picks, overrides, { draftId, fields: draft })
   const imageKey = JSON.stringify(planned.map(group => [group.draftId, publishImageKey(group.snapshot)]))
   const [attempt, recheck] = React.useReducer(n => n + 1, 0)
@@ -368,9 +396,13 @@ function PublishDialog({ work, draftId, draft, flush, busy, setBusy, progress, s
     return () => controller.abort()
   }, [imageKey, attempt])
   const labelOf = id => BRIDGE_ADAPTERS[id] ?? targets?.cms?.find(site => site.id === id)?.name ?? id
+  const targetChecks = (snapshot, targetId, verifiedImages) => [
+    ...inspectDraftLimits(snapshot, limitsForTarget(targetId, targets)),
+    ...inspectTargetImages(snapshot, verifiedImages),
+  ]
   const checkItems = planned.flatMap(group => group.platforms.flatMap(targetId =>
-    inspectTargetDraft(group.snapshot, targetId, verified?.key === imageKey && verified.attempt === attempt ? verified.results.get(group.draftId) : undefined)
-      .map(row => ({ ...row, key: `${targetId}:${row.key}`, text: `${t(labelOf(targetId))} · ${t(draftLabel(group.draftId, targets))}：${row.text}` }))))
+    targetChecks(group.snapshot, targetId, verified?.key === imageKey && verified.attempt === attempt ? verified.results.get(group.draftId) : undefined)
+      .map(row => ({ ...row, key: `${targetId}:${row.key}`, text: `${t(labelOf(targetId))} · ${t(draftChoiceLabel(group.draftId, targets))}：${row.text}` }))))
   const blockers = checkItems.filter(row => row.level === 'blocker')
   const blocked = blockers.length > 0
   const dispatch = async (platforms, retrying = false) => {
@@ -388,7 +420,7 @@ function PublishDialog({ work, draftId, draft, flush, busy, setBusy, progress, s
       for (const group of groups) {
         const checked = await checkPublishImages(JSON.parse(publishImageKey(group.snapshot)))
         for (const targetId of group.platforms) {
-          const failure = inspectTargetDraft(group.snapshot, targetId, checked).find(row => row.level === 'blocker')
+          const failure = targetChecks(group.snapshot, targetId, checked).find(row => row.level === 'blocker')
           if (failure) {
             toast(`${t(labelOf(targetId))}：${failure.text}`, { error: true })
             return
@@ -396,7 +428,11 @@ function PublishDialog({ work, draftId, draft, flush, busy, setBusy, progress, s
         }
       }
       setProgress(rows => beginDispatch(rows, platforms, retrying))
-      setPicks(rows => rows.filter(id => !platforms.includes(id)))
+      setPicks(rows => {
+        const next = rows.filter(id => !platforms.includes(id))
+        remember(next, overrides)
+        return next
+      })
       const results = []
       for (const group of groups) {
         const fields = group.snapshot
@@ -417,6 +453,21 @@ function PublishDialog({ work, draftId, draft, flush, busy, setBusy, progress, s
   }
   const send = () => dispatch(picks)
   const retry = (platform) => dispatch([platform], true)
+  const writePlatformDraft = async (targetId) => {
+    if (busy) return
+    remember(picks, overrides)
+    setBusy(true)
+    try {
+      const flushed = await flush()
+      if (!flushed?.ok) {
+        if (flushed?.conflict) onClose()
+        return
+      }
+      if (await startProduce({ workId: work.id, targets: [targetId], sourceDraftId: draftId })) onClose()
+    } finally {
+      setBusy(false)
+    }
+  }
   const outstanding = new Set(progress.filter(isOutstanding).map(row => row.platform))
   const atLimit = outstanding.size + picks.length >= MAX_DISPATCH_TARGETS
 
@@ -442,7 +493,7 @@ function PublishDialog({ work, draftId, draft, flush, busy, setBusy, progress, s
       ? (target.kind === 'cms' ? t('站点未连接,请在扩展账号页检查') : t('平台未登录,请在扩展账号页登录'))
       : busy ? t('正在提交')
         : outstanding.has(target.id) ? t('等待平台回执')
-          : limited ? t('最多同时投递 {n} 个目标（含待确认）', { n: MAX_DISPATCH_TARGETS }) : undefined
+          : limited ? t('最多同时发布 {n} 个目标（含待确认）', { n: MAX_DISPATCH_TARGETS }) : undefined
     return (
       <button type="button" key={target.id}
         className={`md-chip ${picks.includes(target.id) ? 'is-active' : ''}`}
@@ -450,7 +501,6 @@ function PublishDialog({ work, draftId, draft, flush, busy, setBusy, progress, s
         data-tooltip={reason}
         onClick={() => { if (!disabled) toggle(target.id) }}>
         <span>{t(target.label)}</span>
-        <small>{t(draftLabel(dispatchDraftGroups(work, [target.id], overrides)[0].draftId, targets))}</small>
       </button>
     )
   }
@@ -460,50 +510,76 @@ function PublishDialog({ work, draftId, draft, flush, busy, setBusy, progress, s
       <div className="md-form">
         <div className="md-field">
           <span>{t('发布到以下平台')}</span>
-          <div className="md-dispatch-groups">
-            {mainTargets.some(target => target.kind === 'dsl') && (
-              <div className="md-dispatch-group">
-                <span className="md-dispatch-group-title">{t('平台')}</span>
-                <div className="md-dispatch-picks" role="group" aria-label={t('选择平台')}>
-                  {mainTargets.filter(target => target.kind === 'dsl').map(chip)}
-                </div>
-              </div>
-            )}
-            {mainTargets.some(target => target.kind === 'cms') && (
-              <div className="md-dispatch-group">
-                <span className="md-dispatch-group-title">{t('自建站')}</span>
-                <div className="md-dispatch-picks" role="group" aria-label={t('选择自建站')}>
-                  {mainTargets.filter(target => target.kind === 'cms').map(chip)}
-                </div>
-              </div>
-            )}
-            {moreTargets.length > 0 && (
-              <div className="md-dispatch-group">
-                <button type="button" className="md-dispatch-more" aria-expanded={showMore} onClick={() => setShowMore(value => !value)}>
-                  {showMore ? t('收起') : t('更多')}
-                </button>
-                {showMore && (
-                  <div className="md-dispatch-picks" role="group" aria-label={t('更多发布目标')}>
-                    {moreTargets.map(chip)}
+          {targets === undefined ? (
+            <p className="md-muted md-publish-waiting" role="status">{t('正在读取发布目标…')}</p>
+          ) : (
+            <>
+              <div className="md-dispatch-groups">
+                {mainTargets.some(target => target.kind === 'dsl') && (
+                  <div className="md-dispatch-group">
+                    <span className="md-dispatch-group-title">{t('平台')}</span>
+                    <div className="md-dispatch-picks" role="group" aria-label={t('选择平台')}>
+                      {mainTargets.filter(target => target.kind === 'dsl').map(chip)}
+                    </div>
+                  </div>
+                )}
+                {mainTargets.some(target => target.kind === 'cms') && (
+                  <div className="md-dispatch-group">
+                    <span className="md-dispatch-group-title">{t('自建站')}</span>
+                    <div className="md-dispatch-picks" role="group" aria-label={t('选择自建站')}>
+                      {mainTargets.filter(target => target.kind === 'cms').map(chip)}
+                    </div>
+                  </div>
+                )}
+                {moreTargets.length > 0 && (
+                  <div className="md-dispatch-group">
+                    <button type="button" className="md-dispatch-more" aria-expanded={showMore} onClick={() => setShowMore(value => !value)}>
+                      {showMore ? t('收起') : t('更多')}
+                    </button>
+                    {showMore && (
+                      <div className="md-dispatch-picks" role="group" aria-label={t('更多发布目标')}>
+                        {moreTargets.map(chip)}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            )}
-          </div>
-          {picks.length ? <div className="md-dispatch-draft-choices">
-            {picks.map(targetId => {
-              const platformDraft = draftOf(work, targetId)
-              const selected = dispatchDraftGroups(work, [targetId], overrides)[0].draftId
-              return <div key={targetId} className="md-dispatch-draft-choice">
-                <span>{t(labelOf(targetId))} · <strong>{t(draftLabel(selected, targets))}</strong></span>
-                {platformDraft ? <button type="button" className="md-dispatch-more" disabled={busy}
-                  onClick={() => setOverrides(current => ({ ...current, [targetId]: selected === GENERAL_DRAFT ? null : GENERAL_DRAFT }))}>
-                  {selected === GENERAL_DRAFT ? t('改用平台稿') : t('改用通用稿')}
-                </button> : null}
-              </div>
-            })}
-          </div> : null}
-          {atLimit && <small className="md-muted">{t('最多同时投递 {n} 个目标（含待确认）', { n: MAX_DISPATCH_TARGETS })}</small>}
+              {planned.length ? (
+                <div className="md-publish-draft-groups" role="group" aria-label={t('发布到以下平台')}>
+                  {planned.map(group => (
+                    <div key={`${group.draftId}:${group.format}`} className="md-publish-draft">
+                      <div className="md-publish-draft-head">
+                        <strong>{draftChoiceLabel(group.draftId, targets)}</strong>
+                        <span>{draftStyleName(state, group.draftId) || t('默认文风')}</span>
+                      </div>
+                      <div className="md-publish-draft-targets">
+                        {group.platforms.map(targetId => {
+                          const platformDraft = draftOf(work, targetId)
+                          const usingGeneral = group.draftId === GENERAL_DRAFT
+                          return (
+                            <span key={targetId} className="md-publish-draft-target">
+                              <span>{t(labelOf(targetId))}</span>
+                              {platformDraft ? (
+                                <button type="button" className="md-publish-inline" disabled={busy}
+                                  onClick={() => setOverride(targetId, usingGeneral ? null : GENERAL_DRAFT)}>
+                                  {usingGeneral ? t('改回平台稿') : t('改用通用稿')}
+                                </button>
+                              ) : (
+                                <button type="button" className="md-publish-inline" disabled={busy} onClick={() => writePlatformDraft(targetId)}>
+                                  {t('写平台稿')}
+                                </button>
+                              )}
+                            </span>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </>
+          )}
+          {atLimit && <small className="md-muted">{t('最多同时发布 {n} 个目标（含待确认）', { n: MAX_DISPATCH_TARGETS })}</small>}
           <div className="md-dispatch-send">
             <button type="button" className="md-btn is-small is-primary" onClick={send}
               disabled={busy || !canQueueDispatch(progress, picks) || blocked}>{busy ? t('发布中…') : t('发布')}</button>
@@ -522,14 +598,9 @@ function PublishDialog({ work, draftId, draft, flush, busy, setBusy, progress, s
             </ul>
           ) : null}
           <DispatchList progress={progress} dispatches={dispatches} labelOf={labelOf} onRetry={retry} busy={busy || outstanding.size >= MAX_DISPATCH_TARGETS} />
-        </div>
-        <p className="md-muted">{t('发布成功后记一笔已发布；可在设置里关掉自动归档。')}</p>
-        <div className="md-form-foot">
-          <span className="md-grow" />
           {firstPublish.current && publishedNow ? (
-            <button type="button" className="md-btn is-primary" onClick={onDistill}>{t('去提炼')}</button>
+            <button type="button" className="md-link-btn md-publish-distill" onClick={onDistill}>{t('去提炼这篇的腔调')}</button>
           ) : null}
-          <button type="button" className="md-btn" onClick={onClose}>{t('关闭')}</button>
         </div>
       </div>
     </Dialog>
@@ -972,7 +1043,7 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
   const [shape, setShape] = React.useState('phone')
   const [modal, setModal] = React.useState(null)
   const [switching, setSwitching] = React.useState(false)
-  const [variantTargets, setVariantTargets] = React.useState(null)
+  const [variantTargets, setVariantTargets] = React.useState(undefined)
   const name = t(draftLabel(draftId, variantTargets))
   const ids = { itemIds: work.sourceItemIds ?? [], capsuleIds: work.sourceCapsuleIds ?? [], workId: work.id, draftId }
   const rootRef = React.useRef(null)
@@ -1177,7 +1248,6 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
           <Icon name="spark" size={13} />
           <span>{conflict.message ?? t('这篇作品在别处更新过')}</span>
           <span className="md-grow" />
-          {}
           <button type="button" className="md-btn is-small" disabled={saving} onClick={() => {
             const latest = (getDesk().state?.works ?? []).find(row => row.id === work.id) ?? work
             const latestCurrent = draftOf(latest, draftId)
@@ -1213,7 +1283,7 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
       </div>
       <WorkFoot draft={{ ...draft, tags: current?.tags, images: current?.images }}
         limits={limitsForTarget(draftId === GENERAL_DRAFT ? GENERAL_DRAFT : draftId, variantTargets)} />
-      {modal === 'publish' ? <PublishDialog work={work} draftId={draftId} draft={draft} flush={save} busy={busy} setBusy={setBusy} progress={progress} setProgress={setProgress} onClose={() => setModal(null)} onDistill={distillThis} /> : null}
+      {modal === 'publish' ? <PublishDialog work={work} draftId={draftId} draft={draft} targets={variantTargets} state={state} flush={save} busy={busy} setBusy={setBusy} progress={progress} setProgress={setProgress} onClose={() => setModal(null)} onDistill={distillThis} /> : null}
       {modal === 'intent' ? <IntentDialog intent={current?.intent ?? draft.intent} name={name} onClose={() => setModal(null)} onSession={openDraftSession} /> : null}
       {modal === 'review' ? <ReviewDialog work={work} draftId={draftId} name={name} latest={work} onClose={() => setModal(null)} onSession={openDraftSession} /> : null}
       {modal === 'rewriteTargets' ? <RewriteTargetsDialog work={work} targets={variantTargets} state={state}
@@ -1234,7 +1304,10 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
 }
 
 function WorkSurface({ work }) {
-  const [draftId, setDraftId] = React.useState(GENERAL_DRAFT)
+  const requested = useDesk(s => s.workDraft)
+  const [draftId, setDraftId] = React.useState(() => (
+    requested?.workId === work.id && draftIds(work).includes(requested.draftId) ? requested.draftId : GENERAL_DRAFT
+  ))
   const [busy, setBusy] = React.useState(false)
   const [progress, setProgress] = React.useState([])
   const dispatches = work.publication?.dispatches ?? EMPTY_LIST
@@ -1244,6 +1317,11 @@ function WorkSurface({ work }) {
   React.useEffect(() => {
     if (!work || !draftIds(work).includes(draftId)) setDraftId(GENERAL_DRAFT)
   }, [work, draftId])
+  React.useEffect(() => {
+    if (!requested) return
+    if (requested.workId === work.id && draftIds(work).includes(requested.draftId)) setDraftId(requested.draftId)
+    setDesk({ workDraft: null })
+  }, [requested, work])
   return <WorkPane key={draftId} work={work} draftId={draftId} onDraftChange={setDraftId}
     busy={busy} setBusy={setBusy} progress={progress} setProgress={setProgress} />
 }
