@@ -24,3 +24,33 @@ export const BRIDGE_ADAPTERS = {
   sspai: '少数派',
   xiaohongshu: '小红书',
 }
+
+export const WEIXIN_LIMITS = {
+  titleMax: 64,
+  bodyMax: 30000,
+  digestMax: 120,
+  coverTextMax: 40,
+  coverRatios: [2.35, 1],
+}
+
+export const XIAOHONGSHU_LIMITS = {
+  titleMax: 20,
+  bodyMax: 1000,
+  tagsMax: 10,
+  imagesMin: 1,
+  imagesMax: 18,
+  coverRatios: [0.75],
+}
+
+export const PLATFORM_LIMITS = {
+  weixin: WEIXIN_LIMITS,
+  xiaohongshu: XIAOHONGSHU_LIMITS,
+}
+
+export function limitsForTarget(id, targets) {
+  if (!id || id === 'general') return {}
+  const rows = [...(targets?.platforms ?? []), ...(targets?.cms ?? []), ...(targets?.connections ?? [])]
+  const row = rows.find(entry => entry?.id === id)
+  if (row?.limits && typeof row.limits === 'object' && Object.keys(row.limits).length) return row.limits
+  return PLATFORM_LIMITS[id] ?? {}
+}

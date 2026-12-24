@@ -124,6 +124,11 @@ function tagUpdate(value) {
   return tags.length <= 12 ? tags : null
 }
 
+function publishTags(value) {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.filter(tag => typeof tag === 'string' && tag.trim()).map(tag => tag.trim().slice(0, 48)))].slice(0, 24)
+}
+
 async function normalizeCover(cover, filesDir) {
   if (typeof cover !== 'string' || !cover) return null
   const match = /^data:image\/(png|jpeg|webp);base64,([\w+/=]+)$/.exec(cover)
@@ -401,7 +406,8 @@ export async function writePublishTask(task) {
     throw new Error(tr('投递快照缺少稿件身份或顺序'))
   }
   const cover = text(task.cover, 200)
-  const digest = text(task.digest, 120)
+  const digest = text(task.digest, 120) || text(task.snapshot?.digest, 120)
+  const tags = publishTags(task.tags ?? task.snapshot?.tags)
   const coverCrops = normalizeCrops(task.coverCrops) ?? undefined
   const payload = {
     kind: 'publish',
@@ -412,6 +418,7 @@ export async function writePublishTask(task) {
     ...(articleHtml ? { articleHtml } : {}),
     ...(cover ? { cover } : {}),
     ...(digest ? { digest } : {}),
+    ...(tags.length ? { tags } : {}),
     ...(cover && coverCrops ? { coverCrops } : {}),
     ...(snapshot ? { snapshot } : {}),
     images: task.images ?? {},

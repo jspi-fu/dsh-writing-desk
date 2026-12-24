@@ -127,6 +127,7 @@ export const EN = {
   '找不到这份稿件：{id}': 'Draft not found: {id}',
   '稿件操作需要当前版本号': 'This draft operation requires its current revision',
   '平台稿需要有效的稿件 ID': 'A platform draft needs a valid draft ID',
+  '目标 ID 不属于内置适配器或当前连接：{id}': 'Target ID is not a built-in adapter or a current connection: {id}',
   '这份平台稿已经存在：{id}': 'This platform draft already exists: {id}',
   '创建平台稿需要来源版本号': 'Creating a platform draft requires the source revision',
   '来源稿在别处更新过，请重新读取后创建平台稿': 'The source draft changed elsewhere. Read it again before creating a platform draft.',

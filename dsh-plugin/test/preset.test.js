@@ -10,6 +10,7 @@ import * as skills from '../src/preset-skill.js'
 import hostPlugin from '../src/host.js'
 import { buildSeed } from '../src/seed.js'
 import { Store } from '../src/store.js'
+import { parseFrontmatter } from '../src/skill-package.js'
 import { workState } from '../src/work.js'
 
 const ROOT = new URL('../', import.meta.url)
@@ -384,12 +385,34 @@ test('静态任务从随包 Markdown 读取，引用资源以技能目录为基�
   for (const candidate of candidates) {
     const definition = await provider.get(candidate, {})
     const source = readFileSync(definition.path, 'utf8')
-    assert.ok(source.includes(definition.content))
+    const { body } = parseFrontmatter(source)
+    assert.ok(body.trim() && definition.content.startsWith(body.trim()))
+    const context = readFileSync(new URL('../skills/shared/context.md', import.meta.url), 'utf8')
+    assert.ok(definition.content.includes(context.trim()), '任务 skill 必须内联 shared/context.md')
     assert.equal(definition.resourceBase.kind, 'directory')
     for (const [, pointer] of definition.content.matchAll(/\]\((\.\.?\/[^)]+)\)/g)) {
       const resource = new URL(pointer, new URL(`../skills/${candidate.name}/`, import.meta.url))
       assert.ok(readFileSync(resource, 'utf8').trim())
     }
+  }
+})
+
+test('技能契约:context 与任务 SKILL 不超 2500B，写明声纹、限制与路由', () => {
+  const context = readFileSync(new URL('../skills/shared/context.md', import.meta.url), 'utf8')
+  assert.ok(Buffer.byteLength(context) <= 2500)
+  for (const text of ['writing-desk-rules', 'writing_desk_read', 'style.voice', 'limits', 'workId', '声纹']) {
+    assert.ok(context.includes(text), 'context.md 缺 ' + text)
+  }
+  assert.match(context, /新建|平台重写/)
+  assert.match(context, /润色|选段|审读/)
+  const craft = readFileSync(new URL('../skills/writing-desk-craft/SKILL.md', import.meta.url), 'utf8')
+  assert.match(craft, /改成另一平台风格|发到另一平台/)
+  assert.match(craft, /writing-desk-rewrite/)
+  for (const name of ['write', 'rewrite', 'polish']) {
+    const text = readFileSync(new URL(`../skills/writing-desk-${name}/SKILL.md`, import.meta.url), 'utf8')
+    assert.ok(Buffer.byteLength(text) <= 2500, name + ' 超 2500B')
+    assert.match(text, /style\.voice|voice/)
+    assert.match(text, /limits/)
   }
 })
 

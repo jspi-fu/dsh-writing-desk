@@ -246,4 +246,11 @@ export const CORE = {
   '成稿': 'Produce',
   '保存作品': 'Save work',
   '记录创作会话': 'Record writing session',
+  '标题 {n} 字，平台上限 {max} 字，超出部分会被截断': 'Title is {n} characters; the platform limit is {max} and the rest will be truncated',
+  '正文约 {n} 字，平台上限 {max} 字，超出部分会被截断': 'Body is about {n} characters; the platform limit is {max} and the rest will be truncated',
+  '话题 {n} 个，上限 {max} 个，超出部分会被丢弃': '{n} topics; the limit is {max} and the rest will be dropped',
+  '至少需要 {min} 张图片，当前 {n} 张': 'At least {min} image(s) required; currently {n}',
+  '图片 {n} 张，上限 {max} 张，超出部分会被丢弃': '{n} images; the limit is {max} and the rest will be dropped',
+  '摘要 {n} 字，平台上限 {max} 字，超出部分会被截断': 'Digest is {n} characters; the platform limit is {max} and the rest will be truncated',
+  '封面文案 {n} 字，上限 {max} 字，超出部分会被截断': 'Cover text is {n} characters; the limit is {max} and the rest will be truncated',
 }

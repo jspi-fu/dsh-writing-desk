@@ -3,11 +3,13 @@ import { draftIds, draftLabel, draftOf, draftStatus, GENERAL_DRAFT, workOfId, wo
 import { articlePage, bodyOptions, bodyPage, invalid, pageOptions, stringList } from './shared.js'
 import { styleForPlatform, styleToVoice } from '../style.js'
 import { readDispatchTargets } from '../targets.js'
+import { limitsForTarget } from '../platforms.js'
 
 function summarizeWork(work, draftId, page, state, targets) {
   const current = draftOf(work, draftId)
   const status = draftStatus(work, draftId)
   const style = styleForPlatform(state, draftId)
+  const variantSource = draftId === GENERAL_DRAFT ? null : work.variants?.[draftId]?.source
   const drafts = draftIds(work).map(id => ({
     draftId: id,
     label: draftLabel(id, targets),
@@ -26,11 +28,24 @@ function summarizeWork(work, draftId, page, state, targets) {
     sourceItemIds: work.sourceItemIds ?? [],
     sourceCapsuleIds: work.sourceCapsuleIds ?? [],
     drafts,
+    limits: limitsForTarget(draftId, targets),
+    ...(variantSource ? {
+      sourceDraftId: variantSource.draftId,
+      source: {
+        draftId: variantSource.draftId,
+        sourceDraftId: variantSource.draftId,
+        label: draftLabel(variantSource.draftId, targets),
+        contentRev: variantSource.contentRev ?? 0,
+        changed: status.sourceChanged,
+      },
+    } : {}),
     ...(style ? { style: { id: style.id, name: style.name, platforms: style.platforms ?? [], voice: styleToVoice(style) } } : {}),
     ...status,
     ...(current ? {
       title: current.title ?? '',
       coverText: current.coverText ?? '',
+      digest: current.digest ?? '',
+      tags: Array.isArray(current.tags) ? current.tags : [],
       existingDraft: articlePage(current.article, page),
       ...(current.cover ? { cover: current.cover } : {}),
       ...(Array.isArray(current.images) ? { images: current.images } : {}),
@@ -67,7 +82,7 @@ function summarizeItem(state, item, bodyOptionsValue) {
 export function readTool(desk) {
   return {
     name: 'writing_desk_read',
-    description: '读取灵感、胶囊与作品的指定稿件。作品含全部稿件身份、独立修订号与创作状态；灵感与作品正文默认返回预览，可分别用 fullBody/bodyOffset 与 fullArticle/articleOffset 分页取全文。',
+    description: '读取灵感、胶囊与作品的指定稿件。作品含全部稿件身份、独立修订号、创作状态、目标平台 limits、绑定文风 voice 与真实来源；灵感与作品正文默认返回预览，可分别用 fullBody/bodyOffset 与 fullArticle/articleOffset 分页取全文。',
     parameters: {
       type: 'object',
       properties: {
@@ -91,7 +106,7 @@ export function readTool(desk) {
         properties: {
           items: { type: 'array', description: '灵感及相关作品指针。body 默认前 4000 字预览；bodyTruncated 标记是否还有后文，bodyOffset/bodyTotal/bodyNextOffset 用于续页。' },
           capsules: { type: 'array', description: '胶囊及成员数。' },
-          works: { type: 'array', description: '所选稿件的 draftId/exists/rev/contentRev、drafts 全列表、hasIntent/hasArticle/hasReview/reviewStale/pendingInputs/sourceChanged 与内容字段。existingDraft 含 text/offset/total/truncated/nextOffset，nextOffset=null 表示已读完。' },
+          works: { type: 'array', description: '所选稿件的 draftId/label/exists/rev/contentRev、drafts 全列表、limits、style.voice、source.sourceDraftId、hasIntent/hasArticle/hasReview/reviewStale/pendingInputs/sourceChanged 与内容字段。existingDraft 含 text/offset/total/truncated/nextOffset，nextOffset=null 表示已读完。' },
           total: { type: 'number', description: '本次返回的灵感数。' },
         },
         required: ['items', 'capsules', 'works', 'total'],

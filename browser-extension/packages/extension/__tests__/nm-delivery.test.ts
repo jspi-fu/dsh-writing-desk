@@ -107,6 +107,18 @@ describe('Delivery pipeline:失败路径', () => {
 })
 
 describe('Delivery pipeline:任务循环', () => {
+  it('任务 tags 透传为适配器 Article.tags', async () => {
+    const task = { ...TASK_META, tags: ['AI', ' 科技 ', 'AI'] }
+    const { pipeline, performSync } = makePipeline((request, callback) => {
+      if (request.method === 'claim') return callback({ ok: true, task })
+      if (request.method === 'content') return callback({ ok: true, data: ARTICLE_B64 })
+      if (request.method === 'receipt') return callback({ ok: true })
+      return callback({ ok: false })
+    })
+    await pipeline.runTask(task)
+    expect(performSync.mock.calls[0][0].tags).toEqual(['AI', '科技'])
+  })
+
   it('任务空列表:退出循环,除 tasks 外不发任何请求', async () => {
     const methods: string[] = []
     const { pipeline } = makePipeline((request, callback) => {

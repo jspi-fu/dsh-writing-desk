@@ -24,9 +24,16 @@ export async function readDispatchTargets() {
       id: row.id,
       name: row.name || BRIDGE_ADAPTERS[row.id],
       authenticated: row.authenticated,
+      ...(row.limits ? { limits: row.limits } : {}),
     }))
 
-  return { at: snapshot.at, platforms, cms: snapshot.cms, hidden: snapshot.hidden }
+  return {
+    at: snapshot.at,
+    platforms,
+    cms: [...snapshot.cms, ...snapshot.connections],
+    connections: snapshot.connections,
+    hidden: snapshot.hidden,
+  }
 }
 
 export function isStaticDispatchTarget(id) {
@@ -40,5 +47,12 @@ export function isDispatchTarget(id, targets) {
 
 export function targetLabel(id, targets) {
   if (Object.hasOwn(BRIDGE_ADAPTERS, id)) return BRIDGE_ADAPTERS[id]
-  return targets?.cms?.find(site => site.id === id)?.name || id
+  return targets?.cms?.find(site => site.id === id)?.name || targets?.connections?.find(site => site.id === id)?.name || id
+}
+
+export function isKnownDraftTarget(id, targets, knownSites = []) {
+  if (isStaticDispatchTarget(id)) return true
+  if (isDispatchTarget(id, targets)) return true
+  if (Array.isArray(targets?.connections) && targets.connections.some(site => site?.id === id)) return true
+  return Array.isArray(knownSites) && knownSites.some(site => site?.id === id)
 }

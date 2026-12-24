@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { imageRefs } from '../src/image-refs.js'
-import { inspectPublish } from '../client/publish-check.js'
+import { inspectDraftLimits, inspectPublish } from '../client/publish-check.js'
+import { PLATFORM_LIMITS } from '../src/platforms.js'
 
 const fields = over => ({ title: '默认标题', article: '正文', coverText: '', cover: { src: '' }, ...over })
 
@@ -47,7 +48,7 @@ test('提示:标题为空单独报;其余提示(超长标题/字数/封面/摘�
   const items = inspectPublish(fields({
     title: 'T'.repeat(65),
     article: '# '.concat('T'.repeat(65)) + '\n\n' + '字'.repeat(30001),
-    coverText: '摘'.repeat(121),
+    digest: '摘'.repeat(121),
   }))
   for (const key of ['title-length', 'word-count', 'cover-missing', 'digest-length', 'h1-duplicate']) {
     const hit = items.find(item => item.key === key)
@@ -64,4 +65,50 @@ test('健康稿件没有任何条目', () => {
     cover: { src: 'writing-desk/files/real.png' },
   }), { imageNames: new Set(['images/cover.png', 'images/real.png']) })
   assert.deepEqual(items, [])
+})
+
+test('小红书体检:标题 20、正文 1000、话题上限与至少 1 图分别报出', () => {
+  const items = inspectDraftLimits({
+    title: '题'.repeat(21),
+    article: '文'.repeat(1001),
+    tags: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'],
+    images: [],
+  }, PLATFORM_LIMITS.xiaohongshu)
+  for (const key of ['title-length', 'word-count', 'tags-max', 'images-min']) {
+    const hit = items.find(item => item.key === key)
+    assert.ok(hit, '缺 ' + key)
+    assert.equal(hit.level, 'blocker')
+  }
+  assert.match(items.find(item => item.key === 'title-length').text, /20/)
+  assert.match(items.find(item => item.key === 'word-count').text, /1000/)
+  assert.match(items.find(item => item.key === 'tags-max').text, /10/)
+})
+
+test('公众号体检保留原有提示口径，摘要与封面文案分开检查', () => {
+  const items = inspectDraftLimits({
+    title: 'T'.repeat(65),
+    article: '# '.concat('T'.repeat(65)) + '\n\n' + '字'.repeat(30001),
+    coverText: '封'.repeat(41),
+    digest: '摘'.repeat(121),
+    images: [{ src: 'writing-desk/files/a.png' }],
+  }, PLATFORM_LIMITS.weixin)
+  assert.equal(items.find(item => item.key === 'title-length').level, 'hint')
+  assert.equal(items.find(item => item.key === 'word-count').level, 'hint')
+  assert.equal(items.find(item => item.key === 'digest-length').level, 'hint')
+  assert.equal(items.find(item => item.key === 'cover-text-length').level, 'hint')
+  assert.equal(items.find(item => item.key === 'h1-duplicate').level, 'hint')
+  assert.equal(items.find(item => item.key === 'cover-missing').level, 'hint')
+})
+
+test('没有 limits 时只做通用正文与标题检查，不套任何平台上限', () => {
+  const items = inspectDraftLimits({ title: '题'.repeat(100), article: '正文' }, {})
+  assert.deepEqual(items.map(item => item.key), [])
+})
+
+test('图片上限按真实封面、配图与正文图合计', () => {
+  const article = '![a](images/a.png) ![b](images/b.png)'
+  const draft = { title: '标题', article, images: [{ src: 'writing-desk/files/c.png' }], cover: { src: 'writing-desk/files/d.png' } }
+  const items = inspectDraftLimits(draft, { imagesMax: 3 })
+  assert.equal(items.find(item => item.key === 'images-max').level, 'hint')
+  assert.equal(items.find(item => item.key === 'images-max').text.includes('4'), true)
 })

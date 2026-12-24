@@ -6,9 +6,9 @@ import { tr } from './i18n.js'
 import { BRIDGE_ADAPTERS } from './platforms.js'
 import { buildSeed, migrateState } from './seed.js'
 import { ledgerPath, packageDir, skillPath, stylesDir, stylePath } from './skill-paths.js'
-import { RULE_DESCRIPTION } from './skill-names.js'
+import { RULE_DESCRIPTION, SKILL_PACKAGE_NAME } from './skill-names.js'
 import {
-  applyLedger, emptyLedger, ledgerFor, parseLedger, parseSkillMd, parseStyleMd,
+  applyLedger, emptyLedger, ledgerFor, parseFrontmatter, parseLedger, parseSkillMd, parseStyleMd,
   ruleKey, serializeLedger, serializeSkillMd, serializeStyleMd,
 } from './skill-package.js'
 
@@ -56,9 +56,15 @@ export function dshHome(env = process.env) {
   return env.DSH_HOME || join(homedir(), '.dsh')
 }
 
-const isUserStyle = style => !style.preset && !style.sample
+const isUserStyle = style => !style.sample
 const isConfirmed = rule => !rule.sample && (rule.status === 'active' || rule.status === 'exported')
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
+function diskStyles(disk, directory) {
+  const rows = []
+  for (const [path, text] of disk.files) if (dirname(path) === directory) rows.push(parseStyleMd(text))
+  return rows
+}
 
 function assertStylePlatforms(styles) {
   const owners = new Map()
@@ -157,9 +163,24 @@ export class Store {
       state.skillProse = []
     }
     if (disk.stylesPresent) {
-      const styles = (state.styles ?? []).filter(style => !isUserStyle(style))
-      for (const [path, text] of disk.files) if (dirname(path) === this.stylesDirectory) styles.push(parseStyleMd(text))
-      state.styles = styles
+      const stored = diskStyles(disk, this.stylesDirectory)
+      const storedById = new Map(stored.map(style => [style.id, style]))
+      for (const style of state.styles ?? []) {
+        if (!isUserStyle(style)) continue
+        const diskStyle = storedById.get(style.id)
+        if (!diskStyle) continue
+        const platform = (style.platforms ?? []).find(id => !(diskStyle.platforms ?? []).includes(id))
+        if (platform !== undefined) {
+          throw new Error(tr('平台「{platform}」同时绑定在《{a}》和《{b}》上；请先解除一张', {
+            platform: BRIDGE_ADAPTERS[platform] ?? platform,
+            a: style.name || style.id,
+            b: `${diskStyle.name || diskStyle.id}（styles/${style.id}.md）`,
+          }))
+        }
+      }
+      const present = new Set(stored.map(style => style.id))
+      const pending = (state.styles ?? []).filter(style => isUserStyle(style) && !present.has(style.id))
+      state.styles = [...(state.styles ?? []).filter(style => !isUserStyle(style)), ...stored, ...pending]
     }
     assertStylePlatforms(state.styles)
   }
@@ -191,19 +212,22 @@ export class Store {
     const staleStyles = raw !== undefined && (parsed?.presetVersion !== undefined || (parsed?.styles ?? []).some(row => row?.legacy === true))
     // 先验证迁移能力。格式无法识别时，连初始化 skill 包都不能做。
     const state = raw === undefined ? buildSeed(new Date()) : migrateState(parsed)
+    const migrating = raw !== undefined && (state.styles ?? []).some(isUserStyle)
+    const skillText = disk.files.get(this.skillFile)
+    const staleRuleName = raw !== undefined && skillText !== undefined && parseFrontmatter(skillText).data.name !== SKILL_PACKAGE_NAME
     const split = !disk.files.has(this.skillFile) && !disk.stylesPresent &&
       ((state.styles ?? []).some(isUserStyle) || (state.skills ?? []).some(isConfirmed))
     this.reconcileFiles(state, disk)
     await mkdir(this.filesDir, { recursive: true })
-    if (raw === undefined || legacy || split || staleStyles) {
-      await this.persist(state, null, disk, legacy)
+    if (raw === undefined || legacy || split || staleStyles || migrating || staleRuleName) {
+      await this.persist(state, null, disk, legacy, migrating, staleRuleName)
     } else {
       this.state = state
       this.disk = disk
     }
   }
 
-  async persist(state, before, disk, legacy = false) {
+  async persist(state, before, disk, legacy = false, styleMigration = false, ruleMigration = false) {
     const next = this.documents(state)
     const previous = before && this.documents(before)
     const changes = new Map()
@@ -212,6 +236,7 @@ export class Store {
       if (previous ? previous.get(path) === text : path !== this.file && disk.files.has(path)) continue
       if (disk.files.get(path) !== text) changes.set(path, text)
     }
+    if (ruleMigration && next.get(this.skillFile) !== disk.files.get(this.skillFile)) changes.set(this.skillFile, next.get(this.skillFile))
     // 文件锁把两个 Host 的「核对 → 替换」串起来；普通编辑器不持锁，因此替换前再核对目标原文。
     const lock = `${this.file}.lock`
     try { await writeFile(lock, `${process.pid}\n`, { flag: 'wx', mode: 0o600 }) } catch (err) {
@@ -221,6 +246,8 @@ export class Store {
     try {
       if (!sameDisk(disk, await this.readDisk())) throw conflict()
       if (legacy) await backup(`${this.file}.v1`, disk.files.get(this.file))
+      if (styleMigration && !legacy) await backup(this.file, disk.files.get(this.file))
+      if (ruleMigration) await backup(this.skillFile, disk.files.get(this.skillFile))
       if (changes.has(this.ledgerFile) && disk.files.has(this.ledgerFile) && !parseLedger(disk.files.get(this.ledgerFile))) {
         await backup(this.ledgerFile, disk.files.get(this.ledgerFile))
       }

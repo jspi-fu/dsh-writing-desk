@@ -141,6 +141,10 @@ export class DeliveryPipeline {
       }
     }
 
+    const tags = Array.isArray(task.tags)
+      ? [...new Set(task.tags.filter((tag): tag is string => typeof tag === 'string' && tag.trim().length > 0).map(tag => tag.trim()))]
+      : []
+
     const article = {
       title: task.title || t('工作台投递'),
       content: htmlContent,
@@ -148,6 +152,7 @@ export class DeliveryPipeline {
       markdown,
       cover: task.cover && images.get(task.cover) ? inlineImageRefs(task.cover, images) : undefined,
       digest: task.digest || undefined,
+      tags,
       coverCrops: task.coverCrops
         ? {
             ...(task.coverCrops.head ? { head: { ...task.coverCrops.head } } : {}),

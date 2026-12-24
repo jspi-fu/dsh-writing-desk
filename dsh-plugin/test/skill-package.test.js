@@ -72,13 +72,21 @@ test('SKILL.md 往返：散文读写一致，proposed 不落盘', () => {
     { name: '还没确认', rule: '不该出现在文件里', status: 'proposed' },
     { name: '短句收尾', rule: '结尾停在一个动作上', status: 'active' },
   ]
-  const text = serializeSkillMd({ name: 'writing-desk-rules', description: '描述', rules })
+  const text = serializeSkillMd({ name: 'writing-desk-voice', description: '描述', rules })
   assert.doesNotMatch(text, /不该出现在文件里/)
   const back = parseSkillMd(text)
-  assert.equal(back.name, 'writing-desk-rules')
+  assert.equal(back.name, 'writing-desk-voice')
   assert.equal(back.description, '描述')
   assert.deepEqual(back.rules.map(rule => rule.name), ['先给数字', '短句收尾'])
   assert.deepEqual(back.rules.map(rule => rule.rule), ['第一句抛出具体数字', '结尾停在一个动作上'])
+})
+
+test('磁盘规则 frontmatter 旧名 writing-desk-rules 迁移为 writing-desk-voice', () => {
+  const legacy = '---\nname: writing-desk-rules\ndescription: 旧描述\n---\n\n# 写作规则\n'
+  assert.equal(parseSkillMd(legacy).name, 'writing-desk-voice')
+  const text = serializeSkillMd({ description: '描述' })
+  assert.match(text, /^---\nname: writing-desk-voice\ndescription: 描述\n---\n/)
+  assert.match(text, /^# 写作规则$/m)
 })
 
 test('解析旧文件的 SKILL.md：方括号标签与「依据:」丢弃，只留散文', () => {

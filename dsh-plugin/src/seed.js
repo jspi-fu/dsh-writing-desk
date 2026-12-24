@@ -184,7 +184,7 @@ function normalizeStyles(state) {
   if (!Array.isArray(state.styles)) state.styles = seedPresets(state.sampleLang)
   state.styles = (state.styles ?? []).filter(row => row && row.legacy !== true && !String(row.id).startsWith('seed_style_'))
   for (const row of state.styles) delete row.legacy
-  if (!state.styles.some(row => row.id === state.activeStyleId)) {
+  if (state.styles.length && !state.styles.some(row => row.id === state.activeStyleId)) {
     state.activeStyleId = state.styles.some(row => row.id === DEFAULT_STYLE_ID) ? DEFAULT_STYLE_ID : state.styles[0]?.id ?? null
   }
   delete state.presetVersion

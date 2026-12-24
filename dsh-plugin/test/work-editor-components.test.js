@@ -12,7 +12,7 @@ const compiled = await build({
   stdin: {
     contents: [
       "export { WorkEditor } from './work-editor.jsx'",
-      "export { StyleView, StyleCard } from './style.jsx'",
+      "export { StyleView, StyleCard, StyleCover, StyleSourceDialog, PlatformBindingDialog } from './style.jsx'",
       "export { getDesk, setDesk } from './desk.js'",
     ].join('\n'),
     resolveDir: fileURLToPath(new URL('../client/', import.meta.url)),
@@ -202,19 +202,87 @@ test('风格候选接受和不要按钮走真实操作，默认不切换当前�
   assert.equal(h.getDesk().state.styles.length, 1)
 })
 
-test('文风卡显示绑定平台图标与默认动作', t => {
+test('文风卡只保留名字、平台摘要与试音句，默认卡不再提供设为默认按钮', t => {
   const h = harness(t)
   const style = {
-    id: 'preset_deep_story', name: '深度叙事', summary: '把一件事写透。', platforms: ['weixin', 'zhihu'],
+    id: 'preset_deep_story', name: '深度叙事', summary: '不该出现在卡面的摘要', platforms: ['weixin', 'zhihu'],
     samples: ['先讲一个具体的场景。'], preset: true,
   }
   const entries = [
     { id: 'weixin', name: '公众号', kind: 'platform', icon: '' },
     { id: 'zhihu', name: '知乎', kind: 'platform', icon: '' },
   ]
-  const tree = h.render(h.StyleCard, { style, active: false, entries, onUse() {}, onEdit() {} })
+  const tree = h.render(h.StyleCard, { style, active: true, entries, onEdit() {} })
   const text = textOf(tree)
-  assert.match(text, /设为默认/)
-  assert.equal(find(tree, row => row.props?.['aria-label'] === '公众号')?.props?.['aria-label'], '公众号')
-  assert.equal(find(tree, row => row.props?.['aria-label'] === '知乎')?.props?.['aria-label'], '知乎')
+  assert.doesNotMatch(text, /设为默认/)
+  assert.match(text, /默认/)
+  assert.match(text, /公众号、知乎/)
+  assert.doesNotMatch(text, /不该出现在卡面的摘要/)
+  assert.match(text, /先讲一个具体的场景。/)
+})
+
+test('Hero 只有一枚更换入口，写明默认文风职责与负责平台', t => {
+  const h = harness(t)
+  const active = { id: 'preset_deep_story', name: '深度叙事', platforms: ['weixin', 'zhihu'], samples: ['先讲一个具体的场景。'] }
+  const entries = [
+    { id: 'weixin', name: '公众号', kind: 'platform', icon: '', connected: true },
+    { id: 'zhihu', name: '知乎', kind: 'platform', icon: '', connected: true },
+  ]
+  const tree = h.render(h.StyleCover, {
+    active, entries, rulesCount: 0, proposedCount: 0,
+    onBindings() {}, onDistill() {}, onRules() {}, onChange() {},
+  })
+  const text = textOf(tree)
+  assert.equal((text.match(/更换/g) ?? []).length, 1)
+  assert.match(text, /通用稿与未绑定平台使用它/)
+  assert.match(text, /同时负责：公众号、知乎/)
+  assert.ok(button(tree, '提炼文风'))
+  assert.equal(button(tree, '贴内容'), null)
+  assert.equal(button(tree, '贴链接'), null)
+  assert.equal(button(tree, '从作品提炼'), null)
+})
+
+test('文风编辑弹窗的平台区只读，并跳去绑定管理定位本行', t => {
+  const h = harness(t)
+  const style = {
+    id: 'preset_deep_story', name: '深度叙事', icon: 'pen', color: 'tone-0', preset: true,
+    platforms: ['weixin'], summary: '整体', tone: '', sentences: '', opening: '', structure: '', logic: '', story: '', flow: '',
+    words: [], avoid: [], samples: [], prose: [],
+  }
+  const calls = []
+  const tree = h.render(h.StyleSourceDialog, {
+    style, targets: null, siteIcons: {}, knownSites: [], onBindings: id => calls.push(id), onClose() {},
+  })
+  assert.ok(find(tree, row => row.type?.name === 'PlatformPill' && row.props.entry.name === '公众号'))
+  assert.equal(find(tree, row => row.props?.role === 'checkbox'), null)
+  const link = button(tree, '去调整平台绑定')
+  assert.ok(link)
+  link.props.onClick()
+  assert.deepEqual(calls, ['preset_deep_story'])
+  assert.equal(button(tree, '取消'), null)
+})
+
+test('绑定管理显示离线站点并允许解绑，搜索显示命中数', t => {
+  const h = harness(t)
+  const style = {
+    id: 'preset_deep_story', name: '深度叙事', platforms: ['weixin', 'site_old'], samples: [],
+    summary: '', tone: '', sentences: '', opening: '', structure: '', logic: '', story: '', flow: '', words: [], avoid: [],
+  }
+  const knownSites = [{ id: 'site_old', name: '旧站' }, { id: 'site_new', name: '新站' }]
+  const props = {
+    styles: [style], active: style, targets: { cms: [] }, siteIcons: {}, knownSites, focusId: '', onClose() {},
+  }
+  const renderDialog = () => h.render(h.PlatformBindingDialog, props)
+  let tree = renderDialog()
+  assert.match(textOf(tree), /旧站/)
+  assert.match(textOf(tree), /已失效/)
+  const chip = find(tree, row => row.type === 'button' && row.props?.['aria-label'] === '旧站 · 已失效')
+  assert.ok(chip)
+  chip.props.onClick({ preventDefault() {}, stopPropagation() {}, currentTarget: null, clientX: 0, clientY: 0 })
+  assert.ok(h.getDesk().menu.items.some(item => item.label === '从《深度叙事》解除'))
+  const input = find(tree, row => row.type === 'input')
+  input.props.onChange({ target: { value: '旧' } })
+  tree = renderDialog()
+  assert.match(textOf(tree), /1 个匹配/)
+  assert.ok(find(tree, row => row.type === 'button' && row.props?.['aria-label'] === '旧站 · 已失效'))
 })

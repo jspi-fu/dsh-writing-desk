@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildTargetSnapshot, mergePlatformRows } from '../src/lib/targets'
+import { XIAOHONGSHU_LIMITS } from '../../core/src/adapters/platforms/private/xiaohongshu'
 
 describe('buildTargetSnapshot', () => {
   it('keeps DSL platforms and drops CMS rows from the platform list', () => {
@@ -37,13 +38,13 @@ describe('buildTargetSnapshot', () => {
     expect(JSON.stringify(snapshot)).not.toContain('secret')
   })
 
-  it('drops unsafe ids and unknown CMS protocols', () => {
+  it('keeps non-CMS site connection rows but still drops unsafe ids', () => {
     const snapshot = buildTargetSnapshot({
       platforms: [{ id: '../etc/passwd', name: 'bad' }, { id: 'zhihu', name: '知乎' }],
       cmsAccounts: [{ id: 'cms_bad', type: 'ghost', name: 'bad' }],
     })
     expect(snapshot.platforms.map(p => p.id)).toEqual(['zhihu'])
-    expect(snapshot.cms).toEqual([])
+    expect(snapshot.cms).toEqual([{ id: 'cms_bad', type: 'ghost', name: 'bad', url: '', username: '', connected: false }])
   })
 
   it('dedupes ids and caps the hidden list', () => {
@@ -54,6 +55,17 @@ describe('buildTargetSnapshot', () => {
     expect(snapshot.platforms).toHaveLength(1)
     expect(snapshot.platforms[0].name).toBe('a')
     expect(snapshot.hidden).toEqual(['zhihu', 'weixin'])
+  })
+
+  it('attaches adapter limits to platform rows and site connection limits pass through', () => {
+    const snapshot = buildTargetSnapshot({
+      platforms: [{ id: 'xiaohongshu', name: '小红书', isAuthenticated: true }],
+      cmsAccounts: [{ id: 'cms_blog', type: 'wordpress', name: '博客', limits: { titleMax: 80, bodyMax: 5000 } }],
+      connections: [{ id: 'cms_notes', type: 'drupal', name: '笔记', connected: true, limits: { bodyMax: 3000 } }],
+    })
+    expect(snapshot.platforms[0].limits).toEqual(XIAOHONGSHU_LIMITS)
+    expect(snapshot.cms[0].limits).toEqual({ titleMax: 80, bodyMax: 5000 })
+    expect(snapshot.connections).toEqual([{ id: 'cms_notes', type: 'drupal', name: '笔记', url: '', username: '', connected: true, limits: { bodyMax: 3000 } }])
   })
 })
 

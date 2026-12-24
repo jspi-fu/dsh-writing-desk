@@ -12,6 +12,15 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 const MAX_TOTAL_IMAGE_BYTES = 40 * 1024 * 1024
 const SUPPORTED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
+export const XIAOHONGSHU_LIMITS = {
+  titleMax: TITLE_LIMIT,
+  bodyMax: BODY_LIMIT,
+  tagsMax: MAX_TAGS,
+  imagesMin: 1,
+  imagesMax: MAX_IMAGES,
+  coverRatios: [0.75],
+}
+
 export interface XhsFillPayload {
   title: string
   body: string

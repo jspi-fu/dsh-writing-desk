@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { getDesk, setDesk } from '../client/desk.js'
-import { openExistingSession, openReviewSession, openRewriteSession, openSelectionSession, openStyleSession, openStyleSessionFromWorks, openWritingSession, setComposer, setSessionWorkspace } from '../client/session-link.js'
+import { openExistingSession, openReviewSession, openRewriteSession, openSelectionSession, openStyleSession, openStyleSessionFromWorks, openWritingSession, referenceText, setComposer, setSessionWorkspace } from '../client/session-link.js'
 
 const ids = ['a', 'b']
 const work = { id: 'w', current: { title: 'W' }, sessionIds: ['previous'] }
@@ -315,11 +315,11 @@ test('审读与选段的纯文本请求同样只报告待确认，不补投富�
   const prompts = []
   setSessionWorkspace({ startSession(_id, options) { prompts.push(options.prompt) } })
   assert.equal(await openReviewSession('w', [{ row: { severity: 'P1', axis: 'intent' }, i: 0 }], 'previous'), true)
-  assert.match(prompts[0], /^\/writing-desk-craft\n\n.*审读发现.*\(w\)/)
+  assert.match(prompts[0], /^\/writing-desk-polish\n\n.*审读发现.*\(w\)/)
   assert.match(getDesk().toast.text, /已请求.*确认输入框/)
   assert.equal(getDesk().toast.retry, null)
   assert.equal(await openSelectionSession('w', '正文片段'), true)
-  assert.match(prompts[1], /^\[选段\].*\(w\).*正文片段/)
+  assert.match(prompts[1], /^\/writing-desk-polish\n\n\[选段\].*\(w\).*正文片段/)
   assert.match(getDesk().toast.text, /已请求.*确认输入框/)
   assert.equal(getDesk().toast.retry, null)
   assert.deepEqual([...target.calls, ...target.gesture, ...links], [])
@@ -359,7 +359,28 @@ test('平台稿的继续创作、选段与审读引用始终指向所选稿件�
   assert.match(quotes[2].text, /第3条/)
   assert.deepEqual(opened, ['draft-chat'])
   assert.deepEqual(links, [{ op: 'link_work_session', id: 'w', sessionId: 'draft-chat', draftId: 'zhihu' }])
-  assert.equal(gestures.filter(text => text.includes('/writing-desk-craft')).length, 2)
+  assert.equal(gestures.filter(text => text.includes('/writing-desk-craft')).length, 1)
+  assert.equal(gestures.filter(text => text.includes('/writing-desk-polish')).length, 2)
+})
+
+test('审读发现签带条目定位与建议要点，选段签带修改手势，空标题引用退为未命名作品', async () => {
+  setDesk({ state: { items: [], capsules: [], works: [{ ...work, current: { title: '作品名', article: '正文' } }] } })
+  const quotes = [], gestures = []
+  setComposer({ sessionId: 'chat', getDraft: () => '', captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
+    insertText: text => { gestures.push(text); return true }, insertQuote: (text, summary) => { quotes.push({ text, summary }); return true } })
+  setSessionWorkspace({ async openWorkspace(_id, before) { before('chat') } }, () => 'ws')
+  assert.equal(await openSelectionSession('w', '选中片段'), true)
+  assert.equal(await openReviewSession('w', [{ row: { severity: 'P1', axis: 'standards', location: '第2段', suggestion: '把结论提前' }, i: 1 }], 'chat'), true)
+  assert.match(quotes[0].text, /选段/)
+  assert.equal(gestures[0].trim(), '/writing-desk-polish')
+  assert.match(quotes[1].text, /第2条/)
+  assert.match(quotes[1].text, /第2段/)
+  assert.match(quotes[1].text, /把结论提前/)
+  assert.equal(gestures[1].trim(), '/writing-desk-polish')
+
+  setDesk({ state: { items: [], capsules: [{ id: 'cap_1', name: '一张胶囊', itemIds: ['a', 'b'] }], works: [{ id: 'blank', current: { title: '', article: '正文' } }], items: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }] } })
+  assert.match(referenceText({ workId: 'blank' }), /未命名作品/)
+  assert.match(referenceText({ capsuleIds: ['cap_1'] }), /\(cap_1\)/)
 })
 
 test('改写草稿同时引用目标稿与明确来源，不自动发送或替换会话输入', async () => {

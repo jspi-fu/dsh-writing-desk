@@ -6,6 +6,7 @@ import { t } from './i18n.js'
 const PRESET_WRITING = 'writing'
 const GESTURE_CRAFT = '/writing-desk-craft'
 const GESTURE_DISTILL = '/writing-desk-distill'
+const GESTURE_POLISH = '/writing-desk-polish'
 
 let composer = null
 let dockRect = null
@@ -353,7 +354,11 @@ function reviewPayload(workId, picks, draftId) {
   const title = clipped(current.title || workTitle(work), 40)
   const list = picks
     .filter(({ row, i }) => row && Number.isSafeInteger(i))
-    .map(({ row, i }) => `第${i + 1}条(${clipped(row.severity, 4) || 'P?'}·${row.axis === 'intent' ? 'Intent' : 'Standards'})`)
+    .map(({ row, i }) => {
+      const meta = [clipped(row.severity, 4) || 'P?', row.axis === 'intent' ? 'Intent' : 'Standards', clipped(row.location, 24)].filter(Boolean).join('·')
+      const suggestion = clipped(row.suggestion, 60)
+      return `第${i + 1}条(${meta})${suggestion ? `建议：${suggestion}` : ''}`
+    })
     .join('、')
   if (!list) return []
   return [{
@@ -366,7 +371,7 @@ export function openReviewSession(workId, picks, sessionId = null, draftId = GEN
   const payload = reviewPayload(workId, picks, draftId)
   if (!payload.length) return failure(t('先勾选要处理的发现'))
   const request = {
-    gesture: GESTURE_CRAFT,
+    gesture: GESTURE_POLISH,
     payload,
     plain: payload.map(row => row.text).join('\n\n'),
     workId, draftId,
@@ -386,7 +391,7 @@ export function openSelectionSession(workId, text, draftId = GENERAL_DRAFT) {
     text: `[${t('选段')}] 《${title}》(${workId}) · draftId=${draftId}:「${excerpt}」`,
     summary: { label: t('选段'), title: t('{n} 字', { n: excerpt.length }), detail: t(draftLabel(draftId, labelTargets())), body: excerpt.slice(0, 160) },
   }
-  return startHandoff({ gesture: null, payload: [quote], plain: quote.text, workId, draftId,
+  return startHandoff({ gesture: GESTURE_POLISH, payload: [quote], plain: quote.text, workId, draftId,
     success: t('选段已放进会话输入框,补一句怎么改再发送') })
 }
 
