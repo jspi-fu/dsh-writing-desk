@@ -1,0 +1,30 @@
+DSH创作助手 — GPL-3.0 notice
+Copyright (c) 2026 dsh-writing-desk contributors
+Copyright (c) Wechatsync contributors
+
+This directory is licensed under the GNU General Public License,
+version 3 (GPL-3.0). The full license text is in LICENSE.
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+more details.
+
+Corresponding source: the complete source for the distributed extension is
+the contents of this browser-extension/ directory. If you distribute a built
+build, you must accompany it with this source or a written offer to provide it,
+as required by GPL-3.0 section 6.
+
+Third-party components:
+- The vendored packages declare their own third-party dependencies in their
+  package.json files; those components retain their respective licenses.
+- packages/extension/src/lib/reader/Readability.js:
+  Copyright (c) 2010 Arc90 Inc; licensed under Apache License 2.0.
+- packages/extension/src/lib/reader/reader.js:
+  Copyright (c) 2023 Apple Inc. All rights reserved; portions
+  Copyright (c) 2009 Arc90 Inc.

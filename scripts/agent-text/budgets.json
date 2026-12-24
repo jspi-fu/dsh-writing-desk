@@ -1,0 +1,8 @@
+{
+  "AGENTS.md": 220,
+  "GLOSSARY.md": 40000,
+  "DESIGN.md": 41000,
+  "PRODUCT.md": 6200,
+  "dsh-plugin/skills/*/SKILL.md": 2500,
+  "dsh-plugin/skills/shared/*.md": 2500
+}

@@ -1,0 +1,17 @@
+- insert:
+    - id: writing-desk
+      name: '@jspi-fu/dsh-writing-desk'
+    - id: preset-writing
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: writing
+        name: 创作
+        description: 图文创作台模式：成稿 tool 与写作规则 skill 只在本模式注册，工作台侧栏全局可用。
+        order: 10
+        plugins:
+          - id: writing-desk-produce-tool
+            name: '@jspi-fu/dsh-writing-desk/preset-tool'
+          - id: writing-desk-rules-skill
+            name: '@jspi-fu/dsh-writing-desk/preset-skill'
+          - id: writing-desk-tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'

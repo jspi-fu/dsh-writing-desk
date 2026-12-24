@@ -1,0 +1,91 @@
+{
+  "pathAliases": [
+    {
+      "from": "extension/",
+      "to": "browser-extension/",
+      "reason": "the repo split renamed extension/ to browser-extension/ in b28dd83 while docs keep the historical prefix"
+    }
+  ],
+  "links": {
+    "allowedMissing": []
+  },
+  "icons": [
+    {
+      "path": "dsh-plugin/client/style.jsx",
+      "reason": "decorative ripple ornament inside an aria-hidden span, not an icon glyph"
+    }
+  ],
+  "ui-overflow": [
+    {
+      "file": "dsh-plugin/client/card.jsx",
+      "line": 108,
+      "items": 2,
+      "reason": "existing reference card menu with two actions"
+    },
+    {
+      "file": "dsh-plugin/client/capsule.jsx",
+      "line": 103,
+      "items": 3,
+      "reason": "existing capsule menu with three actions"
+    }
+  ],
+  "adrFormat": {
+    "warnRules": [],
+    "allowedDuplicateNumbers": []
+  },
+  "private-colors": {
+    "baselineValues": [
+      "#000",
+      "#0b0d0c",
+      "#10b981",
+      "#111112",
+      "#151918",
+      "#1a1b3a",
+      "#1b1b1f",
+      "#1f8a55",
+      "#2c2318",
+      "#2da160",
+      "#2fa36c",
+      "#4176e6",
+      "#4a2f6b",
+      "#4e5560",
+      "#6b5cff",
+      "#86909c",
+      "#8a5a3c",
+      "#8a5fe0",
+      "#8a6400",
+      "#8b8b93",
+      "#a9cdf5",
+      "#b23a2e",
+      "#b4342e",
+      "#b4544a",
+      "#b8860b",
+      "#bccfc4",
+      "#c0392b",
+      "#c33a33",
+      "#c4b28a",
+      "#c9b6f2",
+      "#d13c35",
+      "#d39a2c",
+      "#d9745a",
+      "#d9e4ff",
+      "#dcf0df",
+      "#dfe7fb",
+      "#e2f3e0",
+      "#e6dff7",
+      "#e8eaee",
+      "#edece4",
+      "#efe9cf",
+      "#f5f4ee",
+      "#f6dfe9",
+      "#f6e2d5",
+      "#f6e2ef",
+      "#f7b899",
+      "#f7f7f5",
+      "#fdf6e8",
+      "#ffc49688",
+      "#fff",
+      "#ffffff"
+    ]
+  }
+}
