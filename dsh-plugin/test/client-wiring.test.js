@@ -166,6 +166,40 @@ test('作品编辑器:窄屏即写即渲染,模板与正文共用保存队列', 
   assert.match(source, /dispatchDraftGroups\(savedWork, platforms, overrides\)/, '发布必须使用 flush 确认后的已保存作品稿件，不叠加编辑器默认字段')
 })
 
+test('作品编辑器去重：顶栏只留返回、保存、交给会话与发布，模板只在公众号预览', () => {
+  const source = readFileSync(new URL('./work-editor.jsx', DIR), 'utf8')
+  const head = source.slice(source.indexOf('function WorkHead'), source.indexOf('function ArticleInfo'))
+  assert.match(head, /t\('交给会话'\)/, '交给会话带文字')
+  assert.doesNotMatch(head, /md-work-editor-theme|onSources|onDelete|onTheme/, '顶栏不再有模板、来源链与删除作品')
+  assert.equal((source.match(/label=\{t\('编辑与预览'\)\}/g) ?? []).length, 1, '全屏只有一组编辑/预览')
+  assert.match(source, /md-work-stage-switch/, '窄屏切换器在写作区共享')
+  assert.match(source, /neutral=\{draftId !== 'weixin'\}/, '通用稿与非公众号用中性预览')
+  assert.match(source, /weixin=\{draftId === 'weixin'\}/, '公众号判断进入预览')
+  assert.match(source, /weixin \? <div className="md-work-preview-bar">/, '模板与设备切换只在公众号预览出现')
+})
+
+test('按平台改写走 startProduce，不创建原文副本', () => {
+  const source = readFileSync(new URL('./work-editor.jsx', DIR), 'utf8')
+  assert.match(source, /import \{ startProduce \} from '\.\/produce\.js'/)
+  assert.match(source, /startProduce\(\{ workId: work\.id, targets: targetIds, sourceDraftId: draftId, intent: 'platform' \}\)/)
+  assert.match(source, /platformTargetRows\(targets, state, knownSites\)/, '目标面板用统一平台目录')
+  assert.match(source, /t\('将重写现有稿'\)/, '已有稿标将重写')
+  assert.match(source, /t\('按平台改写'\)/, '右侧固定按平台改写')
+  assert.doesNotMatch(source, /t\('复制哪份稿件'\)|t\('创建并交给会话改写'\)|t\('创建'\)/, '不再提供复制原文按钮')
+})
+
+test('稿件栏两条内联提示各带一键改写，底栏按平台限制显示预算', () => {
+  const source = readFileSync(new URL('./work-editor.jsx', DIR), 'utf8')
+  assert.match(source, /draftSessionIds\(work, draftId\)\.filter\(id => !legacySessionIds\.has\(id\)\)\.slice\(-3\)/, '交给会话只看当前稿最近三个会话')
+  assert.match(source, /t\('新对话改这份稿'\)/, '新对话动作明确改当前稿')
+  assert.match(source, /status\.sourceChanged/, '来源已更新提示存在')
+  assert.match(source, /t\('平台文风已改为《\{name\}》'/, '平台文风已换提示存在')
+  assert.match(source, /openRewriteSession\(work\.id, draftId, sourceDraftId, \{ intent \}\)/, '两条提示各走 openRewriteSession')
+  assert.match(source, /limitsForTarget\(/, '底栏读取平台硬限制')
+  assert.match(source, /draftImageCount\(draft\)/, '预算统计图片')
+  assert.match(source, /t\('话题'\)/, '预算显示话题')
+})
+
 test('预览即发布(ADR 0026):iframe 同源产物、公众号两档宽度、粘贴走上传原语、体检前置', () => {
   const source = readFileSync(new URL('./work-editor.jsx', DIR), 'utf8')
   assert.match(source, /srcDoc=\{srcDoc\}/, '预览走 iframe srcdoc')

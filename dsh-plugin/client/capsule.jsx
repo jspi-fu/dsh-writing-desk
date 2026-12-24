@@ -1,7 +1,8 @@
 import React from 'react'
 import { Card } from './card.jsx'
-import { addCapsuleMembers, closeCapsule, createWork, dispatchOps, EMPTY_LIST, openCapsule, openItem, openWork, setDesk, toggleSelect, useDesk } from './desk.js'
+import { addCapsuleMembers, closeCapsule, dispatchOps, EMPTY_LIST, openCapsule, openItem, setDesk, toggleSelect, useDesk } from './desk.js'
 import { addReferenceToCurrentSession, copyReferenceForAI, endRefDrag, overDock, startRefDrag } from './session-link.js'
+import { startProduce } from './produce.js'
 import { t } from './i18n.js'
 import { Dialog, Icon, openMenuAt, useEscapeLayer } from './ui.jsx'
 import { takeInFiles } from './take-in.js'
@@ -56,8 +57,7 @@ export function CapsuleCard({ capsule, members, selected = false, compact = fals
   const compose = async (event) => {
     event.preventDefault()
     event.stopPropagation()
-    const workId = await createWork({ capsuleIds: [capsule.id] })
-    if (workId) openWork(workId)
+    await startProduce({ capsuleIds: [capsule.id] })
   }
   const carries = (event) => Array.from(event.dataTransfer?.types ?? []).includes('application/x-writing-desk-items') || dragHasFiles(event)
   const dragOver = (event) => {

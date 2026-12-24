@@ -91,11 +91,14 @@ const textOf = node => typeof node === 'string' || typeof node === 'number' ? St
 const button = (node, text) => find(node, row => row.type === 'button' && textOf(row) === text)
 const work = () => ({
   id: 'component-work', current: { title: '通用稿', article: '通用正文', rev: 1, contentRev: 1 },
-  variants: { zhihu: { current: {
-    title: '知乎稿', article: '知乎正文', rev: 3, contentRev: 2,
-    intent: { purpose: '只讨论细节', status: 'confirmed' },
-    review: { contentRev: 2, findings: [{ severity: 'P1', quote: '知乎正文', suggestion: '补判断' }] },
-  } } }, publication: { status: 'draft' },
+  variants: {
+    weixin: { current: { title: '公众号稿', article: '公众号正文', rev: 2, contentRev: 1 } },
+    zhihu: { current: {
+      title: '知乎稿', article: '知乎正文', rev: 3, contentRev: 2,
+      intent: { purpose: '只讨论细节', status: 'confirmed' },
+      review: { contentRev: 2, findings: [{ severity: 'P1', quote: '知乎正文', suggestion: '补判断' }] },
+    } },
+  }, publication: { status: 'draft' },
 })
 
 test('切稿重挂编辑区不会丢失本作品在途投递和提交锁', async t => {
@@ -136,14 +139,175 @@ test('切稿后的意图和报告入口来自所选稿件，不混入人工保�
   assert.equal(dialog.props.intent.purpose, '只讨论细节')
 })
 
-test('删除平台稿可打开真实确认组件而不会抛未定义错误', async t => {
+test('顶栏只留返回、保存状态、交给会话与发布', t => {
   const h = harness(t)
   h.setDesk({ workId: 'component-work', state: { works: [work()] }, settings: {} })
+  const head = component(h.editor(), 'WorkHead')
+  const tree = h.render(head.type, head.props)
+  assert.ok(find(tree, row => row.props?.label === '返回'))
+  assert.ok(button(tree, '已保存'))
+  assert.ok(button(tree, '交给会话'))
+  assert.ok(button(tree, '发布'))
+  assert.equal(find(tree, row => row.props?.['className']?.includes('md-work-editor-theme')), null)
+  assert.equal(find(tree, row => row.props?.label === '来源'), null)
+  assert.equal(find(tree, row => row.props?.label === '删除作品'), null)
+})
+
+test('模板与设备切换只出现在公众号稿预览', async t => {
+  const h = harness(t)
+  h.setDesk({ workId: 'component-work', state: { works: [work()] }, settings: {} })
+  const general = component(h.editor(), 'PreviewPane')
+  assert.equal(general.props.neutral, true)
+  assert.equal(general.props.weixin, false)
+  let tree = h.render(general.type, general.props)
+  assert.equal(find(tree, row => row.props?.['className']?.includes('md-work-editor-theme')), null)
+  assert.equal(find(tree, row => row.props?.['aria-label'] === '手机'), null)
+  await component(h.editor(), 'DraftBar').props.onChange('weixin')
+  const weixin = component(h.editor(), 'PreviewPane')
+  assert.equal(weixin.props.neutral, false)
+  assert.equal(weixin.props.weixin, true)
+  tree = h.render(weixin.type, weixin.props)
+  assert.ok(find(tree, row => row.props?.['className']?.includes('md-work-editor-theme')))
+  assert.ok(find(tree, row => row.props?.['aria-label'] === '手机'))
+})
+
+test('稿件选择器列出状态点与文风名，右侧固定按平台改写', t => {
+  const h = harness(t)
+  h.setDesk({
+    workId: 'component-work', settings: {},
+    state: {
+      works: [work()], activeStyleId: 'default',
+      styles: [
+        { id: 'default', name: '默认文风卡' },
+        { id: 'wx', name: '公众号文风', platforms: ['weixin'] },
+        { id: 'zh', name: '知乎文风', platforms: ['zhihu'] },
+      ],
+    },
+  })
+  const bar = component(h.editor(), 'DraftBar')
+  const tree = h.render(bar.type, bar.props)
+  assert.ok(find(tree, row => row.type === 'select'))
+  assert.match(textOf(tree), /知乎稿/)
+  assert.match(textOf(tree), /知乎文风/)
+  assert.ok(find(tree, row => row.props?.className === 'md-work-draft-dot is-on'))
+  assert.ok(button(tree, '按平台改写'))
+  assert.ok(button(tree, '手写空白稿'))
+})
+
+test('按平台改写面板标绑定文风与将重写现有稿，主按钮随选择变化', async t => {
+  const h = harness(t)
+  h.setDesk({
+    workId: 'component-work', settings: {},
+    state: {
+      works: [work()], activeStyleId: 'default',
+      styles: [{ id: 'default', name: '默认文风卡' }, { id: 'wx', name: '公众号文风', platforms: ['weixin'] }],
+    },
+  })
+  component(h.editor(), 'DraftBar').props.onRewriteTargets()
+  const dialog = component(h.editor(), 'RewriteTargetsDialog')
+  let tree = h.render(dialog.type, dialog.props)
+  assert.match(textOf(tree), /公众号文风/)
+  const existing = find(tree, row => row.type === 'button' && row.props?.className?.includes('md-work-rewrite-target') && textOf(row).includes('知乎'))
+  assert.match(textOf(existing), /将重写现有稿/)
+  const fresh = find(tree, row => row.type === 'button' && row.props?.className?.includes('md-work-rewrite-target') && textOf(row).includes('掘金'))
+  assert.match(textOf(fresh), /新建稿/)
+  fresh.props.onClick()
+  tree = h.render(dialog.type, dialog.props)
+  const calls = []
+  const submitted = h.render(dialog.type, { ...dialog.props, onStart: async ids => calls.push(ids) })
+  await button(submitted, '改写掘金稿').props.onClick()
+  assert.equal(JSON.stringify(calls), JSON.stringify([['juejin']]))
+})
+
+test('封面无图也能打开弹窗并只保存封面文案', t => {
+  const h = harness(t)
+  h.setDesk({ workId: 'component-work', state: { works: [work()] }, settings: {} })
+  component(h.editor(), 'ArticleInfo').props.onCoverOpen()
+  const dialog = component(h.editor(), 'CoverDialog')
+  const calls = []
+  const props = { ...dialog.props, onCommit: value => calls.push(value) }
+  let tree = h.render(dialog.type, props)
+  find(tree, row => row.type === 'input').props.onChange({ target: { value: '只存文案' } })
+  tree = h.render(dialog.type, props)
+  const done = button(tree, '确定')
+  assert.equal(done.props.disabled, undefined)
+  done.props.onClick()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].src, '')
+  assert.equal(calls[0].text, '只存文案')
+  assert.equal(calls[0].crops, null)
+})
+
+test('来源更新与文风变更各带内联改写动作', async t => {
+  const h = harness(t)
+  const source = work()
+  source.current.contentRev = 5
+  source.variants.zhihu.source = { draftId: 'general', contentRev: 4 }
+  source.variants.zhihu.style = { id: 'old', name: '旧文风' }
+  h.setDesk({
+    workId: 'component-work', settings: {},
+    state: {
+      works: [source], activeStyleId: 'default',
+      styles: [{ id: 'default', name: '默认文风卡' }, { id: 'zh', name: '新文风', platforms: ['zhihu'] }],
+    },
+  })
   await component(h.editor(), 'DraftBar').props.onChange('zhihu')
-  component(h.editor(), 'DraftBar').props.onDelete()
-  const confirmation = component(h.editor(), 'ConfirmAction')
-  assert.equal(confirmation.props.title, '删除平台稿')
-  assert.match(confirmation.props.message, /发布记录会保留/)
+  const notices = component(h.editor(), 'DraftNotices')
+  const tree = h.render(notices.type, notices.props)
+  assert.match(textOf(tree), /来源「通用稿」已更新/)
+  assert.match(textOf(tree), /平台文风已改为《新文风》/)
+  assert.ok(button(tree, '按最新来源改写'))
+  assert.ok(button(tree, '按新文风改写'))
+})
+
+test('底栏按平台硬限制显示正文标题话题图片预算', t => {
+  const h = harness(t)
+  h.setDesk({ workId: 'component-work', state: { works: [work()] }, settings: {} })
+  const foot = component(h.editor(), 'WorkFoot')
+  const tree = h.render(foot.type, {
+    ...foot.props,
+    draft: {
+      title: '标题', article: '正文', tags: ['a', 'b'],
+      cover: { src: '/writing-desk/files/cover.png' },
+      images: [{ src: '/writing-desk/files/one.png' }],
+    },
+    limits: { titleMax: 20, bodyMax: 1000, tagsMax: 10, imagesMin: 1, imagesMax: 18 },
+  })
+  const text = textOf(tree)
+  assert.match(text, new RegExp('正文 2/1000'))
+  assert.match(text, new RegExp('标题 2/20'))
+  assert.match(text, new RegExp('话题 2/10'))
+  assert.match(text, new RegExp('图片 2/18'))
+})
+
+test('审读固定入口与空态、意图弹窗都有会话动作', t => {
+  const h = harness(t)
+  h.setDesk({ workId: 'component-work', state: { works: [work()] }, settings: {} })
+  const info = component(h.editor(), 'ArticleInfo')
+  assert.ok(button(h.render(info.type, info.props), '审读'))
+  info.props.onReview()
+  const review = component(h.editor(), 'ReviewDialog')
+  const reviewTree = h.render(review.type, review.props)
+  assert.match(textOf(reviewTree), /还没有审读报告/)
+  assert.ok(button(reviewTree, '去会话审读'))
+  info.props.onIntent()
+  const intent = component(h.editor(), 'IntentDialog')
+  assert.ok(button(h.render(intent.type, intent.props), '在会话里改意图'))
+})
+
+test('交给会话只列当前稿最近三个会话与新对话', t => {
+  const h = harness(t)
+  const source = work()
+  source.sessionIds = ['legacy']
+  source.draftSessionIds = ['s1', 's2', 's3', 's4']
+  h.setDesk({ workId: 'component-work', state: { works: [source] }, settings: {} })
+  component(h.editor(), 'WorkHead').props.onContinue({
+    preventDefault() {}, stopPropagation() {}, currentTarget: null, clientX: 0, clientY: 0,
+  })
+  const items = h.getDesk().menu.items
+  assert.equal(items.length, 4)
+  assert.equal(JSON.stringify(items.slice(0, 3).map(item => item.label)), JSON.stringify(['回到上次对话', '回到更早的对话 2', '回到更早的对话 3']))
+  assert.equal(items[3].label, '新对话改这份稿')
 })
 
 test('通用稿为空但已有平台正文时，仍能进入按目标选稿发布', t => {

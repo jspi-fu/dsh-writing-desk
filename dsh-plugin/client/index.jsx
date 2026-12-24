@@ -11,6 +11,7 @@ import { ScheduleBox } from './schedule-form.jsx'
 import { mountScheduleReminder } from './reminder.jsx'
 import { SettingsDialog } from './settings.jsx'
 import { setSessionWorkspace } from './session-link.js'
+import { produceTargetOptions, startProduce } from './produce.js'
 import { attachTakeIn } from './take-in.js'
 import { createTransferBatch, saveFileIdea, showTransferFailures, useTransferRetry } from './transfer-batch.js'
 import css from './styles.css'
@@ -421,6 +422,37 @@ function UpdateBadge() {
   )
 }
 
+function ProducePicker() {
+  const pending = useDesk(s => s.produce)
+  const last = useDesk(s => s.produceTarget)
+  if (!pending) return null
+  const options = produceTargetOptions()
+  const preselect = options.some(row => row.id === last) ? last : options[0]?.id
+  const close = () => setDesk({ produce: null })
+  const pick = (id) => {
+    setDesk({ produce: null })
+    startProduce({ ...pending.input, targets: [id] })
+  }
+  return (
+    <Dialog title={t('选一个成稿目标')} onClose={close} width={460}>
+      <div className="md-form">
+        <div className="md-picker">
+          {options.map(row => (
+            <button type="button" key={row.id} className={`md-picker-row ${row.id === preselect ? 'is-on' : ''}`} onClick={() => pick(row.id)}>
+              <span className="md-picker-text">
+                <b>{row.label}</b>
+                <em>{row.styleName ? t('文风《{name}》', { name: row.styleName }) : t('默认文风')}</em>
+              </span>
+              <span className="md-picker-mark">{row.id === preselect ? <Icon name="check" size={12} /> : null}</span>
+            </button>
+          ))}
+        </div>
+        <p className="md-muted">{t('选中后打开创作会话，请求会放进输入框，不会自动发送。')}</p>
+      </div>
+    </Dialog>
+  )
+}
+
 class DeskErrorBoundary extends React.Component {
   state = { error: null }
   static getDerivedStateFromError(error) { return { error } }
@@ -511,6 +543,7 @@ function Desk() {
         {ready ? <CapsuleView /> : null}
         {ready ? <CapsuleAdd /> : null}
         {ready ? <SettingsDialog /> : null}
+        {ready ? <ProducePicker /> : null}
         <WorkEditor />
         <Menu />
         <Toast />

@@ -1,10 +1,9 @@
 import React from 'react'
-import { BRIDGE_ADAPTERS, MAX_DISPATCH_TARGETS } from '../src/platforms.js'
+import { BRIDGE_ADAPTERS, MAX_DISPATCH_TARGETS, limitsForTarget } from '../src/platforms.js'
 import { draftIds, draftLabel, draftOf, draftSessionIds, draftStatus, GENERAL_DRAFT, workTitle } from '../src/work.js'
-import { DeleteWorkDialog } from './content.jsx'
-import { closeWork, createWorkVariant, deleteWorkVariant, dispatchPublish, EMPTY_LIST, fetchDispatchTargets, getDesk, saveWorkFields, setDesk, setWorkFlush, toast, uploadFile, useDesk } from './desk.js'
+import { closeWork, createWorkVariant, dispatchPublish, EMPTY_LIST, fetchDispatchTargets, getDesk, saveWorkFields, setDesk, setWorkFlush, toast, uploadFile, useDesk } from './desk.js'
 import { plural, t, useLang } from './i18n.js'
-import { ConfirmAction, Dialog, Icon, IconButton, Segmented, openMenuAt, useEscapeLayer } from './ui.jsx'
+import { Dialog, Icon, IconButton, Segmented, openMenuAt, useEscapeLayer } from './ui.jsx'
 import { absoluteUrl, fmtWhen, textLength } from './util.js'
 import { MarkdownEditorPane } from './md-cm.jsx'
 import { openWorkDraft } from './work-save.js'
@@ -14,8 +13,9 @@ import { COVER_RATIOS, fitCrop, normalizeCrop, normalizeCrops, resizeCrop, shift
 import { AVATAR_URI } from './avatar.js'
 import { checkPublishImages, publishImageKey } from './publish-check.js'
 import { acceptDispatchGroup, beginDispatch, canQueueDispatch, isOutstanding, observeDispatchReceipts } from './dispatch-progress.js'
-import { dispatchDraftGroups, inspectTargetDraft, switchWorkDraft } from './variant-client.js'
+import { dispatchDraftGroups, draftImageCount, draftStyleChanged, draftStyleName, inspectTargetDraft, platformTargetRows, switchWorkDraft } from './variant-client.js'
 import { openExistingSession, openReviewSession, openRewriteSession, openSelectionSession, openWritingSession } from './session-link.js'
+import { startProduce } from './produce.js'
 
 const WIDE_AT = 900
 const SAVE_LABEL = { saved: '已保存', saving: '保存中…', dirty: '未保存', conflict: '有冲突', error: '未保存，重试' }
@@ -34,7 +34,7 @@ function reviewFindings(review) {
     .sort((a, b) => (SEVERITY_RANK[a.row.severity] ?? 9) - (SEVERITY_RANK[b.row.severity] ?? 9) || a.i - b.i)
 }
 
-function IntentDialog({ intent, name, onClose }) {
+function IntentDialog({ intent, name, onClose, onSession }) {
   const confirmed = intent?.status === 'confirmed'
   const rows = INTENT_ORDER.map(key => [t(INTENT_LABEL[key]), intent?.[key]]).filter(([, value]) => {
     const text = Array.isArray(value) ? value.join(' ') : value
@@ -53,12 +53,16 @@ function IntentDialog({ intent, name, onClose }) {
             <p>{Array.isArray(value) ? value.join('、') : String(value)}</p>
           </div>
         )) : <p className="md-muted">{t('会话还没有写回意图单。')}</p>}
+        <div className="md-form-foot">
+          <span className="md-grow" />
+          <button type="button" className="md-btn" onClick={onSession}>{t('在会话里改意图')}</button>
+        </div>
       </div>
     </Dialog>
   )
 }
 
-function ReviewDialog({ work, draftId, name, latest, onClose }) {
+function ReviewDialog({ work, draftId, name, latest, onClose, onSession }) {
   const latestState = useDesk(s => (s.state?.works ?? EMPTY_LIST).find(row => row.id === work.id))
   const current = draftOf(latestState ?? latest, draftId)
   const review = current?.review
@@ -104,7 +108,12 @@ function ReviewDialog({ work, draftId, name, latest, onClose }) {
               {row.suggestion ? <p>{row.suggestion}</p> : null}
             </span>
           </label>
-        )) : <p className="md-muted">{t('还没有审读报告。先让会话写完初稿，它会带着发现来。')}</p>}
+        )) : (
+          <div className="md-work-review-empty">
+            <p className="md-muted">{t('还没有审读报告。先让会话写完初稿，它会带着发现来。')}</p>
+            <button type="button" className="md-btn is-primary" onClick={onSession}>{t('去会话审读')}</button>
+          </div>
+        )}
         {findings.length ? (
           <div className="md-work-review-actions">
             {sessions.length ? (
@@ -122,62 +131,131 @@ function ReviewDialog({ work, draftId, name, latest, onClose }) {
 
 const DSL_TARGETS = Object.entries(BRIDGE_ADAPTERS).map(([id, label]) => ({ id, label, kind: 'dsl' }))
 
-function CreateVariantDialog({ work, draftId, targets, onCreate, onClose }) {
-  const choices = [...DSL_TARGETS, ...(targets?.cms ?? []).map(site => ({ id: site.id, label: site.name }))]
-    .filter(target => !draftOf(work, target.id))
-  const [targetId, setTargetId] = React.useState(choices[0]?.id ?? '')
-  const [sourceDraftId, setSourceDraftId] = React.useState(draftId)
-  const [creating, setCreating] = React.useState(false)
-  const submit = async rewrite => {
-    if (creating || !targetId) return
-    setCreating(true)
-    try { await onCreate(targetId, sourceDraftId, rewrite) }
-    finally { setCreating(false) }
+function draftChoiceLabel(draftId, targets) {
+  return draftId === GENERAL_DRAFT ? t('通用稿') : t('{draft}稿', { draft: t(draftLabel(draftId, targets)) })
+}
+
+function rewriteButtonLabel(picked, rows) {
+  if (!picked.length) return t('选择平台后改写')
+  if (picked.length > 1) return t('改写 {n} 份平台稿', { n: picked.length })
+  const row = rows.find(entry => entry.id === picked[0])
+  return t('改写{name}稿', { name: t(row?.name ?? picked[0]) })
+}
+
+function RewriteTargetsDialog({ work, targets, state, knownSites, sourceDraftId, onStart, onClose }) {
+  const [picked, setPicked] = React.useState([])
+  const [busy, setBusy] = React.useState(false)
+  const rows = platformTargetRows(targets, state, knownSites).filter(row => row.state !== 'hidden')
+  const toggle = id => setPicked(current => current.includes(id) ? current.filter(row => row !== id) : [...current, id])
+  const start = async () => {
+    if (busy || !picked.length) return
+    setBusy(true)
+    try { await onStart(picked) }
+    finally { setBusy(false) }
   }
-  return <Dialog title={t('新建平台稿')} onClose={onClose}>
-    <div className="md-form">
-      <div className="md-field">
-        <span>{t('选择平台')}</span>
-        <div className="md-dispatch-picks" role="group" aria-label={t('选择平台')}>
-          {choices.map(target => <button type="button" key={target.id}
-            className={`md-chip ${target.id === targetId ? 'is-active' : ''}`} aria-pressed={target.id === targetId}
-            disabled={creating} onClick={() => setTargetId(target.id)}>{t(target.label)}</button>)}
-        </div>
-        {!choices.length ? <p className="md-muted">{t('每个平台已经有一份稿件。')}</p> : null}
+  return <Dialog title={t('按平台改写')} onClose={onClose} width={560}>
+    <div className="md-form md-work-rewrite-form">
+      <p className="md-muted">{t('从「{draft}」改写到所选平台；已有平台稿会被重写。', { draft: draftChoiceLabel(sourceDraftId, targets) })}</p>
+      <div className="md-work-rewrite-targets" role="group" aria-label={t('改写目标')}>
+        {rows.map(row => {
+          const existing = Boolean(draftOf(work, row.id))
+          return <button type="button" key={row.id} className={'md-work-rewrite-target ' + (picked.includes(row.id) ? 'is-on' : '')}
+            aria-pressed={picked.includes(row.id)} disabled={busy} onClick={() => toggle(row.id)}>
+            <span className="md-work-rewrite-name">{t(row.name)}</span>
+            <span className="md-work-rewrite-style">{row.styleName || t('默认文风')}</span>
+            <span className={'md-work-rewrite-state ' + (existing ? 'is-rewrite' : 'is-new')}>{existing ? t('将重写现有稿') : t('新建稿')}</span>
+          </button>
+        })}
       </div>
-      <div className="md-field">
-        <span>{t('复制哪份稿件')}</span>
-        <div className="md-dispatch-picks" role="group" aria-label={t('复制哪份稿件')}>
-          {draftIds(work).map(id => <button type="button" key={id}
-            className={`md-chip ${id === sourceDraftId ? 'is-active' : ''}`} aria-pressed={id === sourceDraftId}
-            disabled={creating} onClick={() => setSourceDraftId(id)}>{t(draftLabel(id, targets))}</button>)}
-        </div>
-      </div>
+      {!rows.length ? <p className="md-muted">{t('没有可改写的平台。')}</p> : null}
       <div className="md-form-foot">
-        <button type="button" className="md-btn" disabled={creating || !targetId} onClick={() => submit(true)}>{t('创建并交给会话改写')}</button>
+        <span className="md-muted">{t('已选 {n} 个平台', { n: picked.length })}</span>
         <span className="md-grow" />
-        <button type="button" className="md-btn is-primary" disabled={creating || !targetId} onClick={() => submit(false)}>{t('创建')}</button>
+        <button type="button" className="md-btn is-primary" disabled={busy || !picked.length} onClick={start}>{rewriteButtonLabel(picked, rows)}</button>
       </div>
     </div>
   </Dialog>
 }
 
-function DraftBar({ work, draftId, targets, disabled, onChange, onCreate, onDelete, onRewrite }) {
-  const source = work.variants?.[draftId]?.source
+function BlankDraftDialog({ work, targets, state, knownSites, onCreate, onClose }) {
+  const rows = platformTargetRows(targets, state, knownSites)
+    .filter(row => row.state !== 'hidden' && !draftOf(work, row.id))
+  const [targetId, setTargetId] = React.useState(rows[0]?.id ?? '')
+  const [busy, setBusy] = React.useState(false)
+  const create = async () => {
+    if (busy || !targetId) return
+    setBusy(true)
+    try { await onCreate(targetId) }
+    finally { setBusy(false) }
+  }
+  return <Dialog title={t('手写空白稿')} onClose={onClose}>
+    <div className="md-form">
+      <p className="md-muted">{t('空白稿只记录来源，不带正文；写正文可以在会话里进行。')}</p>
+      <div className="md-dispatch-picks" role="group" aria-label={t('选择平台')}>
+        {rows.map(row => <button type="button" key={row.id}
+          className={'md-chip ' + (row.id === targetId ? 'is-active' : '')} aria-pressed={row.id === targetId}
+          disabled={busy} onClick={() => setTargetId(row.id)}>{t(row.name)}</button>)}
+      </div>
+      {!rows.length ? <p className="md-muted">{t('每个平台已经有一份稿件。')}</p> : null}
+      <div className="md-form-foot">
+        <span className="md-grow" />
+        <button type="button" className="md-btn" onClick={onClose}>{t('取消')}</button>
+        <button type="button" className="md-btn is-primary" disabled={busy || !targetId} onClick={create}>{t('新建空白稿')}</button>
+      </div>
+    </div>
+  </Dialog>
+}
+
+function DraftBar({ work, draftId, targets, state, disabled, onChange, onRewriteTargets, onBlank }) {
   const status = draftStatus(work, draftId)
   return <div className="md-work-draft-bar">
-    <div className="md-work-draft-picks" role="group" aria-label={t('选择稿件')}>
-      {draftIds(work).map(id => <button type="button" key={id} className="md-work-draft-pick"
-        aria-pressed={id === draftId} disabled={disabled} onClick={() => onChange(id)}>{t(draftLabel(id, targets))}</button>)}
+    <div className="md-work-draft-select">
+      <span className={'md-work-draft-dot ' + (status.hasArticle ? 'is-on' : '')} aria-hidden="true" />
+      <select value={draftId} aria-label={t('选择稿件')} disabled={disabled} onChange={event => onChange(event.target.value)}>
+        {draftIds(work).map(id => <option key={id} value={id}>
+          {draftChoiceLabel(id, targets)} · {draftStyleName(state, id) || t('默认文风')}
+        </option>)}
+      </select>
+      <Icon name="chevD" size={12} />
     </div>
-    <IconButton icon="plus" label={t('新建平台稿')} disabled={disabled} onClick={onCreate} />
-    {draftId !== GENERAL_DRAFT ? <>
-      <button type="button" className="md-work-draft-rewrite" disabled={disabled} onClick={onRewrite}>{t('交给会话改写')}</button>
-      <IconButton icon="trash" label={t('删除平台稿')} disabled={disabled} tone="danger" onClick={onDelete} />
-    </> : null}
-    {source ? <span className="md-work-draft-source" role={status.sourceChanged ? 'status' : undefined}>
-      {status.sourceChanged ? t('来源「{draft}」已更新', { draft: t(draftLabel(source.draftId, targets)) }) : t('来源：{draft}', { draft: t(draftLabel(source.draftId, targets)) })}
-    </span> : null}
+    <div className="md-work-draft-picks" role="group" aria-label={t('选择稿件')}>
+      {draftIds(work).map(id => {
+        const row = draftStatus(work, id)
+        return <button type="button" key={id} className="md-work-draft-pick"
+          aria-pressed={id === draftId} disabled={disabled} onClick={() => onChange(id)}>
+          <span className={'md-work-draft-dot ' + (row.hasArticle ? 'is-on' : '')} aria-hidden="true"
+            data-tooltip={row.hasArticle ? t('有正文') : t('空白稿')} />
+          <span className="md-work-draft-name">{draftChoiceLabel(id, targets)}</span>
+          <span className="md-work-draft-style">{draftStyleName(state, id) || t('默认文风')}</span>
+        </button>
+      })}
+    </div>
+    <span className="md-grow" />
+    <button type="button" className="md-work-draft-blank" disabled={disabled} onClick={onBlank}>{t('手写空白稿')}</button>
+    <button type="button" className="md-work-draft-rewrite" disabled={disabled} onClick={onRewriteTargets}>{t('按平台改写')}</button>
+  </div>
+}
+
+function DraftNotices({ work, draftId, targets, state, disabled, onRewrite }) {
+  const source = work.variants?.[draftId]?.source
+  const status = draftStatus(work, draftId)
+  const styleChanged = draftStyleChanged(work, draftId, state)
+  if (!status.sourceChanged && !styleChanged) return null
+  return <div className="md-work-draft-notices">
+    {status.sourceChanged ? (
+      <p className="md-work-draft-notice" role="status">
+        <Icon name="refresh" size={13} />
+        <span>{t('来源「{draft}」已更新', { draft: t(draftLabel(source.draftId, targets)) })}</span>
+        <button type="button" disabled={disabled} onClick={() => onRewrite('source')}>{t('按最新来源改写')}</button>
+      </p>
+    ) : null}
+    {styleChanged ? (
+      <p className="md-work-draft-notice" role="status">
+        <Icon name="palette" size={13} />
+        <span>{t('平台文风已改为《{name}》', { name: draftStyleName(state, draftId) })}</span>
+        <button type="button" disabled={disabled} onClick={() => onRewrite('voice')}>{t('按新文风改写')}</button>
+      </p>
+    ) : null}
   </div>
 }
 
@@ -458,22 +536,17 @@ function PublishDialog({ work, draftId, draft, flush, busy, setBusy, progress, s
   )
 }
 
-function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, onSources, onDelete, onTheme, onContinue, onPublish }) {
+function WorkHead({ saveState, canSave, publishable, onSave, onBack, onContinue, onPublish }) {
   return (
     <header className="md-work-editor-head">
       <IconButton icon="chevL" label={t('返回')} onClick={onBack} className="md-work-editor-back" />
       <span className="md-grow" />
       <button type="button" className={`md-work-editor-save is-${saveState}`} role="status" aria-live="polite"
         aria-label={saveState === 'error' ? t('未保存，重试') : t('保存')} onClick={onSave} disabled={!canSave}>{t(SAVE_LABEL[saveState])}</button>
-      <button type="button" className="md-work-editor-theme" onClick={onTheme}
-        data-tooltip={t('排版风格')} aria-haspopup="dialog">
-        <Icon name="palette" size={14} />
-        <span>{themeName}</span>
-        <Icon name="chevD" size={12} />
+      <button type="button" className="md-work-editor-continue" onClick={onContinue} aria-haspopup="menu">
+        <Icon name="spark" size={13} />
+        <span>{t('交给会话')}</span>
       </button>
-      <IconButton icon="link" label={t('来源')} onClick={onSources} className="md-work-editor-sources" />
-      <IconButton icon="trash" label={t('删除作品')} tone="danger" onClick={onDelete} className="md-work-editor-remove" />
-      <IconButton icon="spark" label={t('继续创作')} onClick={onContinue} className="md-work-editor-continue" />
       <button type="button" className="md-btn is-small is-primary md-work-editor-publish"
         onClick={() => { if (publishable) onPublish() }} aria-disabled={!publishable} data-tooltip={publishable ? undefined : t('先写正文再发布')}>
         <Icon name="send" size={13} />{t('发布')}
@@ -482,7 +555,7 @@ function WorkHead({ saveState, canSave, publishable, themeName, onSave, onBack, 
   )
 }
 
-function ArticleInfo({ draft, intent, review, reviewStale, onTitle, onCoverOpen, onCoverPick, onIntent, onReview }) {
+function ArticleInfo({ draft, intent, review, reviewStale, sourceLabel, onTitle, onCoverOpen, onIntent, onReview }) {
   const cover = draft.cover?.src
   const findings = reviewFindings(review)
   return (
@@ -490,6 +563,7 @@ function ArticleInfo({ draft, intent, review, reviewStale, onTitle, onCoverOpen,
       <input className="md-work-article-title" value={draft.title} aria-label={t('标题')} placeholder={t('（无标题）')}
         onChange={event => onTitle(event.target.value)} />
       <span className="md-grow" />
+      {sourceLabel ? <span className="md-work-article-source">{t('来源：{draft}', { draft: sourceLabel })}</span> : null}
       {intent ? (
         <button type="button" className={`md-work-info-chip ${intent.status === 'confirmed' ? '' : 'is-wait'}`}
           onClick={onIntent}>
@@ -498,15 +572,13 @@ function ArticleInfo({ draft, intent, review, reviewStale, onTitle, onCoverOpen,
           {intent.status !== 'confirmed' ? <i className="md-work-info-dot" aria-hidden="true" /> : null}
         </button>
       ) : null}
-      {findings.length ? (
-        <button type="button" className="md-work-info-chip" onClick={onReview}>
-          <Icon name="quote" size={13} />
-          <span>{reviewStale ? t('审读已过期') : t('{n} 条审读发现', { n: findings.length })}</span>
-        </button>
-      ) : null}
+      <button type="button" className="md-work-info-chip" onClick={onReview}>
+        <Icon name="quote" size={13} />
+        <span>{reviewStale ? t('审读已过期') : findings.length ? t('{n} 条审读发现', { n: findings.length }) : t('审读')}</span>
+      </button>
       <button type="button" className={`md-work-cover ${cover ? 'is-set' : 'is-empty'}`}
         aria-label={cover ? t('预览封面') : t('加封面')} data-tooltip={cover ? t('预览封面') : undefined}
-        onClick={cover ? onCoverOpen : onCoverPick}>
+        onClick={onCoverOpen}>
         {cover ? <img src={cover} alt="" draggable={false} /> : <Icon name="image" size={15} />}
         {cover ? null : <span>{t('加封面')}</span>}
       </button>
@@ -617,7 +689,7 @@ function CoverDialog({ cover, coverText, onUpload, onClose, onCommit }) {
   const commit = () => onCommit({
     src,
     text,
-    crops: Object.fromEntries(COVER_RATIOS.map(row => [row.key, frames[row.key]])),
+    crops: src ? Object.fromEntries(COVER_RATIOS.map(row => [row.key, frames[row.key]])) : null,
   })
 
   if (!src) {
@@ -638,7 +710,7 @@ function CoverDialog({ cover, coverText, onUpload, onClose, onCommit }) {
           <button type="button" className="md-btn" disabled={busy} onClick={() => fileRef.current?.click()}>{t('选一张封面')}</button>
           <span className="md-grow" />
           <button type="button" className="md-btn" onClick={onClose}>{t('取消')}</button>
-          <button type="button" className="md-btn is-primary" disabled>{t('确定')}</button>
+          <button type="button" className="md-btn is-primary" onClick={commit}>{t('确定')}</button>
           {filePicker}
         </div>
       </Dialog>
@@ -736,7 +808,7 @@ function SelectionSend({ editorRef, onSend }) {
   )
 }
 
-function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, onDocumentReady, title, accountName, onAccountName, avatar, neutral }) {
+function PreviewPane({ markdown, theme, shape, hidden, onShape, onDocumentReady, title, accountName, onAccountName, avatar, neutral, weixin, themeName, onTheme }) {
   const avatarUri = avatar
     ? (/^images\//.test(avatar)
         ? absoluteUrl(`/writing-desk/files/${avatar.slice('images/'.length)}`)
@@ -794,11 +866,12 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, 
   }
   return (
     <aside className={`md-work-editor-preview ${hidden ? 'is-hidden' : ''}`}>
-      <div className="md-work-preview-bar">
-        <div className="is-hidden-wide">
-          <Segmented value={stage} onChange={onStage} label={t('编辑与预览')}
-            options={[{ value: 'edit', label: t('编辑') }, { value: 'preview', label: t('预览') }]} />
-        </div>
+      {weixin ? <div className="md-work-preview-bar">
+        <button type="button" className="md-work-editor-theme" onClick={onTheme} aria-haspopup="dialog" data-tooltip={t('排版风格')}>
+          <Icon name="palette" size={14} />
+          <span>{themeName}</span>
+          <Icon name="chevD" size={12} />
+        </button>
         <div className="md-work-devices" role="group" aria-label={t('预览形态')}>
           <button type="button" className="md-icon-btn" aria-pressed={shape === 'phone'}
             aria-label={t('手机')} data-tooltip={t('手机')} onClick={() => onShape('phone')}>
@@ -809,9 +882,9 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, 
             <Icon name="monitor" size={15} />
           </button>
         </div>
-      </div>
+      </div> : null}
       <div className="md-work-preview-stage" data-shape={shape}>
-        <div className={`md-work-device is-${shape}`}>
+        <div className={'md-work-device ' + (neutral ? 'is-neutral' : 'is-' + shape)}>
           <div className="md-work-paper">
             <iframe className="md-work-iframe" title={t('预览')}
               srcDoc={srcDoc} sandbox="allow-same-origin" onLoad={handleLoad} />
@@ -822,11 +895,41 @@ function PreviewPane({ markdown, theme, shape, hidden, stage, onStage, onShape, 
   )
 }
 
-function WorkFoot({ words }) {
+function budgetClass(value, min, max) {
+  if (Number.isFinite(max) && value > max) return 'is-over'
+  if (Number.isFinite(min) && value < min) return 'is-under'
+  return ''
+}
+
+function WorkFoot({ draft, limits }) {
+  const words = textLength(draft.article)
+  const title = String(draft.title ?? '')
+  const tags = Array.isArray(draft.tags) ? draft.tags.filter(tag => typeof tag === 'string' && tag.trim()).length : 0
+  const images = draftImageCount(draft)
+  const bodyMax = limits?.bodyMax
+  const titleMax = limits?.titleMax
+  const tagsMax = limits?.tagsMax
+  const imagesMin = limits?.imagesMin
+  const imagesMax = limits?.imagesMax
   return (
     <footer className="md-work-editor-foot">
       <div className="md-work-editor-stats">
-        <span><b>{words}</b>{t('字', { s: plural(words, '', 's') })}</span>
+        {Number.isFinite(bodyMax) ? (
+          <span className={'md-work-budget ' + budgetClass(words, null, bodyMax)}>{t('正文')} <b>{words}</b>/{bodyMax}</span>
+        ) : (
+          <span><b>{words}</b>{t('字', { s: plural(words, '', 's') })}</span>
+        )}
+        {Number.isFinite(titleMax) ? (
+          <span className={'md-work-budget ' + budgetClass(title.length, null, titleMax)}>{t('标题')} <b>{title.length}</b>/{titleMax}</span>
+        ) : null}
+        {Number.isFinite(tagsMax) ? (
+          <span className={'md-work-budget ' + budgetClass(tags, null, tagsMax)}>{t('话题')} <b>{tags}</b>/{tagsMax}</span>
+        ) : null}
+        {Number.isFinite(imagesMin) || Number.isFinite(imagesMax) ? (
+          <span className={'md-work-budget ' + budgetClass(images, imagesMin, imagesMax)}>
+            {t('图片')} <b>{images}</b>{Number.isFinite(imagesMax) ? '/' + imagesMax : ''}{Number.isFinite(imagesMin) && images < imagesMin ? '（' + t('至少 {min} 张', { min: imagesMin }) + '）' : ''}
+          </span>
+        ) : null}
       </div>
     </footer>
   )
@@ -857,6 +960,7 @@ function TemplateDialog({ value, onPick, onClose }) {
 function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setProgress }) {
   useLang()
   const settings = useDesk(s => s.settings)
+  const state = useDesk(s => s.state)
   const current = draftOf(work, draftId)
   const [session] = React.useState(() => openWorkDraft(work.id,
     fieldsOf(work, draftId, settings), current?.rev ?? 0, writeDraft,
@@ -870,9 +974,9 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
   const [switching, setSwitching] = React.useState(false)
   const [variantTargets, setVariantTargets] = React.useState(null)
   const name = t(draftLabel(draftId, variantTargets))
+  const ids = { itemIds: work.sourceItemIds ?? [], capsuleIds: work.sourceCapsuleIds ?? [], workId: work.id, draftId }
   const rootRef = React.useRef(null)
   const editorRef = React.useRef(null)
-  const coverFileRef = React.useRef(null)
 
   React.useLayoutEffect(() => {
     const el = rootRef.current
@@ -898,10 +1002,10 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
     }
   }, [session, save, work.id, draftId])
   React.useEffect(() => {
-    if (!dirty || saving || conflict || error || modal === 'delete' || switching) return
+    if (!dirty || saving || conflict || error || switching) return
     const timer = setTimeout(save, 700)
     return () => clearTimeout(timer)
-  }, [draft, dirty, saving, conflict, error, save, modal, switching])
+  }, [draft, dirty, saving, conflict, error, save, switching])
 
   React.useEffect(() => {
     let live = true
@@ -916,17 +1020,6 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
     scroll.setWide(wide)
     return () => scroll.setWide(false)
   }, [wide, scroll])
-
-  const takeCover = async (file) => {
-    try {
-      const info = await uploadFile(file)
-      update('cover', { src: info.src })
-      return info.src
-    } catch (err) {
-      toast(err.message || String(err), { error: true })
-      return null
-    }
-  }
 
   const uploadCover = async (file) => {
     try {
@@ -967,24 +1060,35 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
     }
   }
 
-  const createVariant = async (nextDraftId, sourceDraftId, rewrite) => {
+  const createBlank = async targetId => {
     if (!(await save()).ok) return
     const latest = getDesk().state?.works?.find(row => row.id === work.id)
-    const source = draftOf(latest, sourceDraftId)
+    const source = draftOf(latest, draftId)
     if (!latest || !source) return
-    if (!(await createWorkVariant(work.id, nextDraftId, sourceDraftId, source.rev ?? 0))) return
+    if (!(await createWorkVariant(work.id, targetId, draftId, source.rev ?? 0))) return
     setModal(null)
-    onDraftChange(nextDraftId)
-    if (rewrite) openRewriteSession(work.id, nextDraftId, sourceDraftId)
+    onDraftChange(targetId)
   }
 
-  const removeVariant = async () => {
-    if (!(await save()).ok) return
+  const rewriteTargets = async targetIds => {
+    if (!(await save()).ok) return false
+    const opened = await startProduce({ workId: work.id, targets: targetIds, sourceDraftId: draftId, intent: 'platform' })
     const latest = getDesk().state?.works?.find(row => row.id === work.id)
-    const current = draftOf(latest, draftId)
-    if (!current || !(await deleteWorkVariant(work.id, draftId, current.rev ?? 0))) return
+    const next = targetIds.find(id => draftOf(latest, id))
+    if (next && next !== draftId) onDraftChange(next)
+    if (opened) setModal(null)
+    return opened
+  }
+
+  const rewriteNotice = async intent => {
+    if (!(await save()).ok) return
+    const sourceDraftId = work.variants?.[draftId]?.source?.draftId ?? GENERAL_DRAFT
+    openRewriteSession(work.id, draftId, sourceDraftId, { intent })
+  }
+
+  const openDraftSession = () => {
     setModal(null)
-    onDraftChange(GENERAL_DRAFT)
+    openWritingSession(ids)
   }
 
   const distillThis = async () => {
@@ -1037,36 +1141,37 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
 
   React.useEffect(() => { if (!getDesk().state?.works?.some(row => row.id === work.id)) closeWork() })
 
-  const ids = { itemIds: work.sourceItemIds ?? [], capsuleIds: work.sourceCapsuleIds ?? [], workId: work.id, draftId }
-  const sessionIds = draftSessionIds(work, draftId)
+  const legacySessionIds = new Set(work.sessionIds ?? [])
+  const sessionIds = draftSessionIds(work, draftId).filter(id => !legacySessionIds.has(id)).slice(-3).reverse()
 
   const continueItems = () => [
-    ...[...sessionIds].reverse().map((id, index) => ({
+    ...sessionIds.map((id, index) => ({
       label: index === 0 ? t('回到上次对话') : t('回到更早的对话 {n}', { n: index + 1 }),
       icon: 'clock',
       onSelect: () => openExistingSession(id, ids),
     })),
-    { label: t('新建对话'), icon: 'plus', onSelect: () => openWritingSession(ids) },
+    { label: t('新对话改这份稿'), icon: 'plus', onSelect: () => openWritingSession(ids) },
   ]
 
   const continueMenu = (event) => openMenuAt(event, continueItems(), 'end')
-  const words = textLength(draft.article)
   const saveState = saving ? 'saving' : conflict ? 'conflict' : error ? 'error' : dirty ? 'dirty' : 'saved'
-  const sources = work.sourceSnapshot ?? []
   const publishable = Boolean(draft.article.trim()) || draftIds(work).some(id => id !== draftId && draftOf(work, id)?.article?.trim())
   const reviewStale = draftStatus(work, draftId).reviewStale
+  const source = work.variants?.[draftId]?.source
+  const sourceLabel = source ? t(draftLabel(source.draftId, variantTargets)) : ''
 
   return (
     <div className={`md-work-editor ${wide ? 'is-wide' : 'is-narrow'}`} role="dialog" aria-modal="true" aria-label={t('作品编辑器')} ref={rootRef}>
       <WorkHead saveState={saveState} canSave={dirty && !saving && !conflict} publishable={publishable}
-        themeName={t(templateOf(draft.themeId).name)}
-        onSave={() => save()} onBack={close}
-        onSources={() => setModal('sources')} onDelete={() => setModal('delete')}
-         onTheme={() => setModal('template')} onContinue={continueMenu}
-         onPublish={() => setModal('publish')} />
-      <DraftBar work={work} draftId={draftId} targets={variantTargets} disabled={saving || switching}
-        onChange={changeDraft} onCreate={() => setModal('variant')} onDelete={() => setModal('deleteVariant')}
-        onRewrite={() => openRewriteSession(work.id, draftId, work.variants?.[draftId]?.source?.draftId ?? GENERAL_DRAFT)} />
+        onSave={() => save()} onBack={close} onContinue={continueMenu} onPublish={() => setModal('publish')} />
+      <DraftBar work={work} draftId={draftId} targets={variantTargets} state={state} disabled={saving || switching}
+        onChange={changeDraft} onRewriteTargets={() => setModal('rewriteTargets')} onBlank={() => setModal('blank')} />
+      <DraftNotices work={work} draftId={draftId} targets={variantTargets} state={state}
+        disabled={saving || switching} onRewrite={rewriteNotice} />
+      {!wide ? <div className="md-work-stage-switch">
+        <Segmented value={stage} onChange={setStage} label={t('编辑与预览')}
+          options={[{ value: 'edit', label: t('编辑') }, { value: 'preview', label: t('预览') }]} />
+      </div> : null}
       {conflict ? (
         <div className="md-work-conflict" role="alert">
           <Icon name="spark" size={13} />
@@ -1085,20 +1190,13 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
       ) : null}
       <div className="md-work-editor-body">
         <section className={`md-work-editor-writing ${!wide && stage === 'preview' ? 'is-hidden' : ''}`}>
-            <ArticleInfo draft={draft} intent={current?.intent} review={current?.review} reviewStale={reviewStale} onTitle={value => update('title', value)}
-            onCoverOpen={() => setModal('cover')} onCoverPick={() => coverFileRef.current?.click()}
+          <ArticleInfo draft={draft} intent={current?.intent} review={current?.review} reviewStale={reviewStale} sourceLabel={sourceLabel}
+            onTitle={value => update('title', value)} onCoverOpen={() => setModal('cover')}
             onIntent={() => setModal('intent')} onReview={() => setModal('review')} />
           <FormatBar editorRef={editorRef}>
-            <div className="is-hidden-wide">
-              <Segmented value={stage} onChange={setStage} label={t('编辑与预览')}
-                options={[{ value: 'edit', label: t('编辑') }, { value: 'preview', label: t('预览') }]} />
-            </div>
             <div className="md-work-format-end">
               <span className="md-grow" />
               <SelectionSend editorRef={editorRef} onSend={text => openSelectionSession(work.id, text, draftId)} />
-              <button type="button" className="md-work-review-link" onClick={() => setModal('review')}>
-                {t('审读发现')}
-              </button>
             </div>
           </FormatBar>
           <MarkdownEditorPane ref={editorRef} className="md-work-editor-article-pane" onScrollDOM={scroll.setEditor}
@@ -1107,48 +1205,30 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
             onChange={(value, meta) => update('article', value, meta)} />
         </section>
         <PreviewPane markdown={draft.article} theme={draft.themeId} shape={shape}
-          hidden={!wide && stage === 'edit'} stage={stage} onStage={setStage} onShape={setShape}
+          hidden={!wide && stage === 'edit'} onShape={setShape}
           onDocumentReady={scroll.setDocument}
-           title={draft.title} accountName={draft.accountName} avatar={settings.accountAvatar} neutral={draftId !== GENERAL_DRAFT && draftId !== 'weixin'}
+           title={draft.title} accountName={draft.accountName} avatar={settings.accountAvatar} neutral={draftId !== 'weixin'}
+          weixin={draftId === 'weixin'} themeName={t(templateOf(draft.themeId).name)} onTheme={() => setModal('template')}
           onAccountName={value => update('accountName', value)} />
       </div>
-      <WorkFoot words={words} />
+      <WorkFoot draft={{ ...draft, tags: current?.tags, images: current?.images }}
+        limits={limitsForTarget(draftId === GENERAL_DRAFT ? GENERAL_DRAFT : draftId, variantTargets)} />
       {modal === 'publish' ? <PublishDialog work={work} draftId={draftId} draft={draft} flush={save} busy={busy} setBusy={setBusy} progress={progress} setProgress={setProgress} onClose={() => setModal(null)} onDistill={distillThis} /> : null}
-      {modal === 'intent' ? <IntentDialog intent={current?.intent ?? draft.intent} name={name} onClose={() => setModal(null)} /> : null}
-      {modal === 'review' ? <ReviewDialog work={work} draftId={draftId} name={name} latest={work} onClose={() => setModal(null)} /> : null}
-      {modal === 'variant' ? <CreateVariantDialog work={work} draftId={draftId} targets={variantTargets} onCreate={createVariant} onClose={() => setModal(null)} /> : null}
-      {modal === 'deleteVariant' ? <ConfirmAction title={t('删除平台稿')} message={t('删除「{draft}」？它的发布记录会保留。', { draft: name })} danger confirmLabel={t('删除')} onClose={() => setModal(null)} onConfirm={removeVariant} /> : null}
+      {modal === 'intent' ? <IntentDialog intent={current?.intent ?? draft.intent} name={name} onClose={() => setModal(null)} onSession={openDraftSession} /> : null}
+      {modal === 'review' ? <ReviewDialog work={work} draftId={draftId} name={name} latest={work} onClose={() => setModal(null)} onSession={openDraftSession} /> : null}
+      {modal === 'rewriteTargets' ? <RewriteTargetsDialog work={work} targets={variantTargets} state={state}
+        knownSites={state?.knownSites} sourceDraftId={draftId} onStart={rewriteTargets} onClose={() => setModal(null)} /> : null}
+      {modal === 'blank' ? <BlankDraftDialog work={work} targets={variantTargets} state={state}
+        knownSites={state?.knownSites} onCreate={createBlank} onClose={() => setModal(null)} /> : null}
       {modal === 'cover' ? (
         <CoverDialog cover={draft.cover} coverText={draft.coverText} onUpload={uploadCover} onClose={() => setModal(null)}
           onCommit={({ src, text, crops }) => {
-            update('cover', { src, crops })
+            update('cover', src ? { src, crops } : null)
             update('coverText', text)
             setModal(null)
           }} />
       ) : null}
       {modal === 'template' ? <TemplateDialog value={draft.themeId} onPick={chooseTheme} onClose={() => setModal(null)} /> : null}
-      {modal === 'sources' ? (
-        <Dialog title={t('来源')} onClose={() => setModal(null)}>
-          <div className="md-form">
-            {sources.length ? (
-              <ul className="md-work-source-list">
-                {sources.map(source => (
-                  <li key={source.itemId}>
-                    <span className="md-work-source">{source.title || t('（无标题）')}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="md-muted">{t('这篇没有登记来源。')}</p>}
-          </div>
-        </Dialog>
-      ) : null}
-      {modal === 'delete' && <DeleteWorkDialog work={work} onClose={() => setModal(null)} />}
-      <input ref={coverFileRef} type="file" accept="image/*" hidden
-        onChange={event => {
-          const file = event.target.files?.[0]
-          event.target.value = ''
-          if (file) takeCover(file)
-        }} />
     </div>
   )
 }

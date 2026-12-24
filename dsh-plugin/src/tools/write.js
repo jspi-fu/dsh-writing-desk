@@ -47,9 +47,10 @@ export function writeTool(desk) {
           draftId: { type: 'string' },
           rev: { type: 'number' },
           contentRev: { type: 'number' },
+          scheduleConsumed: { type: 'number' },
           receipt: { type: 'string' },
         },
-        required: ['written', 'created', 'workId', 'draftId', 'rev', 'contentRev'],
+        required: ['written', 'created', 'workId', 'draftId', 'rev', 'contentRev', 'scheduleConsumed'],
         additionalProperties: false,
       },
       render(_args, value) {
@@ -99,14 +100,17 @@ export function writeTool(desk) {
           ops.push(op)
         }
         let receipt
+        let scheduleConsumed = 0
         for (const op of ops) {
           const { receipts, errors, conflicts } = applyOps(draft, [op], { targets })
           if (conflicts.length) throw Object.assign(new Error(`${conflicts[0].message}。请重新用 writing_desk_read 读取并核对人工修改。`), { status: 409, rev: conflicts[0].rev })
           if (errors.length) throw new Error(errors[0])
-          receipt = receipts[0]?.text ?? receipt
+          const row = receipts[0]
+          receipt = row?.text ?? receipt
+          if (typeof row?.scheduleConsumed === 'number') scheduleConsumed = row.scheduleConsumed
         }
         const current = draftOf(workOfId(draft, args.workId), draftId)
-        return { written: true, created: create, workId: args.workId, draftId, rev: current.rev ?? 0, contentRev: current.contentRev ?? 0, ...(receipt ? { receipt } : {}) }
+        return { written: true, created: create, workId: args.workId, draftId, rev: current.rev ?? 0, contentRev: current.contentRev ?? 0, scheduleConsumed, ...(receipt ? { receipt } : {}) }
       })
     },
   }

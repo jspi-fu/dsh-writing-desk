@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { getDesk, setDesk } from '../client/desk.js'
-import { openExistingSession, openReviewSession, openRewriteSession, openSelectionSession, openStyleSession, openStyleSessionFromWorks, openWritingSession, referenceText, setComposer, setSessionWorkspace } from '../client/session-link.js'
+import { openExistingSession, openProduceSession, openReviewSession, openRewriteSession, openSelectionSession, openStyleSession, openStyleSessionFromWorks, openWritingSession, referenceText, setComposer, setSessionWorkspace } from '../client/session-link.js'
 
 const ids = ['a', 'b']
 const work = { id: 'w', current: { title: 'W' }, sessionIds: ['previous'] }
@@ -397,4 +397,122 @@ test('改写草稿同时引用目标稿与明确来源，不自动发送或替�
   assert.match(quotes[0].text, /知乎改写目标.*draftId=zhihu/)
   assert.match(quotes[1].text, /改写来源.*通用稿题名.*draftId=general/)
   assert.deepEqual(links, [{ op: 'link_work_session', id: 'w', sessionId: 'rewrite-chat', draftId: 'zhihu' }])
+})
+
+test('openProduceSession 每个 draftId 一条作品签与请求句，多目标逐条列出且不自动发送', async () => {
+  setDesk({
+    state: {
+      items: [], capsules: [],
+      styles: [
+        { id: 'st_default', name: '默认文风', platforms: [] },
+        { id: 'st_weixin', name: '深度叙事', platforms: ['weixin'] },
+        { id: 'st_xhs', name: '图片笔记', platforms: ['xiaohongshu'] },
+      ],
+      activeStyleId: 'st_default',
+      works: [{
+        id: 'w', current: { title: '通用题名' },
+        variants: { weixin: { current: { title: '公众号稿' } }, xiaohongshu: { current: { title: '小红书稿' } } },
+      }],
+    },
+  })
+  const quotes = [], gestures = [], sends = []
+  setComposer({
+    sessionId: 'produce-chat', getDraft: () => '已有未发送文字',
+    setDraft() { assert.fail('不能替换用户输入') }, send() { sends.push('sent') },
+    captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
+    insertText: text => { gestures.push(text); return true },
+    insertQuote: (text, summary) => { quotes.push({ text, summary }); return true },
+  })
+  setSessionWorkspace({ async openWorkspace(_id, before) { before('produce-chat') } }, () => 'ws')
+  assert.equal(await openProduceSession('w', ['weixin', 'xiaohongshu']), true)
+  assert.deepEqual(quotes.map(row => row.text.match(/draftId=([\w-]+)/)?.[1]), ['weixin', 'xiaohongshu'])
+  assert.equal(quotes[0].summary.label, '作品')
+  assert.equal(gestures[0].trim(), '/writing-desk-craft')
+  assert.match(gestures[1], /请按以下目标成稿/)
+  assert.match(gestures[1], /draftId=weixin/)
+  assert.match(gestures[1], /draftId=xiaohongshu/)
+  assert.match(gestures[1], /深度叙事/)
+  assert.match(gestures[1], /图片笔记/)
+  assert.deepEqual(links, [
+    { op: 'link_work_session', id: 'w', sessionId: 'produce-chat', draftId: 'weixin' },
+    { op: 'link_work_session', id: 'w', sessionId: 'produce-chat', draftId: 'xiaohongshu' },
+  ])
+  assert.deepEqual(sends, [])
+})
+
+test('openRewriteSession 多目标与意图类型生成逐条请求句，仍带目标签与来源签', async () => {
+  setDesk({
+    state: {
+      items: [], capsules: [],
+      styles: [
+        { id: 'st_default', name: '默认文风', platforms: [] },
+        { id: 'st_weixin', name: '深度叙事', platforms: ['weixin'] },
+        { id: 'st_xhs', name: '图片笔记', platforms: ['xiaohongshu'] },
+      ],
+      activeStyleId: 'st_default',
+      works: [{
+        id: 'w', current: { title: '通用题名' },
+        variants: { weixin: { current: { title: '公众号稿' } }, xiaohongshu: { current: { title: '小红书稿' } } },
+      }],
+    },
+  })
+  const quotes = [], gestures = []
+  setComposer({
+    sessionId: 'rewrite-chat', getDraft: () => '',
+    setDraft() { assert.fail('不能替换用户输入') }, send() { assert.fail('不能自动发送') },
+    captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
+    insertText: text => { gestures.push(text); return true },
+    insertQuote: (text, summary) => { quotes.push({ text, summary }); return true },
+  })
+  setSessionWorkspace({ async openWorkspace(_id, before) { before('rewrite-chat') } }, () => 'ws')
+  assert.equal(await openRewriteSession('w', ['weixin', 'xiaohongshu'], 'general', { intent: 'platform' }), true)
+  assert.equal(quotes.length, 3)
+  assert.match(quotes[0].text, /公众号稿.*draftId=weixin/)
+  assert.match(quotes[1].text, /小红书稿.*draftId=xiaohongshu/)
+  assert.match(quotes[2].text, /改写来源.*通用题名.*draftId=general/)
+  assert.match(gestures.at(-1), /请按以下目标改写/)
+  assert.match(gestures.at(-1), /深度叙事/)
+  assert.match(gestures.at(-1), /图片笔记/)
+  assert.equal(links.length, 2)
+})
+
+for (const [intent, expected] of [['platform', /请按平台改写/], ['source', /来源「通用稿」已更新/], ['voice', /平台文风已改为《深度叙事》/]]) {
+  test(`openRewriteSession 意图 ${intent} 预填对应请求句`, async () => {
+    setDesk({
+      state: {
+        items: [], capsules: [],
+        styles: [{ id: 'st_weixin', name: '深度叙事', platforms: ['weixin'] }],
+        activeStyleId: 'st_weixin',
+        works: [{ id: 'w', current: { title: '通用题名' }, variants: { zhihu: { current: { title: '知乎稿' } } } }],
+      },
+    })
+    const gestures = []
+    setComposer({
+      sessionId: 'chat', getDraft: () => '',
+      captureInsertion: () => ({ start: 0, end: 0, draftRev: 0 }),
+      insertText: text => { gestures.push(text); return true },
+      insertQuote: () => true,
+    })
+    setSessionWorkspace({ async openWorkspace(_id, before) { before('chat') } }, () => 'ws')
+    assert.equal(await openRewriteSession('w', 'zhihu', 'general', { intent }), true)
+    assert.match(gestures.at(-1), expected)
+  })
+}
+
+test('openProduceSession 纯文本兜底也带作品签与请求句，不冒充已送达', async () => {
+  setDesk({
+    state: {
+      items: [], capsules: [], styles: [{ id: 'st_weixin', name: '深度叙事', platforms: ['weixin'] }],
+      activeStyleId: 'st_weixin',
+      works: [{ id: 'w', current: { title: '通用题名' }, variants: { weixin: { current: { title: '公众号稿' } } } }],
+    },
+  })
+  const prompts = []
+  setSessionWorkspace({ startSession(_id, options) { prompts.push(options.prompt) } })
+  assert.equal(await openProduceSession('w', 'weixin'), true)
+  assert.match(prompts[0], /^\/writing-desk-craft\n\n/)
+  assert.match(prompts[0], /draftId=weixin/)
+  assert.match(prompts[0], /深度叙事/)
+  assert.match(getDesk().toast.text, /已请求.*确认输入框/)
+  assert.equal(getDesk().toast.retry, null)
 })

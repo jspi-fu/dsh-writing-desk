@@ -1,6 +1,7 @@
 import React from 'react'
 import { draftIds, draftOf, hasUnpublishedChange, isArchived, PUBLICATION_LABEL, workHasText, workState, workTitle } from '../src/work.js'
-import { archiveWork, createWork, deleteWork, EMPTY_LIST, openWork, seenRevOf, setDesk, useDesk } from './desk.js'
+import { archiveWork, deleteWork, EMPTY_LIST, openWork, seenRevOf, setDesk, useDesk } from './desk.js'
+import { startProduce } from './produce.js'
 import { Dialog, Icon, IconButton, openMenuAt } from './ui.jsx'
 import { plural, t, useLang } from './i18n.js'
 import { fmtFullTime, relativeDay } from './util.js'
@@ -290,8 +291,7 @@ function NoResults() {
 
 function EmptyUnpublished() {
   const write = async () => {
-    const id = await createWork({})
-    if (id) openWork(id)
+    await startProduce({})
   }
   return (
     <div className="md-works-empty">

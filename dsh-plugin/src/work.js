@@ -149,12 +149,10 @@ export function hasUnpublishedChange(work, targetId) {
     const draftId = resolveDraftId(work, targetId)
     const current = draftOf(work, draftId)
     const published = work?.publication?.targets?.[targetId]
-    if (!published?.snapshot) return draftId !== GENERAL_DRAFT || hasText(current?.article)
-    return (published.draftId ?? published.snapshot.draftId ?? GENERAL_DRAFT) !== draftId || contentView(current) !== contentView(published.snapshot)
+    if (!published?.snapshot) return draftId === GENERAL_DRAFT && hasText(current?.article)
+    return contentView(current) !== contentView(published.snapshot)
   }
   if (Object.keys(work?.publication?.targets ?? {}).some(id => hasUnpublishedChange(work, id))) return true
-  const entries = publishedEntries(work)
-  if (draftIds(work).some(id => id !== GENERAL_DRAFT && !entries.some(entry => !entry.legacy && entry.draftId === id))) return true
   return Boolean(work?.published && contentView(work.current) !== contentView(work.published))
 }
 

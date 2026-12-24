@@ -1,8 +1,9 @@
 import React from 'react'
 import { Card, openCapture } from './card.jsx'
 import { CapsuleCard } from './capsule.jsx'
-import { clearSelection, createWork, dispatchOps, EMPTY_LIST, openCapsule, openItem, openWork, setDesk, useDesk } from './desk.js'
+import { clearSelection, dispatchOps, EMPTY_LIST, openCapsule, openItem, setDesk, useDesk } from './desk.js'
 import { addReferenceToCurrentSession, copyReferenceForAI } from './session-link.js'
+import { startProduce } from './produce.js'
 import { t } from './i18n.js'
 import { Icon, IconButton, Dialog, openMenuAt, useEscapeLayer } from './ui.jsx'
 import { entryTagShelf } from './tags.js'
@@ -141,8 +142,7 @@ function ThumbRail({ entries, cuts, onOpen, total }) {
                       aria-label={t('用《{title}》进入创作', { title: entry.title })}
                       data-tooltip={t('成稿')}
                       onClick={async () => {
-                        const workId = await createWork(entry.type === 'capsule' ? { capsuleIds: [entry.id] } : { itemIds: [entry.id] })
-                        if (workId) openWork(workId)
+                        await startProduce(entry.type === 'capsule' ? { capsuleIds: [entry.id] } : { itemIds: [entry.id] })
                       }}
                     >
                       <Icon name="plus" size={11} />
@@ -235,8 +235,8 @@ function SelectionBar({ selection, allItems, allCapsules }) {
   const toChat = () => addReferenceToCurrentSession({ itemIds: pickedItems, capsuleIds: pickedCapsules })
   const toCopy = () => copyReferenceForAI({ itemIds: pickedItems, capsuleIds: pickedCapsules })
   const toCreate = async () => {
-    const workId = await createWork({ itemIds: pickedItems, capsuleIds: pickedCapsules })
-    if (workId) { clearSelection(); openWork(workId) }
+    const started = await startProduce({ itemIds: pickedItems, capsuleIds: pickedCapsules })
+    if (started) clearSelection()
   }
   const merge = () => dispatchOps([{ op: 'add_capsule', itemIds: pickedItems }], { label: t('合成胶囊') }).then(() => clearSelection())
   const confirmRemove = async () => {

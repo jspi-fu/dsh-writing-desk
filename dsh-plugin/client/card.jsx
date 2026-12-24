@@ -1,9 +1,10 @@
 import React from 'react'
-import { createWork, dispatchOps, openItem, openWork, setDesk, toggleSelect } from './desk.js'
+import { dispatchOps, openItem, setDesk, toggleSelect } from './desk.js'
 import { t } from './i18n.js'
 import { Icon, openMenuAt } from './ui.jsx'
 import { absoluteUrl, categoryOf, coverOf, fileExtOf, fileOf, fileNameOf, itemIcon } from './util.js'
 import { addReferenceToCurrentSession, copyReferenceForAI, endRefDrag, startRefDrag } from './session-link.js'
+import { startProduce } from './produce.js'
 
 const CATEGORY_WORD = { note: '笔记', link: '链接', file: '文件' }
 
@@ -99,8 +100,7 @@ export function Card({ item: raw, selected = false, compact = false, bare = fals
   const compose = async (event) => {
     event.preventDefault()
     event.stopPropagation()
-    const workId = await createWork({ itemIds: [raw.id] })
-    if (workId) openWork(workId)
+    await startProduce({ itemIds: [raw.id] })
   }
   const more = (event) => {
     event.preventDefault()

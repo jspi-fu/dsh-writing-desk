@@ -63,10 +63,11 @@ test('tags 与 digest 进入发布改动比对；旧已发布副本缺省视为�
   assert.equal(hasUnpublishedChange(legacyWork, 'zhihu'), false)
 })
 
-test('创建平台稿复制 tags 与 digest', () => {
+test('创建平台稿保留来源指针但不复制 tags 与 digest', () => {
   const { state, work } = fixture()
   applyOps(state, [{ op: 'update_work', id: work.id, rev: 0, tags: ['AI'], digest: '摘要' }])
   applyOps(state, [{ op: 'create_work_variant', id: work.id, draftId: 'zhihu', sourceRev: 1 }])
-  assert.deepEqual(work.variants.zhihu.current.tags, ['AI'])
-  assert.equal(work.variants.zhihu.current.digest, '摘要')
+  assert.equal(work.variants.zhihu.current.tags, undefined)
+  assert.equal(work.variants.zhihu.current.digest, undefined)
+  assert.deepEqual(work.variants.zhihu.source, { draftId: 'general', contentRev: 1 })
 })

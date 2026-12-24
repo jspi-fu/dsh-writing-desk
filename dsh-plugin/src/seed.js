@@ -5,8 +5,14 @@ import { isUsed, makeWork } from './work.js'
 
 const A = name => `/writing-desk/assets/${name}`
 
+const LEGACY_PLATFORMS = { 公众号: 'weixin', 小红书: 'xiaohongshu', 知乎: 'zhihu' }
+
+function platformId(value) {
+  return LEGACY_PLATFORMS[value] ?? value
+}
+
 const RAW = [
-  { k: 'note', t: '发布前 10 分钟检查清单', b: '标题有没有动词；前三秒说人话；封面手机上看得清；结尾只留一个行动。', tags: ['工作流'], a: 'list', p: ['creator'], day: -2, pf: '小红书', src: '自用清单' },
+  { k: 'note', t: '发布前 10 分钟检查清单', b: '标题有没有动词；前三秒说人话；封面手机上看得清；结尾只留一个行动。', tags: ['工作流'], a: 'list', p: ['creator'], day: -2, pf: 'xiaohongshu', src: '自用清单' },
   { k: 'image', img: ['hills', 900, 620], t: '普通人第一次用 AI 做出能赚钱的东西，到底卡在哪', b: '不是不会提示词，是不知道第一个可以卖的东西长什么样。把这一步拆成三张图。', tags: ['AI', '变现'], a: 'case', p: ['newbie'], day: 0, src: '路上想到' },
   { k: 'web', img: ['topo', 720, 720], t: '一份给独立开发者的定价地图', b: '把 40 个独立产品的定价页放在一张地形图上，高地与洼地一目了然。', tags: ['独立开发', '定价'], a: 'data', p: ['indie'], day: -1, url: 'https://example.com/pricing-map', src: 'example.com' },
   { k: 'image', img: ['facade', 720, 940], t: '老城立面：被时间改写的设计系统', b: '每一扇窗都是后来者的补丁。用来讲软件的技术债，再合适不过。', tags: ['设计', '隐喻'], a: 'analogy', p: ['creator'], day: -2, src: '街拍' },
@@ -197,6 +203,7 @@ export function migrateState(state) {
     delete item.drafts
     delete item.autoProduce
     delete item.autoDispatch
+    if (item.platform !== undefined) item.platform = platformId(item.platform)
   }
   if (state.activeStyleId === undefined) state.activeStyleId = DEFAULT_STYLE_ID
   if (!Array.isArray(state.capsules)) state.capsules = []
@@ -278,12 +285,13 @@ export function buildSeed(now, lang = currentLang()) {
       source: row.src,
       createdAt: shift(now, row.day, 9 + (index % 11), (index * 7) % 60),
       ...scheduled,
-      platform: row.pf ?? null,
+      platform: platformId(row.pf ?? null),
       sample: true,
     }
   })
 
   const demo = buildDemo(now, lang)
+  for (const item of demo.items) item.platform = platformId(item.platform)
   const state = {
     version: 1,
     sampleCleared: false,
