@@ -1104,6 +1104,7 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-publish-draft-head span { color: var(--ink3); font-size: 11.5px; }
 .md-publish-draft-targets { display: flex; flex-wrap: wrap; gap: 3px 12px; }
 .md-publish-draft-target { display: inline-flex; align-items: center; gap: 5px; color: var(--ink2); font-size: 12px; line-height: 19px; }
+.md-publish-format-note { color: var(--ink3); font-size: 11px; }
 .md-publish-inline { flex: none; color: var(--accent); font-size: 11.5px; line-height: 19px; text-underline-offset: 3px; }
 .md-publish-inline:hover { text-decoration: underline; }
 .md-publish-inline:disabled { color: var(--ink3); text-decoration: none; }
@@ -1132,6 +1133,10 @@ button.md-stamp:not(:disabled):hover { transform: scale(1.08) rotate(-2deg); }
 .md-work-editor-writing.is-hidden, .md-work-editor-preview.is-hidden { display: none; }
 
 .md-work-article-info { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 48px; padding: 8px 14px; border-bottom: .5px solid var(--line); }
+.md-work-tags { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 14px; border-bottom: .5px solid var(--line); }
+.md-work-tags input { min-width: 160px; flex: 1; border: 0; background: transparent; color: var(--ink); font-size: 12px; outline: none; }
+.md-work-digest { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-bottom: .5px solid var(--line); color: var(--ink3); font-size: 12px; }
+.md-work-digest input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font-size: 12px; outline: none; }
 .md-work-article-title { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0 8px; border: 0; outline: 0; border-radius: var(--r-md); background: none; color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
 .md-work-article-title::placeholder { color: var(--ink4); font-weight: 500; }
 .md-work-article-title:hover { background: var(--hover); }

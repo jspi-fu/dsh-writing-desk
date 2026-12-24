@@ -82,13 +82,17 @@ export function workHasText(work) {
   return draftIds(work).some(draftId => hasText(draftOf(work, draftId)?.article))
 }
 
+export function workLatestRev(work) {
+  return draftIds(work).reduce((max, draftId) => Math.max(max, draftOf(work, draftId)?.rev ?? 0), 0)
+}
+
 export function workDistilled(work) {
   return typeof work?.distilledAt === 'string' && work.distilledAt.length > 0
 }
 
 export function isUntouchedEmptyWork(work, sourceItemIds, sourceCapsuleIds) {
   if (!work || work.archivedAt || work.published || workState(work) !== 'draft') return false
-  if ((work.publication?.dispatches ?? []).length || allSessionIds(work).length || draftIds(work).length > 1) return false
+  if ((work.publication?.dispatches ?? []).length || allSessionIds(work).length) return false
   if (workHasText(work)) return false
   const current = work.current ?? {}
   if (current.cover || (current.images ?? []).length || current.intent || current.review || hasText(current.coverText)) return false

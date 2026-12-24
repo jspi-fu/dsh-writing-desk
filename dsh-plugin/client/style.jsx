@@ -334,27 +334,13 @@ function PlatformGlyph({ entry, size = 20 }) {
   )
 }
 
-function bindingEntries(targets, siteIcons, knownSites) {
-  const entries = platformEntries(targets, siteIcons, PLATFORM_ICON_SRC)
-  const seen = new Set(entries.map(entry => entry.id))
-  for (const site of Array.isArray(knownSites) ? knownSites : []) {
-    if (!site || typeof site.id !== 'string' || seen.has(site.id)) continue
-    seen.add(site.id)
-    entries.push({
-      id: site.id,
-      name: site.name || site.id,
-      kind: 'site',
-      icon: typeof siteIcons?.[site.id] === 'string' ? siteIcons[site.id] : '',
-      connected: false,
-      known: true,
-    })
-  }
-  return entries.map(entry => entry.kind === 'platform' ? { ...entry, connected: targets != null } : entry)
+function bindingEntries(targets, siteIcons, knownSites, styles) {
+  return platformEntries(targets, siteIcons, PLATFORM_ICON_SRC, styles, knownSites)
 }
 
 function platformStatus(entry, targets) {
   if (entry.connected) return ''
-  return entry.known && targets != null ? t('已失效') : t('未连接')
+  return entry.state === 'stale' ? t('已失效') : t('未连接')
 }
 
 function platformLabel(entry, targets) {
@@ -405,7 +391,7 @@ export function StyleSourceDialog({ style, targets, siteIcons, knownSites, onBin
   const [confirm, setConfirm] = React.useState(null)
   const onSource = (text) => setSource(text)
   const dirty = source !== initialSource.current || JSON.stringify([name, icon, color]) !== JSON.stringify([style.name || '', style.icon || '', style.color || styleTone(style).id])
-  const entries = React.useMemo(() => bindingEntries(targets, siteIcons, knownSites), [targets, siteIcons, knownSites])
+  const entries = React.useMemo(() => bindingEntries(targets, siteIcons, knownSites, [style]), [targets, siteIcons, knownSites, style])
   const platforms = (style.platforms ?? []).map(id => entries.find(entry => entry.id === id) ?? { id, name: BRIDGE_ADAPTERS[id] ?? id, kind: 'platform', icon: '', connected: true })
   const write = () => {
     const full = serializeFrontmatter({
@@ -489,7 +475,7 @@ export function StyleSourceDialog({ style, targets, siteIcons, knownSites, onBin
         </div>
         <button type="button" className="md-style-bind-link" onClick={() => onBindings(style.id)}>{t('去调整平台绑定')}</button>
       </div>
-      <p className="md-source-hint">{t('这一个编辑区就是那张风格文件本身：光标停在哪一行，哪一行露出原文，其余行当场渲染。名字、图标、颜色与平台绑定会同步写进文件开头。')}</p>
+      <p className="md-source-hint">{t('这一个编辑区就是那张风格文件本身：光标停在哪一行，哪一行露出原文，其余行当场渲染。名字、图标与颜色会同步写进文件开头；平台绑定请在「平台绑定管理」里改。')}</p>
       <MarkdownEditorPane className="md-source-pane" value={source} onChange={onSource} ariaLabel={t('风格源文件')} placeholder={t('整体：…')} minHeight={340} />
       <div className="md-form-foot">
         <button type="button" className="md-style-remove" onClick={remove}>{t('删除这张')}</button>
@@ -519,7 +505,7 @@ async function shrinkIcon(file, size = 64) {
 }
 
 export function PlatformBindingDialog({ styles, active, targets, siteIcons, knownSites, focusId, onClose }) {
-  const entries = React.useMemo(() => bindingEntries(targets, siteIcons, knownSites), [targets, siteIcons, knownSites])
+  const entries = React.useMemo(() => bindingEntries(targets, siteIcons, knownSites, styles), [targets, siteIcons, knownSites, styles])
   const [query, setQuery] = React.useState('')
   const [overStyle, setOverStyle] = React.useState('')
   const [overUnbound, setOverUnbound] = React.useState(false)
@@ -894,7 +880,7 @@ export function StyleView() {
     fetchDispatchTargets().then(next => { if (live) setTargets(next) })
     return () => { live = false }
   }, [])
-  const entries = React.useMemo(() => bindingEntries(targets, siteIcons, knownSites), [targets, siteIcons, knownSites])
+  const entries = React.useMemo(() => bindingEntries(targets, siteIcons, knownSites, styles), [targets, siteIcons, knownSites, styles])
   const closeDistill = () => setDesk({ distill: null, distillWorkIds: null })
   const openDistill = async (tab) => {
     await refreshState()

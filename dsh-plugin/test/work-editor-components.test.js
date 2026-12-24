@@ -6,8 +6,10 @@ import { runInNewContext } from 'node:vm'
 import { build } from 'esbuild'
 import React from 'react'
 import { applyOps } from '../src/ops.js'
+import { BRIDGE_ADAPTERS } from '../src/platforms.js'
 
 const require = createRequire(import.meta.url)
+const allTargets = () => ({ platforms: Object.keys(BRIDGE_ADAPTERS).map(id => ({ id, name: BRIDGE_ADAPTERS[id], authenticated: true })), cms: [], hidden: [] })
 const compiled = await build({
   stdin: {
     contents: [
@@ -331,10 +333,10 @@ test('未改动直接发布只发送已保存稿件，不把编辑器显示默�
   })
   component(h.editor(), 'WorkHead').props.onPublish()
   const dialog = component(h.editor(), 'PublishDialog')
-  let tree = h.render(dialog.type, { ...dialog.props, targets: null })
+  let tree = h.render(dialog.type, { ...dialog.props, targets: allTargets() })
   const target = find(tree, row => row.type === 'button' && row.props.className?.includes('md-chip') && textOf(row).startsWith('掘金'))
   target.props.onClick()
-  tree = h.render(dialog.type, { ...dialog.props, targets: null })
+  tree = h.render(dialog.type, { ...dialog.props, targets: allTargets() })
   await button(tree, '发布').props.onClick()
   assert.equal(sent.length, 1)
   assert.deepEqual(sent[0].snapshot, { ...source.current, draftId: 'general' })
@@ -378,18 +380,18 @@ test('缺平台稿的目标给写平台稿，勾选按作品记忆并在新平�
   h.setDesk({ workId: source.id, settings: {}, state: { works: [source], styles: [] } })
   component(h.editor(), 'WorkHead').props.onPublish()
   let dialog = component(h.editor(), 'PublishDialog')
-  let tree = h.render(dialog.type, { ...dialog.props, targets: null }, 'publish-first')
+  let tree = h.render(dialog.type, { ...dialog.props, targets: allTargets() }, 'publish-first')
   const juejin = find(tree, row => row.type === 'button' && row.props.className?.includes('md-chip') && textOf(row) === '掘金')
   juejin.props.onClick()
-  tree = h.render(dialog.type, { ...dialog.props, targets: null }, 'publish-first')
+  tree = h.render(dialog.type, { ...dialog.props, targets: allTargets() }, 'publish-first')
   assert.ok(button(tree, '写平台稿'))
 
-  const reopened = h.render(dialog.type, { ...dialog.props, targets: null }, 'publish-reopen')
+  const reopened = h.render(dialog.type, { ...dialog.props, targets: allTargets() }, 'publish-reopen')
   assert.equal(find(reopened, row => row.type === 'button' && row.props.className?.includes('md-chip') && textOf(row) === '掘金').props['aria-pressed'], true)
 
   source.variants.xiaohongshu = { current: { title: '小红书稿', article: '正文', rev: 1 } }
   dialog = component(h.editor(), 'PublishDialog')
-  const fresh = h.render(dialog.type, { ...dialog.props, targets: null }, 'publish-new-draft')
+  const fresh = h.render(dialog.type, { ...dialog.props, targets: allTargets() }, 'publish-new-draft')
   assert.equal(find(fresh, row => row.type === 'button' && row.props.className?.includes('md-chip') && textOf(row) === '小红书').props['aria-pressed'], true)
 })
 
@@ -401,7 +403,7 @@ test('发布体检按目标平台硬限制列出阻断与提示', async t => {
   await component(h.editor(), 'DraftBar').props.onChange('xiaohongshu')
   component(h.editor(), 'WorkHead').props.onPublish()
   const dialog = component(h.editor(), 'PublishDialog')
-  const tree = h.render(dialog.type, { ...dialog.props, targets: null }, 'publish-xhs')
+  const tree = h.render(dialog.type, { ...dialog.props, targets: allTargets() }, 'publish-xhs')
   const text = textOf(tree)
   assert.match(text, /平台上限 20 字/)
   assert.match(text, /平台上限 1000 字/)

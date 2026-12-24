@@ -133,6 +133,16 @@ test('openWorkspace 只认 beforeOpen 的会话 ID，不猜返回值或对象字
   assert.deepEqual([...target.calls, ...target.gesture, ...links], [])
 })
 
+test('纯文本兜底经 connectWorkspace 取得会话并立即登记', async t => {
+  const prompts = []
+  setSessionWorkspace({ async connectWorkspace() { return 'plain-chat' }, startSession(_id, options) { prompts.push(options) } }, () => 'ws', () => 'ws')
+  assert.equal(await openWritingSession({ itemIds: ids, workId: 'w' }), true)
+  await settle()
+  assert.deepEqual(links, [{ op: 'link_work_session', id: 'w', sessionId: 'plain-chat', draftId: 'general' }])
+  assert.equal(prompts.length, 1)
+  assert.match(prompts[0].prompt, /^\/writing-desk-craft/)
+})
+
 test('未挂载输入框也经 openWorkspace 取得会话并立即登记，随后挂上的输入框补放材料', async t => {
   let confirm
   setSessionWorkspace({ startSession() { assert.fail('unaddressed start') }, openWorkspace(id, before) {

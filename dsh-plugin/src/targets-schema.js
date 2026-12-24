@@ -83,7 +83,7 @@ export function sanitizeTargetSnapshot(body) {
   for (const row of Array.isArray(body.cms) ? body.cms : []) {
     if (!isRecord(row)) continue
     const site = siteRow(row)
-    if (!site) continue
+    if (!site || !CMS_PROTOCOLS.includes(row.type)) continue
     cms.push(site)
     if (cms.length >= MAX_SITES) break
   }

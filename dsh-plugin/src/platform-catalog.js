@@ -1,4 +1,3 @@
-import { tr } from './i18n.js'
 import { BRIDGE_ADAPTERS } from './platforms.js'
 
 const MAX_KNOWN_SITES = 80
@@ -60,7 +59,7 @@ export function platformCatalog({ targets = null, styles = [], siteIcons = {}, k
       id, name, kind,
       icon: typeof icons[id] === 'string' ? icons[id] : '',
       state,
-      reason: tr(REASONS[state] ?? ''),
+      reason: REASONS[state] ?? '',
       styleId: style?.id ?? null,
       styleName: style?.name ?? '',
       canWrite: true,

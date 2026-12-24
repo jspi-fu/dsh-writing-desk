@@ -391,7 +391,12 @@ async function startHandoff(request) {
       if (typeof service.startSession !== 'function') return failure(t('请先在 DSH 里打开创作模式'))
       const prompt = gesture ? `${gesture}\n\n${plain}` : plain
       retrySafe = false
-      await service.startSession(undefined, {
+      if (workspaceId && typeof service.connectWorkspace === 'function') {
+        const connected = await service.connectWorkspace(workspaceId, { agentPreset: PRESET_WRITING })
+        if (token !== navigation) return false
+        if (typeof connected === 'string' && connected) linkedDrafts.forEach(entry => linkOnce(workId, connected, entry))
+      }
+      await service.startSession(workspaceId ?? undefined, {
         agentPreset: PRESET_WRITING, prompt, whenDraftExists: 'append',
       })
       if (token !== navigation) return false

@@ -41,10 +41,11 @@ describe('buildTargetSnapshot', () => {
   it('keeps non-CMS site connection rows but still drops unsafe ids', () => {
     const snapshot = buildTargetSnapshot({
       platforms: [{ id: '../etc/passwd', name: 'bad' }, { id: 'zhihu', name: '知乎' }],
-      cmsAccounts: [{ id: 'cms_bad', type: 'ghost', name: 'bad' }],
+      connections: [{ id: 'cms_bad', type: 'ghost', name: 'bad' }],
     })
     expect(snapshot.platforms.map(p => p.id)).toEqual(['zhihu'])
-    expect(snapshot.cms).toEqual([{ id: 'cms_bad', type: 'ghost', name: 'bad', url: '', username: '', connected: false }])
+    expect(snapshot.cms).toEqual([])
+    expect(snapshot.connections).toEqual([{ id: 'cms_bad', type: 'ghost', name: 'bad', url: '', username: '', connected: false }])
   })
 
   it('dedupes ids and caps the hidden list', () => {

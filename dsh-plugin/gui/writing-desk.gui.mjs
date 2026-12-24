@@ -165,3 +165,23 @@ guiTest('平台绑定管理把平台胶囊拖到另一张文风，toast 说明�
   await page.locator('.md-binding-dialog .md-dialog-head .md-icon-btn').click()
   await page.waitForSelector('.md-binding-dialog', { state: 'detached', timeout: 15_000 })
 })
+
+guiTest('右侧栏在 360/390/480/527/900/1280 视口宽度无横向溢出', async () => {
+  await page.getByText('灵感', { exact: true }).filter({ visible: true }).first().click()
+  for (const width of [360, 390, 480, 527, 900, 1280]) {
+    await page.setViewportSize({ width, height: 860 })
+    await page.waitForTimeout(180)
+    const overflow = await page.evaluate(() => {
+      const root = document.querySelector('.md-root')
+      if (!root) return null
+      return {
+        root: root.getBoundingClientRect().width,
+        scroll: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+      }
+    })
+    assert.ok(overflow, `${width}px：侧栏没有挂载`)
+    assert.ok(overflow.scroll <= overflow.viewport + 1, `${width}px：页面横向溢出`)
+  }
+  await page.setViewportSize({ width: 1280, height: 860 })
+})

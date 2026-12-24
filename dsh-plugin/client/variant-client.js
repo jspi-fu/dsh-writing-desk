@@ -1,7 +1,8 @@
 import { currentSnapshot, draftOf, GENERAL_DRAFT, resolveDraftId } from '../src/work.js'
-import { BRIDGE_ADAPTERS, limitsForTarget } from '../src/platforms.js'
+import { limitsForTarget } from '../src/platforms.js'
 import { publishImages } from '../src/image-refs.js'
 import { DEFAULT_STYLE_ID } from '../src/style-presets.js'
+import { platformCatalog } from '../src/platform-catalog.js'
 import { inspectDraftLimits, inspectPublish } from './publish-check.js'
 
 const IMAGE_KEYS = new Set(['broken-image', 'images-unverified', 'images-pending'])
@@ -72,31 +73,6 @@ export function draftImageCount(draft) {
 }
 
 export function platformTargetRows(targets, state = {}, knownSites = []) {
-  const hidden = new Set(Array.isArray(targets?.hidden) ? targets.hidden : [])
-  const snapshots = new Map((Array.isArray(targets?.platforms) ? targets.platforms : []).map(row => [row.id, row]))
-  const sites = new Map()
-  for (const site of Array.isArray(targets?.cms) ? targets.cms : []) {
-    if (site?.id) sites.set(site.id, { id: site.id, name: site.name || site.url || site.id, state: site.connected ? 'ready' : 'offline' })
-  }
-  for (const site of Array.isArray(knownSites) ? knownSites : []) {
-    if (site?.id && !sites.has(site.id)) sites.set(site.id, { id: site.id, name: site.name || site.id, state: 'stale' })
-  }
-  const seen = new Set()
-  const rows = []
-  for (const [id, fallback] of Object.entries(BRIDGE_ADAPTERS)) {
-    seen.add(id)
-    const snapshot = snapshots.get(id)
-    rows.push({
-      id,
-      name: snapshot?.name || fallback,
-      styleName: draftStyleName(state, id),
-      state: hidden.has(id) ? 'hidden' : !targets ? 'unknown' : !snapshot ? 'missing' : snapshot.authenticated ? 'ready' : 'login',
-    })
-  }
-  for (const site of sites.values()) {
-    if (seen.has(site.id)) continue
-    seen.add(site.id)
-    rows.push({ ...site, styleName: draftStyleName(state, site.id) })
-  }
-  return rows
+  return platformCatalog({ targets, styles: state?.styles, siteIcons: state?.siteIcons, knownSites })
+    .map(row => ({ id: row.id, name: row.name, styleName: row.styleName, state: row.state }))
 }

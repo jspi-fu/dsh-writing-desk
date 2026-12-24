@@ -10,6 +10,7 @@ import { openWorkDraft } from './work-save.js'
 import { createWorkScroll } from './scroll-sync.js'
 import { DEFAULT_TEMPLATE_ID, TEMPLATES, renderPage, renderInline, renderNeutralPage, renderThumb, templateOf } from './template.js'
 import { COVER_RATIOS, fitCrop, normalizeCrop, normalizeCrops, resizeCrop, shiftCrop } from './cover-crop.js'
+import { platformCatalog } from '../src/platform-catalog.js'
 import { AVATAR_URI } from './avatar.js'
 import { checkPublishImages, inspectDraftLimits, publishImageKey } from './publish-check.js'
 import { acceptDispatchGroup, beginDispatch, canQueueDispatch, isOutstanding, observeDispatchReceipts } from './dispatch-progress.js'
@@ -129,7 +130,6 @@ function ReviewDialog({ work, draftId, name, latest, onClose, onSession }) {
   )
 }
 
-const DSL_TARGETS = Object.entries(BRIDGE_ADAPTERS).map(([id, label]) => ({ id, label, kind: 'dsl' }))
 
 function draftChoiceLabel(draftId, targets) {
   return draftId === GENERAL_DRAFT ? t('通用稿') : t('{draft}稿', { draft: t(draftLabel(draftId, targets)) })
@@ -279,7 +279,9 @@ function fieldsOf(work, draftId, settings) {
   return {
     title: current.title ?? (draftId === GENERAL_DRAFT ? workTitle(work) : '') ?? '',
     coverText: current.coverText ?? '',
+    digest: current.digest ?? '',
     article: current.article ?? '',
+    tags: Array.isArray(current.tags) ? [...current.tags] : [],
     cover: current.cover ?? null,
     themeId: templateOf(current.themeId || settings?.defaultTheme || DEFAULT_TEMPLATE_ID).id,
     accountName: current.accountName ?? settings?.accountName ?? '',
@@ -346,11 +348,12 @@ const publishDrafts = new Map()
 function seedPublishDraft(work, draftId) {
   const memory = publishDrafts.get(work.id)
   const platformDrafts = draftIds(work).filter(id => id !== GENERAL_DRAFT)
-  if (!memory) return { picks: draftId !== GENERAL_DRAFT && draftOf(work, draftId) ? [draftId] : [], overrides: {} }
+  const current = draftId !== GENERAL_DRAFT && draftOf(work, draftId) ? [draftId] : []
+  if (!memory) return { picks: current, overrides: {} }
   const fresh = platformDrafts.filter(id => !(memory.knownDrafts ?? []).includes(id))
   const overrides = { ...memory.overrides }
   for (const id of fresh) if (overrides[id] === GENERAL_DRAFT) delete overrides[id]
-  return { picks: [...new Set([...memory.picks, ...fresh])], overrides }
+  return { picks: [...new Set([...memory.picks, ...fresh, ...current])], overrides }
 }
 
 function rememberPublishDraft(work, picks, overrides) {
@@ -438,7 +441,7 @@ function PublishDialog({ work, draftId, draft, targets, state, flush, busy, setB
         const fields = group.snapshot
         const extras = {
           cover: fields.cover?.src ?? null,
-          digest: (fields.coverText ?? '').trim(),
+          digest: (fields.digest ?? '').trim(),
           coverCrops: fields.cover?.crops ?? null,
         }
         const html = group.format === 'html' ? renderInline(fields.article, fields.themeId) : undefined
@@ -471,20 +474,11 @@ function PublishDialog({ work, draftId, draft, targets, state, flush, busy, setB
   const outstanding = new Set(progress.filter(isOutstanding).map(row => row.platform))
   const atLimit = outstanding.size + picks.length >= MAX_DISPATCH_TARGETS
 
-  const hidden = new Set(targets?.hidden ?? [])
-  const authed = new Map((targets?.platforms ?? []).map(row => [row.id, row.authenticated === true]))
-  const dslStatus = (id) => !targets ? 'ready' : authed.get(id) ? 'ready' : 'login'
-  const cmsTarget = (site) => ({ id: site.id, label: site.name, kind: 'cms' })
-  const mainTargets = [
-    ...DSL_TARGETS.filter(target => dslStatus(target.id) === 'ready' && !hidden.has(target.id)),
-    ...(targets?.cms ?? []).filter(site => site.connected).map(cmsTarget),
-  ]
-  const moreTargets = [
-    ...DSL_TARGETS.filter(target => !mainTargets.some(row => row.id === target.id))
-      .map(target => ({ ...target, disabled: dslStatus(target.id) !== 'ready' })),
-    ...(targets?.cms ?? []).filter(site => !site.connected)
-      .map(site => ({ ...cmsTarget(site), disabled: true })),
-  ]
+  const catalog = platformCatalog({ targets, styles: state?.styles, siteIcons: state?.siteIcons, knownSites: state?.knownSites })
+  const targetRow = row => ({ id: row.id, label: row.name, kind: row.kind === 'platform' ? 'dsl' : 'cms' })
+  const visibleRows = catalog.filter(row => row.state !== 'hidden')
+  const mainTargets = visibleRows.filter(row => row.canPublish).map(targetRow)
+  const moreTargets = visibleRows.filter(row => !row.canPublish).map(row => ({ ...targetRow(row), disabled: true }))
 
   const chip = (target) => {
     const limited = !picks.includes(target.id) && atLimit
@@ -559,6 +553,7 @@ function PublishDialog({ work, draftId, draft, targets, state, flush, busy, setB
                           return (
                             <span key={targetId} className="md-publish-draft-target">
                               <span>{t(labelOf(targetId))}</span>
+                              {usingGeneral && targetId === 'weixin' ? <small className="md-publish-format-note">{t('将按所选模板转公众号排版')}</small> : null}
                               {platformDraft ? (
                                 <button type="button" className="md-publish-inline" disabled={busy}
                                   onClick={() => setOverride(targetId, usingGeneral ? null : GENERAL_DRAFT)}>
@@ -653,6 +648,34 @@ function ArticleInfo({ draft, intent, review, reviewStale, sourceLabel, onTitle,
         {cover ? <img src={cover} alt="" draggable={false} /> : <Icon name="image" size={15} />}
         {cover ? null : <span>{t('加封面')}</span>}
       </button>
+    </div>
+  )
+}
+
+function WorkTags({ value, max, onChange }) {
+  const [draft, setDraft] = React.useState('')
+  const tags = Array.isArray(value) ? value : []
+  const add = raw => {
+    const next = [...tags]
+    for (const part of String(raw).split(/[,，、\s]+/)) {
+      const tag = part.trim().replace(/^#/, '')
+      if (!tag || next.includes(tag) || next.length >= max) continue
+      next.push(tag)
+    }
+    if (next.length !== tags.length) onChange(next)
+    setDraft('')
+  }
+  return (
+    <div className="md-work-tags md-tagchips">
+      {tags.map(tag => (
+        <button type="button" key={tag} className="md-tagchip" onClick={() => onChange(tags.filter(row => row !== tag))} data-tooltip={t('移除标签')}>
+          #{tag}<Icon name="close" size={10} />
+        </button>
+      ))}
+      <input value={draft} disabled={tags.length >= max} placeholder={tags.length >= max ? t('标签够了，{n} 个上限', { n: max }) : t('写一个，回车；或用逗号分开')}
+        onChange={event => setDraft(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Enter' || event.key === ',' || event.key === '，') { event.preventDefault(); add(draft) } }}
+        onBlur={() => { if (draft.trim()) add(draft) }} />
     </div>
   )
 }
@@ -1230,6 +1253,7 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
   const reviewStale = draftStatus(work, draftId).reviewStale
   const source = work.variants?.[draftId]?.source
   const sourceLabel = source ? t(draftLabel(source.draftId, variantTargets)) : ''
+  const limits = limitsForTarget(draftId === GENERAL_DRAFT ? GENERAL_DRAFT : draftId, variantTargets)
 
   return (
     <div className={`md-work-editor ${wide ? 'is-wide' : 'is-narrow'}`} role="dialog" aria-modal="true" aria-label={t('作品编辑器')} ref={rootRef}>
@@ -1263,6 +1287,13 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
           <ArticleInfo draft={draft} intent={current?.intent} review={current?.review} reviewStale={reviewStale} sourceLabel={sourceLabel}
             onTitle={value => update('title', value)} onCoverOpen={() => setModal('cover')}
             onIntent={() => setModal('intent')} onReview={() => setModal('review')} />
+          {Number.isFinite(limits.tagsMax) ? <WorkTags value={draft.tags} max={limits.tagsMax} onChange={value => update('tags', value)} /> : null}
+          {draftId === 'weixin' ? (
+            <label className="md-work-digest">
+              <span>{t('摘要')}</span>
+              <input value={draft.digest ?? ''} maxLength={120} placeholder={t('公众号摘要，最多 120 字')} onChange={event => update('digest', event.target.value)} />
+            </label>
+          ) : null}
           <FormatBar editorRef={editorRef}>
             <div className="md-work-format-end">
               <span className="md-grow" />
@@ -1281,8 +1312,7 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
           weixin={draftId === 'weixin'} themeName={t(templateOf(draft.themeId).name)} onTheme={() => setModal('template')}
           onAccountName={value => update('accountName', value)} />
       </div>
-      <WorkFoot draft={{ ...draft, tags: current?.tags, images: current?.images }}
-        limits={limitsForTarget(draftId === GENERAL_DRAFT ? GENERAL_DRAFT : draftId, variantTargets)} />
+      <WorkFoot draft={{ ...draft, tags: current?.tags, images: current?.images }} limits={limits} />
       {modal === 'publish' ? <PublishDialog work={work} draftId={draftId} draft={draft} targets={variantTargets} state={state} flush={save} busy={busy} setBusy={setBusy} progress={progress} setProgress={setProgress} onClose={() => setModal(null)} onDistill={distillThis} /> : null}
       {modal === 'intent' ? <IntentDialog intent={current?.intent ?? draft.intent} name={name} onClose={() => setModal(null)} onSession={openDraftSession} /> : null}
       {modal === 'review' ? <ReviewDialog work={work} draftId={draftId} name={name} latest={work} onClose={() => setModal(null)} onSession={openDraftSession} /> : null}
@@ -1305,8 +1335,11 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
 
 function WorkSurface({ work }) {
   const requested = useDesk(s => s.workDraft)
+  const last = useDesk(s => s.lastProduce)
   const [draftId, setDraftId] = React.useState(() => (
-    requested?.workId === work.id && draftIds(work).includes(requested.draftId) ? requested.draftId : GENERAL_DRAFT
+    requested?.workId === work.id && draftIds(work).includes(requested.draftId) ? requested.draftId
+      : last?.workId === work.id && draftIds(work).includes(last.draftId) ? last.draftId
+        : GENERAL_DRAFT
   ))
   const [busy, setBusy] = React.useState(false)
   const [progress, setProgress] = React.useState([])

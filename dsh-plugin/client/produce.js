@@ -1,4 +1,5 @@
 import { BRIDGE_ADAPTERS } from '../src/platforms.js'
+import { platformCatalog } from '../src/platform-catalog.js'
 import { draftOf, GENERAL_DRAFT, workTitle } from '../src/work.js'
 import { createWork, createWorkVariant, getDesk, setDesk, toast } from './desk.js'
 import { openProduceSession, produceRequestText, targetStyleName } from './session-link.js'
@@ -17,15 +18,15 @@ export function normalizeProduceTargets(targets) {
 
 export function produceTargetOptions() {
   const state = getDesk().state ?? {}
-  const platforms = Object.entries(BRIDGE_ADAPTERS).map(([id, label], index) => ({
-    id, label, styleName: targetStyleName(id), general: false,
-    order: PRIMARY_TARGETS.includes(id) ? PRIMARY_TARGETS.indexOf(id) : PRIMARY_TARGETS.length + index,
-  }))
-  platforms.sort((a, b) => a.order - b.order)
-  const sites = (state.knownSites ?? []).map(site => ({ id: site.id, label: site.name || site.id, styleName: targetStyleName(site.id), general: false }))
+  const catalog = platformCatalog({
+    targets: getDesk().dispatchTargets,
+    styles: state.styles,
+    siteIcons: state.siteIcons ?? {},
+    knownSites: state.knownSites,
+  }).filter(row => row.canWrite && row.state !== 'stale' && row.state !== 'missing')
+  const order = row => PRIMARY_TARGETS.includes(row.id) ? PRIMARY_TARGETS.indexOf(row.id) : PRIMARY_TARGETS.length
   const rows = [
-    ...platforms.map(({ order, ...row }) => row),
-    ...sites,
+    ...catalog.map(row => ({ id: row.id, label: row.name, styleName: row.styleName || targetStyleName(row.id), general: false })).sort((a, b) => order(a) - order(b)),
     { id: GENERAL_DRAFT, label: t('通用稿'), styleName: targetStyleName(GENERAL_DRAFT), general: true },
   ]
   const seen = new Set()

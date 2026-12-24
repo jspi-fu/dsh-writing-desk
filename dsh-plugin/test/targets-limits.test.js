@@ -33,11 +33,11 @@ test('目标快照以数值白名单保留合法 limits，剔除未知与非法�
   })
 })
 
-test('目标快照放行非 CMS 站点连接行并保留其 limits，秘密字段不落盘', () => {
+test('目标快照区分 CMS 与站点连接行，非 CMS 行只走 connections 并保留 limits', () => {
   const snapshot = sanitizeTargetSnapshot({
     cms: [{
       id: 'cms_blog',
-      type: 'ghost',
+      type: 'wordpress',
       name: '小站',
       url: 'https://blog.example.com',
       username: 'me',
@@ -52,20 +52,19 @@ test('目标快照放行非 CMS 站点连接行并保留其 limits，秘密字�
       connected: false,
       token: 'secret-token',
       limits: { bodyMax: 3000 },
+    }, {
+      id: 'cms_ghost',
+      type: 'ghost',
+      name: '幽灵站',
+      connected: true,
     }],
   })
-  assert.equal(snapshot.cms[0].type, 'ghost')
+  assert.equal(snapshot.cms.length, 1)
+  assert.equal(snapshot.cms[0].type, 'wordpress')
   assert.deepEqual(snapshot.cms[0].limits, { titleMax: 80, bodyMax: 5000 })
   assert.equal(snapshot.cms[0].password, undefined)
-  assert.deepEqual(snapshot.connections, [{
-    id: 'cms_notes',
-    type: 'drupal',
-    name: '笔记站',
-    url: '',
-    username: '',
-    connected: false,
-    limits: { bodyMax: 3000 },
-  }])
+  assert.deepEqual(snapshot.connections.map(row => row.id), ['cms_notes', 'cms_ghost'])
+  assert.deepEqual(snapshot.connections[0].limits, { bodyMax: 3000 })
   assert.equal(snapshot.connections[0].token, undefined)
 })
 

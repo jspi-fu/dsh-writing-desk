@@ -321,6 +321,7 @@ export function renderPage(markdown, themeId, options = {}) {
 
 export function renderNeutralPage(markdown, themeId, options = {}) {
   const body = renderArticle(markdown, stylesOf(templateOf(themeId)), { resolveImage: options.resolveImage ?? null })
+    .replace(/ style="[^"]*"/g, '')
   const title = String(options.title ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   const heading = title ? `<h1 style="margin:0 0 18px;font-size:22px;line-height:1.45;font-weight:600;color:#1f2329">${title}</h1>` : ''
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`

@@ -54,5 +54,5 @@ export function isKnownDraftTarget(id, targets, knownSites = []) {
   if (isStaticDispatchTarget(id)) return true
   if (isDispatchTarget(id, targets)) return true
   if (Array.isArray(targets?.connections) && targets.connections.some(site => site?.id === id)) return true
-  return Array.isArray(knownSites) && knownSites.some(site => site?.id === id)
+  return false
 }

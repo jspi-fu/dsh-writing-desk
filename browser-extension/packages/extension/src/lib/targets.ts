@@ -1,3 +1,6 @@
+import { CMS_PROTOCOLS } from './cms-id'
+import { XIAOHONGSHU_LIMITS, WEIXIN_LIMITS } from '@wechatsync/core'
+
 export interface DispatchTargetLimits {
   titleMax?: number
   bodyMax?: number
@@ -39,6 +42,7 @@ const MAX_SITES = 50
 const MAX_HIDDEN = 50
 const SAFE_ID = /^[\w-]{1,80}$/
 const SAFE_TYPE = /^[\w-]{1,40}$/
+const CMS_TYPES = new Set<string>(CMS_PROTOCOLS)
 const LIMIT_RANGES: Record<keyof Omit<DispatchTargetLimits, 'coverRatios'>, [number, number]> = {
   titleMax: [1, 1000],
   bodyMax: [1, 1000000],
@@ -49,17 +53,8 @@ const LIMIT_RANGES: Record<keyof Omit<DispatchTargetLimits, 'coverRatios'>, [num
   coverTextMax: [1, 1000],
 }
 
-const XIAOHONGSHU_LIMITS: DispatchTargetLimits = {
-  titleMax: 20,
-  bodyMax: 1000,
-  tagsMax: 10,
-  imagesMin: 1,
-  imagesMax: 18,
-  coverRatios: [0.75],
-}
-
 export const PLATFORM_LIMITS: Record<string, DispatchTargetLimits> = {
-  weixin: { titleMax: 64, bodyMax: 30000, digestMax: 120, coverTextMax: 40, coverRatios: [2.35, 1] },
+  weixin: WEIXIN_LIMITS,
   xiaohongshu: XIAOHONGSHU_LIMITS,
 }
 
@@ -165,7 +160,7 @@ export function buildTargetSnapshot(input: {
     const record = row as Record<string, unknown>
     const id = safeId(record.id)
     const type = safeType(record.type)
-    if (!id || !type || seenSites.has(id)) continue
+    if (!id || !type || !CMS_TYPES.has(type) || seenSites.has(id)) continue
     seenSites.add(id)
     const limits = cleanLimits(record.limits)
     cms.push({

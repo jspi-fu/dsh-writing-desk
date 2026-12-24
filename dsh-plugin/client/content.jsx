@@ -1,5 +1,5 @@
 import React from 'react'
-import { draftIds, draftLabel, draftOf, GENERAL_DRAFT, hasUnpublishedChange, isArchived, PUBLICATION_LABEL, workHasText, workState, workTitle } from '../src/work.js'
+import { draftIds, draftLabel, draftOf, GENERAL_DRAFT, hasUnpublishedChange, isArchived, PUBLICATION_LABEL, workHasText, workLatestRev, workState, workTitle } from '../src/work.js'
 import { archiveWork, deleteWork, EMPTY_LIST, openWork, seenRevOf, setDesk, useDesk } from './desk.js'
 import { startProduce } from './produce.js'
 import { Dialog, Icon } from './ui.jsx'
@@ -193,7 +193,7 @@ function ArchiveNotes({ work }) {
 function WorkRow({ work, onDelete }) {
   const poster = coverOfWork(work)
   const title = workTitle(work) || t('（无标题）')
-  const fresh = (work.current?.rev ?? 0) > seenRevOf(work.id)
+  const fresh = workLatestRev(work) > seenRevOf(work.id)
   return (
     <div className={`md-work-row ${fresh ? 'is-fresh' : ''}`}>
       <div
@@ -239,7 +239,7 @@ function WorkCard({ work, index }) {
   const poster = coverOfWork(work)
   const title = workTitle(work) || t('（无标题）')
   const coverText = (work.current?.coverText || '').trim()
-  const fresh = (work.current?.rev ?? 0) > seenRevOf(work.id)
+  const fresh = workLatestRev(work) > seenRevOf(work.id)
   const sources = work.sourceSnapshot ?? []
   const firstSource = sources[0]?.title || t('（无标题）')
   const open = () => openWork(work.id)
@@ -292,7 +292,7 @@ function WorkFeature({ work }) {
   const poster = coverOfWork(work)
   const title = workTitle(work) || t('（无标题）')
   const coverText = (work.current?.coverText || '').trim()
-  const fresh = (work.current?.rev ?? 0) > seenRevOf(work.id)
+  const fresh = workLatestRev(work) > seenRevOf(work.id)
   const sources = work.sourceSnapshot ?? []
   const firstSource = sources[0]?.title || t('（无标题）')
   const open = () => openWork(work.id)

@@ -5,6 +5,13 @@ import { test } from 'node:test'
 const DIR = new URL('../client/', import.meta.url)
 const read = name => readFileSync(new URL(name, DIR), 'utf8')
 
+test('插件同时注册主区与右侧栏两个挂载点', () => {
+  const index = read('index.jsx')
+  assert.match(index, /ctx\.slots\.inject\('main'/)
+  assert.match(index, /sidebarRightTabs\.register/)
+  assert.match(index, /name: 'sidebar\.right\.pane\.tab'/)
+})
+
 test('导航把「内容」改名为「作品」，英文词条同步', () => {
   const index = read('index.jsx')
   assert.match(index, /\{ id: 'content', label: '作品', navKey: '作品（导航）' \}/)

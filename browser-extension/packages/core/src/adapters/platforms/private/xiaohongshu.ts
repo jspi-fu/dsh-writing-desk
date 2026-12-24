@@ -443,7 +443,7 @@ async function saveXhsDraft(): Promise<XhsFillResult> {
     if (!host) return null
     let root: ShadowRoot | null = null
     try {
-      const chromeApi = (globalThis as { chrome?: ChromeDom }).chrome
+      const chromeApi = (globalThis as unknown as { chrome?: ChromeDom }).chrome
       root = chromeApi?.dom?.openOrClosedShadowRoot?.(host) ?? null
     } catch {
       root = null
