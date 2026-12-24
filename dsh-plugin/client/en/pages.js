@@ -111,7 +111,6 @@ export const PAGES = {
   不要: 'No',
   '用上规则「{name}」': 'Turn on rule “{name}”',
   '不要规则「{name}」': 'Drop rule “{name}”',
-  '切换到「{name}」': 'Switch to “{name}”',
   '这一个编辑区就是那张风格文件本身：光标停在哪一行，哪一行露出原文，其余行当场渲染。名字、图标、颜色与平台绑定会同步写进文件开头。': 'This editor is the style file itself: the line your cursor sits on shows its markdown, every other line renders in place. Name, icon, color and platform bindings sync into the file header.',
   '删除这张': 'Delete this card',
   '恢复默认': 'Restore default',

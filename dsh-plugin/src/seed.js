@@ -177,7 +177,7 @@ function migrateV1(state) {
       createdAt: row.createdAt ?? date, updatedAt: row.updatedAt ?? row.createdAt ?? date })
   })
   return { version: 1, items, works, capsules: [], people: [], angles: [], skills: [], styles: seedPresets(), styleProposals: {},
-    activeStyleId: DEFAULT_STYLE_ID, siteIcons: {}, sampleCleared: true, sampleScheduleReset: true, sampleLang: currentLang() }
+    activeStyleId: DEFAULT_STYLE_ID, siteIcons: {}, knownSites: [], sampleCleared: true, sampleScheduleReset: true, sampleLang: currentLang() }
 }
 
 function normalizeStyles(state) {
@@ -236,6 +236,7 @@ export function migrateState(state) {
   if (state.sampleLang === 'en') stashChineseLeftovers(state)
   normalizeStyles(state)
   if (!state.siteIcons || typeof state.siteIcons !== 'object' || Array.isArray(state.siteIcons)) state.siteIcons = {}
+  if (!Array.isArray(state.knownSites)) state.knownSites = []
   return state
 }
 
@@ -304,6 +305,7 @@ export function buildSeed(now, lang = currentLang()) {
     styles: seedPresets(),
     activeStyleId: DEFAULT_STYLE_ID,
     siteIcons: {},
+    knownSites: [],
   }
   const localized = normalizeLang(lang) === 'en' ? localizeSamples(state, 'en') : state
   localized.capsules[0].name = localized.items.find(row => row.id === 'seed_4').title

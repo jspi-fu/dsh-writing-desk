@@ -1,5 +1,5 @@
 import React from 'react'
-import { hasUnpublishedChange, isArchived, PUBLICATION_LABEL, workHasText, workState, workTitle } from '../src/work.js'
+import { draftIds, draftOf, hasUnpublishedChange, isArchived, PUBLICATION_LABEL, workHasText, workState, workTitle } from '../src/work.js'
 import { archiveWork, createWork, deleteWork, EMPTY_LIST, openWork, seenRevOf, setDesk, useDesk } from './desk.js'
 import { Dialog, Icon, IconButton, openMenuAt } from './ui.jsx'
 import { plural, t, useLang } from './i18n.js'
@@ -152,7 +152,7 @@ function WorkRow({ work, onDelete }) {
         </span>
       </button>
       <div className="md-work-row-actions">
-        <IconButton icon="folder" label={t('归档')} onClick={() => archiveWork(work.id)} className="md-work-row-act" />
+        <IconButton icon="archive" label={t('归档')} onClick={() => archiveWork(work.id)} className="md-work-row-act" />
         <IconButton icon="trash" label={t('删除')} tone="danger" onClick={() => onDelete(work)} className="md-work-row-act" />
       </div>
     </div>
@@ -318,10 +318,12 @@ function EmptyArchive() {
   )
 }
 
-export function DeleteWorkDialog({ work, title = workTitle(work), onClose }) {
+export function DeleteWorkDialog({ work, onClose }) {
   useLang()
   const [busy, setBusy] = React.useState(false)
   const close = () => { if (!busy) onClose() }
+  const title = workTitle(work) || t('（无标题）')
+  const count = draftIds(work).filter(id => draftOf(work, id)).length
   const remove = async () => {
     setBusy(true)
     if (await deleteWork(work.id)) onClose()
@@ -330,7 +332,7 @@ export function DeleteWorkDialog({ work, title = workTitle(work), onClose }) {
   return (
     <Dialog title={t('删除作品')} onClose={close} width={420}>
       <div className="md-form">
-        <p className="md-muted">{t('删除《{title}》？来源素材会留着，还能再成稿。', { title: title || t('（无标题）') })}</p>
+        <p className="md-muted">{t('删除《{title}》？这部作品有 {n} 份稿件；来源素材会留着，还能再成稿。', { title, n: count })}</p>
         <div className="md-form-foot">
           <span className="md-grow" />
           <button type="button" className="md-btn" onClick={close} disabled={busy}>{t('取消')}</button>

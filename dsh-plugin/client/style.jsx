@@ -906,7 +906,7 @@ export function StyleView() {
   const rules = userRules.filter(s => s.status !== 'proposed')
   const proposedAll = skills.filter(s => s.status === 'proposed')
 
-  const use = (style) => dispatchOps([{ op: 'set_style', id: style.id }], { label: t('切换到「{name}」', { name: style.name }), silent: true })
+  const use = (style) => dispatchOps([{ op: 'set_style', id: style.id }], { label: t('默认文风改为《{name}》', { name: style.name }), silent: true })
   const opsForRule = (rule) => rule.sample
     ? [{ op: 'add_skill', name: rule.name, rule: rule.rule, status: 'active', origin: 'manual', observation: rule.observation ?? '', evidence: rule.evidence ?? '', support: rule.support ?? 0 },
        { op: 'delete_skill', id: rule.id }]

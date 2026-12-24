@@ -712,7 +712,7 @@ const handlers = {
     }
     const style = findById(state.styles ?? [], op.id)
     state.activeStyleId = style.id
-    return { text: tr('之后按「{name}」的风格写', { name: style.name }) }
+    return { text: tr('默认文风已改为《{name}》，只影响通用稿与未绑定平台', { name: style.name }) }
   },
   add_skill(state, op, now) {
     const skill = { id: newId('s'), name: '', rule: '', status: 'proposed', origin: 'manual', observation: '', evidence: '', support: 0, createdAt: now, ...pick(SKILL_FIELDS, op) }

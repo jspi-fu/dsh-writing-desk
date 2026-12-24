@@ -2,14 +2,15 @@ import { resolveProduceInput } from '../produce-input.js'
 import { draftIds, draftLabel, draftOf, draftStatus, GENERAL_DRAFT, workOfId, workState, workTitle, worksOfItem } from '../work.js'
 import { articlePage, bodyOptions, bodyPage, invalid, pageOptions, stringList } from './shared.js'
 import { styleForPlatform, styleToVoice } from '../style.js'
+import { readDispatchTargets } from '../targets.js'
 
-function summarizeWork(work, draftId, page, state) {
+function summarizeWork(work, draftId, page, state, targets) {
   const current = draftOf(work, draftId)
   const status = draftStatus(work, draftId)
   const style = styleForPlatform(state, draftId)
   const drafts = draftIds(work).map(id => ({
     draftId: id,
-    label: draftLabel(id),
+    label: draftLabel(id, targets),
     rev: draftOf(work, id)?.rev ?? 0,
     contentRev: draftOf(work, id)?.contentRev ?? 0,
     ...draftStatus(work, id),
@@ -18,7 +19,7 @@ function summarizeWork(work, draftId, page, state) {
     id: work.id,
     state: workState(work),
     draftId,
-    label: draftLabel(draftId),
+    label: draftLabel(draftId, targets),
     exists: Boolean(current),
     rev: current?.rev ?? null,
     contentRev: current?.contentRev ?? null,
@@ -107,6 +108,7 @@ export function readTool(desk) {
       if (args.draftId !== undefined && (typeof args.draftId !== 'string' || !args.draftId.trim())) throw invalid('draftId 必须是非空字符串')
       const draftId = args.draftId ?? GENERAL_DRAFT
       const state = await desk.store.read()
+      const targets = await readDispatchTargets()
       const itemIds = args.itemIds === undefined ? undefined : stringList(args.itemIds, 'itemIds')
       const capsuleIds = args.capsuleIds === undefined ? undefined : stringList(args.capsuleIds, 'capsuleIds')
       const workIds = args.workIds === undefined ? undefined : stringList(args.workIds, 'workIds')
@@ -129,7 +131,7 @@ export function readTool(desk) {
           .slice(0, 12)
       }
       const items = rows.map(row => summarizeItem(state, row, bodyPageArgs))
-      const works = (workIds ?? []).map(id => workOfId(state, id)).filter(Boolean).map(work => summarizeWork(work, draftId, page, state))
+      const works = (workIds ?? []).map(id => workOfId(state, id)).filter(Boolean).map(work => summarizeWork(work, draftId, page, state, targets))
       return { items, capsules, works, total: items.length }
     },
   }

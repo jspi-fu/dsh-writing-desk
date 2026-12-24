@@ -150,7 +150,7 @@ function CreateVariantDialog({ work, draftId, targets, onCreate, onClose }) {
         <div className="md-dispatch-picks" role="group" aria-label={t('复制哪份稿件')}>
           {draftIds(work).map(id => <button type="button" key={id}
             className={`md-chip ${id === sourceDraftId ? 'is-active' : ''}`} aria-pressed={id === sourceDraftId}
-            disabled={creating} onClick={() => setSourceDraftId(id)}>{t(draftLabel(id, targets?.cms))}</button>)}
+            disabled={creating} onClick={() => setSourceDraftId(id)}>{t(draftLabel(id, targets))}</button>)}
         </div>
       </div>
       <div className="md-form-foot">
@@ -168,7 +168,7 @@ function DraftBar({ work, draftId, targets, disabled, onChange, onCreate, onDele
   return <div className="md-work-draft-bar">
     <div className="md-work-draft-picks" role="group" aria-label={t('选择稿件')}>
       {draftIds(work).map(id => <button type="button" key={id} className="md-work-draft-pick"
-        aria-pressed={id === draftId} disabled={disabled} onClick={() => onChange(id)}>{t(draftLabel(id, targets?.cms))}</button>)}
+        aria-pressed={id === draftId} disabled={disabled} onClick={() => onChange(id)}>{t(draftLabel(id, targets))}</button>)}
     </div>
     <IconButton icon="plus" label={t('新建平台稿')} disabled={disabled} onClick={onCreate} />
     {draftId !== GENERAL_DRAFT ? <>
@@ -176,7 +176,7 @@ function DraftBar({ work, draftId, targets, disabled, onChange, onCreate, onDele
       <IconButton icon="trash" label={t('删除平台稿')} disabled={disabled} tone="danger" onClick={onDelete} />
     </> : null}
     {source ? <span className="md-work-draft-source" role={status.sourceChanged ? 'status' : undefined}>
-      {status.sourceChanged ? t('来源「{draft}」已更新', { draft: t(draftLabel(source.draftId, targets?.cms)) }) : t('来源：{draft}', { draft: t(draftLabel(source.draftId, targets?.cms)) })}
+      {status.sourceChanged ? t('来源「{draft}」已更新', { draft: t(draftLabel(source.draftId, targets)) }) : t('来源：{draft}', { draft: t(draftLabel(source.draftId, targets)) })}
     </span> : null}
   </div>
 }
@@ -292,7 +292,7 @@ function PublishDialog({ work, draftId, draft, flush, busy, setBusy, progress, s
   const labelOf = id => BRIDGE_ADAPTERS[id] ?? targets?.cms?.find(site => site.id === id)?.name ?? id
   const checkItems = planned.flatMap(group => group.platforms.flatMap(targetId =>
     inspectTargetDraft(group.snapshot, targetId, verified?.key === imageKey && verified.attempt === attempt ? verified.results.get(group.draftId) : undefined)
-      .map(row => ({ ...row, key: `${targetId}:${row.key}`, text: `${t(labelOf(targetId))} · ${t(draftLabel(group.draftId, targets?.cms))}：${row.text}` }))))
+      .map(row => ({ ...row, key: `${targetId}:${row.key}`, text: `${t(labelOf(targetId))} · ${t(draftLabel(group.draftId, targets))}：${row.text}` }))))
   const blockers = checkItems.filter(row => row.level === 'blocker')
   const blocked = blockers.length > 0
   const dispatch = async (platforms, retrying = false) => {
@@ -372,7 +372,7 @@ function PublishDialog({ work, draftId, draft, flush, busy, setBusy, progress, s
         data-tooltip={reason}
         onClick={() => { if (!disabled) toggle(target.id) }}>
         <span>{t(target.label)}</span>
-        <small>{t(draftLabel(dispatchDraftGroups(work, [target.id], overrides)[0].draftId, targets?.cms))}</small>
+        <small>{t(draftLabel(dispatchDraftGroups(work, [target.id], overrides)[0].draftId, targets))}</small>
       </button>
     )
   }
@@ -417,7 +417,7 @@ function PublishDialog({ work, draftId, draft, flush, busy, setBusy, progress, s
               const platformDraft = draftOf(work, targetId)
               const selected = dispatchDraftGroups(work, [targetId], overrides)[0].draftId
               return <div key={targetId} className="md-dispatch-draft-choice">
-                <span>{t(labelOf(targetId))} · <strong>{t(draftLabel(selected, targets?.cms))}</strong></span>
+                <span>{t(labelOf(targetId))} · <strong>{t(draftLabel(selected, targets))}</strong></span>
                 {platformDraft ? <button type="button" className="md-dispatch-more" disabled={busy}
                   onClick={() => setOverrides(current => ({ ...current, [targetId]: selected === GENERAL_DRAFT ? null : GENERAL_DRAFT }))}>
                   {selected === GENERAL_DRAFT ? t('改用平台稿') : t('改用通用稿')}
@@ -858,7 +858,6 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
   useLang()
   const settings = useDesk(s => s.settings)
   const current = draftOf(work, draftId)
-  const name = t(draftLabel(draftId))
   const [session] = React.useState(() => openWorkDraft(work.id,
     fieldsOf(work, draftId, settings), current?.rev ?? 0, writeDraft,
     { draftId, contentRev: current?.contentRev ?? 0 }))
@@ -870,6 +869,7 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
   const [modal, setModal] = React.useState(null)
   const [switching, setSwitching] = React.useState(false)
   const [variantTargets, setVariantTargets] = React.useState(null)
+  const name = t(draftLabel(draftId, variantTargets))
   const rootRef = React.useRef(null)
   const editorRef = React.useRef(null)
   const coverFileRef = React.useRef(null)
@@ -1142,7 +1142,7 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
           </div>
         </Dialog>
       ) : null}
-      {modal === 'delete' && <DeleteWorkDialog work={work} title={draft.title || workTitle(work)} onClose={() => setModal(null)} />}
+      {modal === 'delete' && <DeleteWorkDialog work={work} onClose={() => setModal(null)} />}
       <input ref={coverFileRef} type="file" accept="image/*" hidden
         onChange={event => {
           const file = event.target.files?.[0]

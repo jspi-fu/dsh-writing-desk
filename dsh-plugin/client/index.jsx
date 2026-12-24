@@ -587,7 +587,15 @@ function mountWorkspace(ctx) {
         const rows = inner.get?.('workspaces')?.list?.getSnapshot?.()?.items
         return rows?.find(row => row.sessionIds?.includes(sessionId))?.workspaceId
       }
-      return setSessionWorkspace(workspace, getWorkspaceId)
+      const getActiveWorkspaceId = () => {
+        try {
+          const sessionId = JSON.parse(localStorage.getItem('dsh.sessions.current') ?? 'null')?.sessionId
+          return sessionId ? getWorkspaceId(sessionId) : null
+        } catch {
+          return null
+        }
+      }
+      return setSessionWorkspace(workspace, getWorkspaceId, getActiveWorkspaceId)
     }, '@jspi-fu/dsh-writing-desk: session workspace')
   }
   try {

@@ -12,9 +12,20 @@ let dockRect = null
 let workspace = null
 let navigation = 0
 let pending = null
+let lastSessionId = null
+const linkedSessions = new Set()
+
+function linkOnce(workId, sessionId, draftId) {
+  if (!workId || !sessionId) return
+  const key = `${workId}\u0000${draftId ?? ''}\u0000${sessionId}`
+  if (linkedSessions.has(key)) return
+  linkedSessions.add(key)
+  void linkWorkSession(workId, sessionId, draftId)
+}
 
 export function setComposer(handle) {
   composer = handle
+  if (handle?.sessionId) lastSessionId = handle.sessionId
   if (pending && handle?.sessionId === pending.sessionId) retryPending(pending)
   return () => {
     if (composer === handle) composer = null
@@ -33,10 +44,14 @@ export function overDock(x, y) {
   return Boolean(rect) && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
 }
 
-export function setSessionWorkspace(service, getWorkspaceId) {
+export function setSessionWorkspace(service, getWorkspaceId, getActiveWorkspaceId = null) {
   cancelHandoff()
-  const registration = service ? { service, getWorkspaceId } : null
+  const registration = service ? { service, getWorkspaceId, getActiveWorkspaceId } : null
   workspace = registration
+  if (!registration) {
+    lastSessionId = null
+    linkedSessions.clear()
+  }
   return () => {
     if (workspace !== registration) return
     workspace = null
@@ -91,7 +106,15 @@ export function workRefLine(workId, draftId = GENERAL_DRAFT) {
   const work = (getDesk().state?.works ?? []).find(row => row.id === workId)
   if (!work) return ''
   if (!draftOf(work, draftId)) return ''
-  return `[${t('作品')}] 《${draftOf(work, draftId).title || workTitle(work)}》(${workId}) · draftId=${draftId} · ${t(draftLabel(draftId))}`
+  return `[${t('作品')}] 《${labelOf(draftOf(work, draftId).title || workTitle(work))}》(${workId}) · draftId=${draftId} · ${t(draftLabel(draftId, labelTargets()))}`
+}
+
+function labelTargets() {
+  return { cms: getDesk().state?.knownSites ?? [] }
+}
+
+function labelOf(title) {
+  return title || t('未命名作品')
 }
 
 export function referenceText(ids) {
@@ -101,7 +124,7 @@ export function referenceText(ids) {
   const lines = [
     ...(workRefLine(workId, draftId) ? [workRefLine(workId, draftId)] : []),
     ...items.map(item => `[${t('灵感')}] 《${item.title}》(${item.id})`),
-    ...capsules.map(capsule => `[${t('胶囊')}] 《${capsule.name}》(${capsule.count} ${t('条')})`),
+    ...capsules.map(capsule => `[${t('胶囊')}] 《${capsule.name}》(${capsule.id}) · ${capsule.count} ${t('条')}`),
   ]
   return lines.length ? `${t('引用素材')}:\n${lines.join('\n')}` : ''
 }
@@ -173,7 +196,7 @@ function quotePayload(ids) {
     if (current) {
       payload.push({
         text: workRefLine(workId, draftId),
-        summary: { label: t('作品'), title: current.title || workTitle(work), detail: t('正文写回「{draft}」', { draft: t(draftLabel(draftId)) }) },
+        summary: { label: t('作品'), title: current.title || workTitle(work), detail: t('正文写回「{draft}」', { draft: t(draftLabel(draftId, labelTargets())) }) },
       })
     }
   }
@@ -192,7 +215,7 @@ function quotePayload(ids) {
   }
   for (const capsule of capsules) {
     payload.push({
-      text: `${t('素材')}:《${capsule.name}》(${capsule.count} ${t('条')})`,
+      text: `${t('素材')}:《${capsule.name}》(${capsule.id}) · ${capsule.count} ${t('条')}`,
       summary: {
         label: t('胶囊'),
         title: capsule.name,
@@ -267,12 +290,11 @@ function retryPending(batch) {
   }
   if (gestureReady) batch.remaining = remainingQuotes(composer, batch.remaining)
   if (gestureReady && !batch.remaining.length) {
-    if (batch.workId) void linkWorkSession(batch.workId, batch.sessionId, batch.draftId)
     finishPending(true)
     toast(batch.success)
     return true
   }
-  if (batch.attempts < 5) batch.timer = setTimeout(retry, ++batch.attempts * 120)
+  if (batch.attempts < 40) batch.timer = setTimeout(retry, Math.min(500, ++batch.attempts * 120))
   if (!gestureReady) return failure(t('未能安全追加创作手势，可在目标会话重试'), retry)
   return quoteProgress(batch.total, batch.remaining.length, retry)
 }
@@ -282,15 +304,19 @@ async function startHandoff(request) {
   const retry = () => token === navigation && startHandoff(request)
   const registration = workspace
   if (!registration) return failure(t('请先在 DSH 里打开创作模式'))
-  const { service, getWorkspaceId } = registration
+  const { service, getWorkspaceId, getActiveWorkspaceId } = registration
   const { gesture, payload, plain, success, workId, draftId } = request
   let retrySafe = true
   try {
-    const rich = typeof composer?.insertQuote === 'function'
-    const workspaceId = composer?.sessionId && getWorkspaceId?.(composer.sessionId)
-    let id, pendingGesture = null
-    if (rich && workspaceId && typeof service.openWorkspace === 'function' && typeof composer.insertText === 'function') {
-      await service.openWorkspace(workspaceId, confirmed => { id = typeof confirmed === 'string' && confirmed ? confirmed : null }, { agentPreset: PRESET_WRITING })
+    const activeSessionId = composer?.sessionId ?? lastSessionId
+    const workspaceId = (activeSessionId && getWorkspaceId?.(activeSessionId)) || getActiveWorkspaceId?.() || null
+    let id = null, pendingGesture = null
+    if (workspaceId && typeof service.openWorkspace === 'function') {
+      await service.openWorkspace(workspaceId, confirmed => {
+        if (token !== navigation) return
+        id = typeof confirmed === 'string' && confirmed ? confirmed : null
+        if (id) linkOnce(workId, id, draftId)
+      }, { agentPreset: PRESET_WRITING })
       pendingGesture = gesture
     } else {
       if (typeof service.startSession !== 'function') return failure(t('请先在 DSH 里打开创作模式'))
@@ -332,7 +358,7 @@ function reviewPayload(workId, picks, draftId) {
   if (!list) return []
   return [{
     text: `[${t('审读发现')}] 《${title}》(${workId}) · draftId=${draftId} · ${list}`,
-    summary: { label: t('审读发现'), title: t('{n} 条发现', { n: picks.length }), detail: `${t(draftLabel(draftId))} · ${t('只处理勾选的发现')}` },
+    summary: { label: t('审读发现'), title: t('{n} 条发现', { n: picks.length }), detail: `${t(draftLabel(draftId, labelTargets()))} · ${t('只处理勾选的发现')}` },
   }]
 }
 
@@ -358,7 +384,7 @@ export function openSelectionSession(workId, text, draftId = GENERAL_DRAFT) {
   const title = clipped(current.title || workTitle(work), 40)
   const quote = {
     text: `[${t('选段')}] 《${title}》(${workId}) · draftId=${draftId}:「${excerpt}」`,
-    summary: { label: t('选段'), title: t('{n} 字', { n: excerpt.length }), detail: t(draftLabel(draftId)), body: excerpt.slice(0, 160) },
+    summary: { label: t('选段'), title: t('{n} 字', { n: excerpt.length }), detail: t(draftLabel(draftId, labelTargets())), body: excerpt.slice(0, 160) },
   }
   return startHandoff({ gesture: null, payload: [quote], plain: quote.text, workId, draftId,
     success: t('选段已放进会话输入框,补一句怎么改再发送') })
@@ -375,7 +401,7 @@ export function openRewriteSession(workId, draftId, sourceDraftId = GENERAL_DRAF
   const payload = quotePayload({ workId, draftId })
   const source = workRefLine(workId, sourceDraftId)
   if (!payload.length || !source) return failure(t('没有可引用的稿件'))
-  payload.push({ text: `${t('改写来源')}: ${source}`, summary: { label: t('改写来源'), title: t(draftLabel(sourceDraftId)), detail: sourceDraftId } })
+  payload.push({ text: `${t('改写来源')}: ${source}`, summary: { label: t('改写来源'), title: t(draftLabel(sourceDraftId, labelTargets())), detail: sourceDraftId } })
   return startHandoff({ gesture: '/writing-desk-rewrite', payload, plain: payload.map(row => row.text).join('\n\n'), workId, draftId,
     success: t('改写请求已放进输入框，确认后再发送') })
 }
@@ -392,6 +418,7 @@ export async function openExistingSession(sessionId, ids, request = null) {
     await workspace.service.openSession(sessionId)
     if (token !== navigation) return false
     if (request) {
+      linkOnce(request.workId, sessionId, request.draftId)
       return new Promise(resolve => {
         pending = { sessionId, gesture: request.gesture, workId: request.workId, draftId: request.draftId, remaining: request.payload, total: request.payload.length, success: request.success, resolve, attempts: 0 }
         retryPending(pending)

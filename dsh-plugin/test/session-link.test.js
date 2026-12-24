@@ -133,6 +133,24 @@ test('openWorkspace 只认 beforeOpen 的会话 ID，不猜返回值或对象字
   assert.deepEqual([...target.calls, ...target.gesture, ...links], [])
 })
 
+test('未挂载输入框也经 openWorkspace 取得会话并立即登记，随后挂上的输入框补放材料', async t => {
+  let confirm
+  setSessionWorkspace({ startSession() { assert.fail('unaddressed start') }, openWorkspace(id, before) {
+    assert.equal(id, 'ws')
+    confirm = before
+    return Promise.resolve()
+  } }, () => 'ws', () => 'ws')
+  const opening = openWritingSession({ itemIds: ids, workId: 'w' })
+  confirm('blank')
+  await settle()
+  assert.deepEqual(links, [{ op: 'link_work_session', id: 'w', sessionId: 'blank', draftId: 'general' }])
+  const target = dock('blank')
+  t.mock.timers.tick(1000)
+  assert.equal(await opening, true)
+  assert.equal(target.gesture.length, 1)
+  assert.deepEqual(target.calls, ['W', ...ids])
+})
+
 test('真实 openWorkspace 先选 writing preset，resolve 且 dock ID 匹配才插手势；部分保留到自动或手动重试', async t => {
   const nav = later()
   let confirm, opens = 0, ready = false
@@ -176,12 +194,13 @@ test('openWorkspace 给了 ID 后拒绝，已挂目标也不收任何内容；�
   } }, () => 'ws')
   assert.equal(await openWritingSession({ itemIds: ids, workId: 'w' }), false)
   assert.match(getDesk().toast.text, /selection failed/)
-  assert.deepEqual([...old.calls, ...old.gesture, ...target.calls, ...target.gesture, ...links], [])
+  assert.deepEqual([...old.calls, ...old.gesture, ...target.calls, ...target.gesture], [])
+  assert.deepEqual(links, [{ op: 'link_work_session', id: 'w', sessionId: 'confirmed', draftId: 'general' }])
   refuse = false
   assert.ok(await getDesk().toast.retry())
   assert.deepEqual(target.calls, ['W', ...ids])
   assert.equal(target.gesture.length, 1)
-   assert.deepEqual(links, [{ op: 'link_work_session', id: 'w', sessionId: 'confirmed', draftId: 'general' }])
+  assert.deepEqual(links, [{ op: 'link_work_session', id: 'w', sessionId: 'confirmed', draftId: 'general' }])
 })
 
 test('第二次交接完成后，第一次导航的迟到回执不能改任一草稿或覆盖结果', async () => {
@@ -339,11 +358,7 @@ test('平台稿的继续创作、选段与审读引用始终指向所选稿件�
   assert.match(quotes[1].text, /知乎选段/)
   assert.match(quotes[2].text, /第3条/)
   assert.deepEqual(opened, ['draft-chat'])
-  assert.deepEqual(links, [
-    { op: 'link_work_session', id: 'w', sessionId: 'draft-chat', draftId: 'zhihu' },
-    { op: 'link_work_session', id: 'w', sessionId: 'draft-chat', draftId: 'zhihu' },
-    { op: 'link_work_session', id: 'w', sessionId: 'draft-chat', draftId: 'zhihu' },
-  ])
+  assert.deepEqual(links, [{ op: 'link_work_session', id: 'w', sessionId: 'draft-chat', draftId: 'zhihu' }])
   assert.equal(gestures.filter(text => text.includes('/writing-desk-craft')).length, 2)
 })
 
