@@ -1,28 +1,17 @@
 import { allowlist } from '../config.mjs';
-import { listFiles } from '../files.mjs';
-import { join } from 'node:path';
-import { readFileSync } from 'node:fs';
 
 const pathPattern = /<path\s+d=/g;
-
-function readText(root, relative) {
-  try {
-    return readFileSync(join(root, relative), 'utf8');
-  } catch {
-    return null;
-  }
-}
 
 export function run(ctx) {
   const findings = [];
   const notes = [];
   const allowed = new Map((allowlist.icons ?? []).map((entry) => [entry.path, entry]));
   const files = [
-    ...listFiles(ctx.root, 'dsh-plugin/client/*.jsx'),
-    ...listFiles(ctx.root, 'dsh-plugin/client/*.js')
+    ...ctx.list('dsh-plugin/client/*.jsx'),
+    ...ctx.list('dsh-plugin/client/*.js')
   ].sort();
   for (const file of files) {
-    const text = readText(ctx.root, file);
+    const text = ctx.readText(file);
     if (text === null) continue;
     const lines = text.split(/\r?\n/);
     const hits = [];

@@ -1,4 +1,4 @@
 #!/bin/sh
 cd "$(git rev-parse --show-toplevel)" || exit 1
-node scripts/comment-lint.mjs || exit 1
-exec node scripts/agent-text-lint.mjs
+node scripts/comment-lint.mjs --staged || exit 1
+exec node scripts/agent-text-lint.mjs --staged

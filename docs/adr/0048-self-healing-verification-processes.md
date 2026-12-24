@@ -23,7 +23,9 @@
 | 退出兜底 | harness 注册 `exit` / `SIGINT` / `SIGTERM` / `uncaughtException` / `unhandledRejection`：同步按树杀掉自己起的 PID，并 spawn 一个 detached 回收器（门槛 30 秒）清理浏览器进程树 |
 | 年龄门槛 | 主动回收 10 分钟、退出兜底 30 秒。既收得掉真残留，又不会误杀正在跑的并行实例 |
 | 手动命令 | `pnpm --filter @jspi-fu/dsh-writing-desk reap`（门槛 0）。交付前跑一次，结果要贴出来 |
-| 回归测试 | `test/reap.test.js` 钉四条：认得标记进程、真的杀掉、不碰无标记进程、年龄门槛保护新实例 |
+| 回归测试 | `test/reap.test.js` 钉筛选、年龄门槛与自有 PID 终止；默认测试不扫描整机进程 |
+
+2026-12-24 修订：默认测试不再扫描并回收整机进程。筛选与年龄判断用注入的进程表测试；真实终止只作用于测试自己启动的 PID。回收器产品行为与年龄门槛不变，见 [0056](0056-test-and-commit-boundaries.md)。
 
 ## 取舍
 

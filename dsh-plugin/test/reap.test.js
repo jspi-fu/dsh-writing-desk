@@ -1,14 +1,9 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { test } from 'node:test'
-import { killTree, listVerificationProcesses, reapStaleVerificationProcesses } from '../gui/reap.mjs'
+import { killTree, reapStaleVerificationProcesses, selectVerificationProcesses } from '../gui/reap.mjs'
 
 const WINDOWS = process.platform === 'win32'
-
-function spawnMarked() {
-  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', '--', '--profile', 'gui-test'], { stdio: 'ignore', windowsHide: true })
-  return child
-}
 
 function alive(pid) {
   try {
@@ -19,36 +14,45 @@ function alive(pid) {
   }
 }
 
-test('回收验证残留：只收标记进程，不碰别的', { skip: !WINDOWS, timeout: 30_000 }, async () => {
-  const ours = spawnMarked()
-  const bystander = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true })
-  try {
-    assert.ok(Number.isInteger(ours.pid), '标记进程要起来')
-    await new Promise(resolve => setTimeout(resolve, 300))
-
-    const found = await listVerificationProcesses({ minAgeSeconds: 0 })
-    assert.ok(found.some(row => row.id === ours.pid), `回收器应认出标记进程 ${ours.pid}`)
-    assert.ok(!found.some(row => row.id === bystander.pid), '没有标记的进程不该被认出')
-
-    const killed = await reapStaleVerificationProcesses({ minAgeSeconds: 0 })
-    assert.ok(killed.some(row => row.id === ours.pid), '标记进程应被回收')
-    await new Promise(resolve => setTimeout(resolve, 300))
-    assert.equal(alive(ours.pid), false, '被回收的进程要真的退出')
-    assert.equal(alive(bystander.pid), true, '旁观进程必须活着')
-  } finally {
-    await killTree(ours.pid).catch(() => {})
-    bystander.kill()
-  }
+test('进程筛选按年龄、排除表与当前进程过滤，不接触真实进程', () => {
+  const rows = [
+    { Id: 11, Age: 601, Cmd: 'marked older' },
+    { Id: 12, Age: 599, Cmd: 'marked fresh' },
+    { Id: process.pid, Age: 999, Cmd: 'self' },
+    { Id: 14, Age: 999, Cmd: 'excluded' }
+  ]
+  assert.deepEqual(selectVerificationProcesses(rows, { minAgeSeconds: 600, exclude: [14] }).map(row => row.id), [11])
 })
 
-test('年龄门槛保护正在跑的实例', { skip: !WINDOWS, timeout: 30_000 }, async () => {
-  const fresh = spawnMarked()
+test('回收只终止进程源返回的行，并可注入替代实现', async () => {
+  const queried = []
+  const killed = []
+  const result = await reapStaleVerificationProcesses({
+    minAgeSeconds: 600,
+    exclude: [5],
+    listProcesses: async options => {
+      queried.push(options)
+      return [{ id: 21, age: 601, command: 'marked older' }]
+    },
+    killProcess: async id => {
+      killed.push(id)
+      return true
+    }
+  })
+  assert.deepEqual(queried, [{ minAgeSeconds: 600, exclude: [5] }])
+  assert.deepEqual(killed, [21])
+  assert.deepEqual(result.map(row => row.id), [21])
+})
+
+test('真实终止只作用于本测试启动的 PID', { skip: !WINDOWS, timeout: 10_000 }, async () => {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', windowsHide: true })
   try {
-    await new Promise(resolve => setTimeout(resolve, 300))
-    const killed = await reapStaleVerificationProcesses({ minAgeSeconds: 600 })
-    assert.ok(!killed.some(row => row.id === fresh.pid), '刚起来不到 10 分钟的实例不能被回收')
-    assert.equal(alive(fresh.pid), true)
+    await new Promise(resolve => setTimeout(resolve, 200))
+    assert.equal(alive(child.pid), true)
+    assert.equal(await killTree(child.pid), true)
+    await new Promise(resolve => setTimeout(resolve, 200))
+    assert.equal(alive(child.pid), false)
   } finally {
-    await killTree(fresh.pid).catch(() => {})
+    await killTree(child.pid).catch(() => {})
   }
 })

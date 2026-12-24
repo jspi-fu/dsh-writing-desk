@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { launchBrowser, missingPrerequisite, openDesk, startDshGui } from './harness.mjs'
 
-const skip = missingPrerequisite()
+const skip = missingPrerequisite({ readOnly: true })
 const shot = process.env.DSH_GUI_SHOT ?? join(tmpdir(), 'dsh-overlay-portal.png')
 let instance
 let browser
@@ -12,7 +12,7 @@ let page
 
 before(async () => {
   if (skip) return
-  instance = await startDshGui()
+  instance = await startDshGui({ readOnly: true })
   browser = await launchBrowser()
   page = await openDesk(browser, instance.url)
 })

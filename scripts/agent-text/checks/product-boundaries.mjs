@@ -1,5 +1,3 @@
-import { listFiles } from '../files.mjs';
-
 const modelCallPatterns = [
   /\bfetch\s*\(/,
   /new\s+XMLHttpRequest\b/,
@@ -21,7 +19,7 @@ function normalize(range) {
 
 export function run(ctx) {
   const findings = [];
-  const files = listFiles(ctx.root, 'dsh-plugin/src/**/*.js');
+  const files = ctx.list('dsh-plugin/src/**/*.js');
   for (const file of files) {
     const text = ctx.readText(file);
     if (text === null) continue;

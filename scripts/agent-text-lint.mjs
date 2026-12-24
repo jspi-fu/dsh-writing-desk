@@ -2,10 +2,12 @@ import { parseArgs } from 'node:util';
 import { resolve } from 'node:path';
 import { runChecks } from './agent-text/run.mjs';
 import { checkIds } from './agent-text/registry.mjs';
+import { indexSnapshot } from './agent-text/snapshot.mjs';
 
-const usage = `Usage: node scripts/agent-text-lint.mjs [--json] [--check <id>] [--strict] [--root <dir>]
+const usage = `Usage: node scripts/agent-text-lint.mjs [--json] [--check <id>] [--strict] [--root <dir>] [--staged]
 Checks: ${checkIds.join(', ')}
 Default: report warnings but only fail on errors. --strict also fails on warnings.
+--staged reads files from the Git index instead of the working tree.
 --json prints one JSON document; --check accepts a comma-separated id list.`;
 
 function selectedIds(value) {
@@ -20,6 +22,7 @@ function main() {
       check: { type: 'string' },
       strict: { type: 'boolean' },
       root: { type: 'string' },
+      staged: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' }
     }
   });
@@ -28,7 +31,9 @@ function main() {
     return;
   }
   const ids = selectedIds(values.check);
-  const report = runChecks({ root: resolve(values.root ?? process.cwd()), ids });
+  const root = resolve(values.root ?? process.cwd());
+  const snapshot = values.staged === true ? indexSnapshot(root) : undefined;
+  const report = runChecks({ root, ids, snapshot });
   const failed = report.errors.length > 0 || (values.strict === true && report.warnings.length > 0);
   if (values.json === true) {
     const document = {

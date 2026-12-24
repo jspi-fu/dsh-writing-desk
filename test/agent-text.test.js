@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -278,6 +278,30 @@ test('cli json mode exposes findings and only fails on warnings with --strict', 
       assert.equal(JSON.parse(strict.stdout).strict, true);
     }
   );
+});
+
+test('cli --staged reads the index instead of the working tree', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-text-staged-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', input: '' }).trim();
+  git('init', '-q');
+  git('config', 'user.name', 'Lint Test');
+  git('config', 'user.email', 'lint@example.invalid');
+  git('config', 'core.autocrlf', 'false');
+  writeFileSync(join(root, 'AGENTS.md'), '# a\n');
+  git('add', '.'); git('commit', '-qm', 'baseline');
+
+  writeFileSync(join(root, 'AGENTS.md'), '# a\n\n[x](gone.md)\n');
+  git('add', 'AGENTS.md');
+  writeFileSync(join(root, 'AGENTS.md'), '# a\n');
+  const leaked = spawnSync(process.execPath, [cli, '--root', root, '--check', 'links', '--staged'], { encoding: 'utf8' });
+  assert.equal(leaked.status, 1);
+  assert.match(leaked.stdout, /AGENTS\.md:3: links: 链接目标不存在：gone\.md/);
+
+  git('reset', '-q', 'HEAD', '--', 'AGENTS.md');
+  writeFileSync(join(root, 'AGENTS.md'), '# a\n\n[x](gone.md)\n');
+  const cleanIndex = spawnSync(process.execPath, [cli, '--root', root, '--check', 'links', '--staged'], { encoding: 'utf8' });
+  assert.equal(cleanIndex.status, 0);
 });
 
 test('current repository tree has no blocking findings', () => {

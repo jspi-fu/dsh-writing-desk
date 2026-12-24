@@ -1,5 +1,3 @@
-import { listFiles } from '../files.mjs';
-
 const hexPattern = /#[0-9a-fA-F]{3,8}\b/g;
 
 export function run(ctx) {
@@ -7,8 +5,8 @@ export function run(ctx) {
   const notes = [];
   const baseline = new Set((ctx.allowlist['private-colors']?.baselineValues ?? []).map((value) => value.toLowerCase()));
   const files = [
-    ...listFiles(ctx.root, 'dsh-plugin/client/*.css'),
-    ...listFiles(ctx.root, 'dsh-plugin/client/**/*.css')
+    ...ctx.list('dsh-plugin/client/*.css'),
+    ...ctx.list('dsh-plugin/client/**/*.css')
   ];
   const used = new Map();
   for (const file of files) {

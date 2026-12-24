@@ -1,5 +1,4 @@
 import { parse } from '@babel/parser';
-import { listFiles } from '../files.mjs';
 
 const maxFoldedActions = 3;
 
@@ -34,8 +33,8 @@ export function run(ctx) {
   const notes = [];
   const entries = ctx.allowlist['ui-overflow'] ?? [];
   const files = [
-    ...listFiles(ctx.root, 'dsh-plugin/client/*.jsx'),
-    ...listFiles(ctx.root, 'dsh-plugin/client/*.js')
+    ...ctx.list('dsh-plugin/client/*.jsx'),
+    ...ctx.list('dsh-plugin/client/*.js')
   ].sort();
   for (const file of files) {
     const source = ctx.readText(file);

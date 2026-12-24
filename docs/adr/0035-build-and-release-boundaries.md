@@ -4,6 +4,8 @@
 
 2026-12-09 再修订：注释闸门从 GitHub Actions 移到本仓 `.githooks/pre-commit`（`pnpm install` 时启用），原 CI 工作流删除——GitHub Actions 账户被计费锁停，job 无法启动。
 
+2026-12-24 修订：提交前检查只评估暂存快照，且只是本地提醒，不是完整质量保证；完整本地验证改用 `pnpm verify`。见 [0056](0056-test-and-commit-boundaries.md)。
+
 ## 边界
 
 - **客户端使用宿主的 React。** 发布物是宿主模块加载器可注册的 CommonJS 工厂，而非独立网页。React 留作外部依赖，样式随模块以文本交付；不用单独加载样式文件。全局工作台与创作模式的工具、技能作用域仍按 [ADR 0001](0001-writing-desk-architecture-and-harness-migration.md) 分开，预设通过本包导出的子路径从 profile 解析。

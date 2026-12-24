@@ -64,6 +64,7 @@ const mockAdapterRegistry = {
 }
 
 vi.mock('@wechatsync/core', () => ({
+  markdownToHtml: vi.fn((markdown: string) => markdown.replace(/\n/g, '<br>')),
   adapterRegistry: {
     setRuntime: vi.fn((runtime: any) => {
       mockAdapterRegistry.runtime = runtime

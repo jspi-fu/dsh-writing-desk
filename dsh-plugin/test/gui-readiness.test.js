@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { classifyGuiState, waitForGuiReady } from '../gui/readiness.mjs'
+import { missingPrerequisite, startDshGui } from '../gui/harness.mjs'
+
+test('写入式 GUI 用例拒绝复用 DSH_GUI_URL，只读用例才可复用', async () => {
+  const previous = process.env.DSH_GUI_URL
+  process.env.DSH_GUI_URL = 'http://127.0.0.1:1'
+  try {
+    assert.match(missingPrerequisite(), /不复用 DSH_GUI_URL/)
+    assert.equal(missingPrerequisite({ readOnly: true }), undefined)
+    await assert.rejects(() => startDshGui(), /不复用 DSH_GUI_URL/)
+  } finally {
+    if (previous === undefined) delete process.env.DSH_GUI_URL
+    else process.env.DSH_GUI_URL = previous
+  }
+})
 
 test('Host 登录与待批准页先于侧栏和安全取消，明确要求人工鉴权', () => {
   const state = {

@@ -1,12 +1,10 @@
-import { listFiles } from '../files.mjs';
-
 const hostPrefix = '--';
 
-function definedTokens(root, ctx) {
+function definedTokens(ctx) {
   const defined = new Set();
   const files = [
-    ...listFiles(root, 'dsh-plugin/client/*.css'),
-    ...listFiles(root, 'dsh-plugin/client/**/*.css')
+    ...ctx.list('dsh-plugin/client/*.css'),
+    ...ctx.list('dsh-plugin/client/**/*.css')
   ];
   for (const file of files) {
     const text = ctx.readText(file) ?? '';
@@ -20,7 +18,7 @@ export function run(ctx) {
   const notes = [];
   if (!ctx.exists('DESIGN.md')) return { findings, notes };
   const design = ctx.readText('DESIGN.md') ?? '';
-  const defined = definedTokens(ctx.root, ctx);
+  const defined = definedTokens(ctx);
   const hostTokens = new Set();
   design.split(/\r?\n/).forEach((line, index) => {
     for (const match of line.matchAll(/--[A-Za-z][\w-]*/g)) {

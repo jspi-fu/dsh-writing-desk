@@ -21,6 +21,13 @@ export function killTree(pid) {
   return run('taskkill', ['/pid', String(pid), '/T', '/F']).then(text => text.length > 0)
 }
 
+export function selectVerificationProcesses(rows, { minAgeSeconds = 0, exclude = [], selfPid = process.pid } = {}) {
+  return rows
+    .filter(row => Number.isInteger(row?.Id) && row.Id !== selfPid && !exclude.includes(row.Id))
+    .filter(row => Number(row.Age) >= minAgeSeconds)
+    .map(row => ({ id: row.Id, age: Number(row.Age), command: String(row.Cmd ?? '') }))
+}
+
 export async function listVerificationProcesses({ minAgeSeconds = 0, exclude = [] } = {}) {
   if (process.platform !== 'win32') return []
   const raw = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', LIST_SCRIPT])
@@ -32,17 +39,14 @@ export async function listVerificationProcesses({ minAgeSeconds = 0, exclude = [
     return []
   }
   const rows = Array.isArray(parsed) ? parsed : [parsed]
-  return rows
-    .filter(row => Number.isInteger(row?.Id) && row.Id !== process.pid && !exclude.includes(row.Id))
-    .filter(row => Number(row.Age) >= minAgeSeconds)
-    .map(row => ({ id: row.Id, age: Number(row.Age), command: String(row.Cmd ?? '') }))
+  return selectVerificationProcesses(rows, { minAgeSeconds, exclude })
 }
 
-export async function reapStaleVerificationProcesses({ minAgeSeconds = 600, exclude = [] } = {}) {
-  const stale = await listVerificationProcesses({ minAgeSeconds, exclude })
+export async function reapStaleVerificationProcesses({ minAgeSeconds = 600, exclude = [], listProcesses = listVerificationProcesses, killProcess = killTree } = {}) {
+  const stale = await listProcesses({ minAgeSeconds, exclude })
   const killed = []
   for (const row of stale) {
-    if (await killTree(row.id)) killed.push(row)
+    if (await killProcess(row.id)) killed.push(row)
   }
   return killed
 }

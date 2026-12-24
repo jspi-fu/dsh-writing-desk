@@ -182,7 +182,8 @@ dsh plugin --profile desktop add link:/仓库绝对路径/dsh-writing-desk/dsh-p
 日常迭代在桌面版里做：先完全退出桌面版，用 `dsh plugin --profile desktop add link:/仓库绝对路径/dsh-writing-desk/dsh-plugin` 把本包以 `link:` 装进桌面 profile，再启动。改 `client/` 后跑 `pnpm build` 重新打包 `dist/client.js`；改 `src/` 要重启 DeepSeek Harness。
 
 ```bash
-pnpm install && pnpm test      # 全仓安装与 Host 逻辑测试
+pnpm install && pnpm test      # 全仓安装与确定性测试
+pnpm verify                    # 测试 + 类型检查 + 当前工作树政策检查
 pnpm build                     # 打包 dsh-plugin/client/ → dist/client.js
 pnpm watch                     # 监听 client/ 并重新打包
 pnpm --filter @jspi-fu/dsh-writing-desk test:gui   # Playwright 驱动真实网页版做 GUI 冒烟
@@ -193,9 +194,9 @@ pnpm verify:install            # 在仓内一次性 DSH_HOME 里验安装与网�
 cd dsh-plugin && npm pack      # 打出可安装的 tgz
 ```
 
-`pnpm test` 依次跑注释闸门、仓库测试、文档 lint（`scripts/agent-text-lint.mjs`）与所有子包测试。`test:gui` 与 `test:gui:ego` 的流程、就绪检查和失败分类见 [ADR 0043](docs/adr/0043-gui-smoke-tests.md)；前者要起一个临时 DSH 实例（约 30 秒），缺 `dsh` 命令或浏览器时整组跳过。
+`pnpm test` 只跑不依赖 Git 状态的仓库测试与所有子包测试；`pnpm verify` 再串类型检查、注释检查和文档检查，作为提交前的本地总检。`test:gui` 与 `test:gui:ego` 的流程、就绪检查和失败分类见 [ADR 0043](docs/adr/0043-gui-smoke-tests.md)；前者要起一个临时 DSH 实例（约 30 秒），缺 `dsh` 命令或浏览器时整组跳过。测试与提交的完整边界见 [ADR 0056](docs/adr/0056-test-and-commit-boundaries.md)。
 
-`pnpm verify:install` 验的是用户真实走的安装路径：它在 `.dsh-verify/` 这个干净 `DSH_HOME` 里用 `file:` 装本包并起网页版。首次 `pnpm install` 会运行根包的 `prepare`，把 `core.hooksPath` 指到 `.githooks/`，此后每次提交前自动跑注释闸门（`pnpm lint:comments`，注释只减不增）；不需要时 `git config --unset core.hooksPath`。
+`pnpm verify:install` 验的是用户真实走的安装路径：它在 `.dsh-verify/` 这个干净 `DSH_HOME` 里用 `file:` 装本包并起网页版。首次 `pnpm install` 会运行根包的 `prepare`，尝试把 `core.hooksPath` 指到 `.githooks/`；已有其他 hooksPath 时不会覆盖，并明确告警不会自动运行。`pre-commit` 只检查暂存快照中的注释与文档，不跑测试，也可被 `--no-verify` 跳过；完整本地检查用 `pnpm verify`。不需要钩子时 `git config --unset core.hooksPath`。
 
 `index.json` 是插件索引，`pnpm index` 会按 npm 上的最新发布刷新里面的版本号和发布时间；这个包发布之前，它只保留发布时写下的旧条目。
 

@@ -50,6 +50,22 @@ export function listFiles(root, pattern) {
   return results.sort();
 }
 
+function matchPath(parts, segments, partIndex, segmentIndex) {
+  if (segmentIndex >= segments.length) return partIndex >= parts.length;
+  if (segments[segmentIndex] === '**') {
+    if (matchPath(parts, segments, partIndex, segmentIndex + 1)) return true;
+    return partIndex < parts.length && matchPath(parts, segments, partIndex + 1, segmentIndex);
+  }
+  return partIndex < parts.length && matchSegment(segments[segmentIndex], parts[partIndex]) && matchPath(parts, segments, partIndex + 1, segmentIndex + 1);
+}
+
+export function listSnapshot(snapshot, pattern) {
+  const segments = toPosix(pattern).split('/');
+  return [...snapshot.keys()]
+    .filter((file) => matchPath(file.split('/'), segments, 0, 0))
+    .sort();
+}
+
 export function normalizePosix(value) {
   const parts = [];
   for (const segment of toPosix(value).split('/')) {

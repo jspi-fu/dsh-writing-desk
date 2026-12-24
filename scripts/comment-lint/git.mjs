@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { supported, scan } from './scan.mjs';
+import { isMachineDirective, isVendoredFile } from './policy.mjs';
 
 function git(cwd, args, input) {
   return execFileSync('git', args, { cwd, input, maxBuffer: 256 * 1024 * 1024, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -60,8 +61,12 @@ export function inventory(cwd, ref = null) {
   return { ref, tree, totals, files };
 }
 
-export function renames(cwd, ref) {
-  const fields = records(git(cwd, ['diff', '--name-status', '--find-renames', '-z', ref]));
+export function indexInventory(cwd) {
+  return inventory(cwd, git(cwd, ['write-tree']).toString().trim());
+}
+
+export function renames(cwd, ref, { index = false } = {}) {
+  const fields = records(git(cwd, ['diff', ...(index ? ['--cached'] : []), '--name-status', '--find-renames', '-z', ref]));
   const map = new Map();
   for (let i = 0; i < fields.length;) {
     const status = fields[i++];
@@ -82,9 +87,11 @@ export function additions(before, after, renameMap = new Map()) {
   const added = [];
   const key = c => c.kind + '\0' + c.text.replace(/\r\n?/g, '\n');
   for (const file of after.files) {
+    if (isVendoredFile(file.path)) continue;
     const remaining = new Map();
     for (const c of previous.get(file.path) || []) remaining.set(key(c), (remaining.get(key(c)) || 0) + 1);
     for (const c of file.comments) {
+      if (isMachineDirective(c)) continue;
       const id = key(c), count = remaining.get(id) || 0;
       if (count) remaining.set(id, count - 1);
       else added.push({ path: file.path, ...c });

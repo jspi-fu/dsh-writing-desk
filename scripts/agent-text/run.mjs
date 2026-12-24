@@ -15,7 +15,7 @@ export function runChecks(options = {}) {
   const unknown = requested.filter((id) => !checks.some((check) => check.id === id));
   if (unknown.length > 0) throw new Error(`unknown check id: ${unknown.join(', ')}`);
   const selected = requested.length > 0 ? checks.filter((check) => requested.includes(check.id)) : checks;
-  const ctx = createContext(root);
+  const ctx = createContext(root, { snapshot: options.snapshot });
   const results = [];
   for (const check of selected) {
     let output;

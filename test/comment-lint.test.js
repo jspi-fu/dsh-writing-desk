@@ -103,8 +103,17 @@ test('ratchet only grants multiplicity of identical prior text and kind at the s
   assert.deepEqual(extra(old, docs(['old.js', '//foo\n//foo'])), [['old.js', '//foo']]);
   assert.deepEqual(extra(old, docs(['new.js', '//foo'])), [['new.js', '//foo']]);
   const changed = docs(['old.js', '/* SPDX-License-Identifier: ISC */\n// eslint-disable\n//@ts-ignore\n/*foo*/\n']);
-  assert.deepEqual(extra(old, changed).map(x => x[1]), ['/* SPDX-License-Identifier: ISC */', '// eslint-disable', '//@ts-ignore', '/*foo*/']);
-  assert.deepEqual(extra(docs(['f.py', '#!/bin/sh']), docs(['f.py', '#!/usr/bin/python'])).map(x => x[1]), ['#!/usr/bin/python']);
+  assert.deepEqual(extra(old, changed).map(x => x[1]), ['/*foo*/']);
+  assert.deepEqual(extra(docs(['f.py', '#!/bin/sh']), docs(['f.py', '#!/usr/bin/python'])).map(x => x[1]), []);
+});
+
+test('machine directives and vendored reader files do not consume comment budget', () => {
+  const directives = docs(
+    ['new.js', '#!/usr/bin/env node\n// @ts-expect-error upstream type\n// eslint-disable-next-line no-console\n/* SPDX-License-Identifier: MIT */\n'],
+    ['browser-extension/packages/extension/src/lib/reader/Readability.js', '// upstream note\nconst x = 1\n']
+  );
+  assert.deepEqual(extra(docs(), directives), []);
+  assert.deepEqual(extra(docs(), docs(['new.js', '// explain\n// TODO fix\n'])).map(x => x[1]), ['// explain', '// TODO fix']);
 });
 
 test('git-detected renames carry the prior comment budget to the new path', () => {
@@ -161,4 +170,36 @@ test('CLI covers dirty and untracked files, path changes, committed PRs, empty t
   assert.match(bad.stderr, /WORKTREE:bad\.js:/);
   assert.equal(bad.stdout, '');
   assert.equal(readFileSync(join(dir, 'file.js'), 'utf8'), '/* changed */\n');
+});
+
+test('CLI --staged compares HEAD with the index and ignores worktree sources', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'comment-lint-staged-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', input: '' }).trim();
+  const write = (p, text) => writeFileSync(join(dir, p), text);
+  const run = (...args) => spawnSync(process.execPath, [cli, ...args], { cwd: dir, encoding: 'utf8' });
+  git('init', '-q');
+  git('config', 'user.name', 'Scanner Test');
+  git('config', 'user.email', 'scanner@example.invalid');
+  git('config', 'core.autocrlf', 'false');
+  write('file.js', 'const value = 1\n');
+  git('add', '.'); git('commit', '-qm', 'baseline');
+
+  write('file.js', '// staged only\nconst value = 1\n');
+  git('add', 'file.js');
+  write('file.js', 'const value = 1\n');
+  const leaked = run('--staged');
+  assert.equal(leaked.status, 1);
+  assert.match(leaked.stderr, /file\.js:1:1/);
+  assert.equal(run().status, 0);
+
+  git('reset', '-q', 'HEAD', '--', 'file.js');
+  write('file.js', '// worktree only\nconst value = 1\n');
+  const cleanIndex = run('--staged');
+  assert.equal(cleanIndex.status, 0);
+  assert.equal(run().status, 1);
+
+  write('scratch.js', '// untracked only\nconst scratch = 1\n');
+  assert.equal(run('--staged').status, 0);
+  assert.equal(run().status, 1);
 });

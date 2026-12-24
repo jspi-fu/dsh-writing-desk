@@ -121,8 +121,11 @@ async function seedConfig(home) {
   }
 }
 
-export async function startDshGui({ cli, profile = 'gui-test', home: preset } = {}) {
-  if (process.env.DSH_GUI_URL) return { url: process.env.DSH_GUI_URL, home: process.env.DSH_HOME, stop: async () => {} }
+export async function startDshGui({ cli, profile = 'gui-test', home: preset, readOnly = false } = {}) {
+  if (process.env.DSH_GUI_URL) {
+    if (!readOnly) throw new Error('写入式 GUI 用例不复用 DSH_GUI_URL；请去掉该变量让套件自建临时实例')
+    return { url: process.env.DSH_GUI_URL, home: process.env.DSH_HOME, stop: async () => {} }
+  }
   await reapStaleVerificationProcesses({ minAgeSeconds: STARTUP_MIN_AGE })
   const command = cli ?? dshCli()
   const home = preset ?? await mkdtemp(join(tmpdir(), 'dsh-gui-'))
@@ -166,7 +169,8 @@ export async function openDesk(browser, url) {
   return page
 }
 
-export function missingPrerequisite() {
+export function missingPrerequisite({ readOnly = false } = {}) {
+  if (!readOnly && process.env.DSH_GUI_URL) return '写入式 GUI 用例不复用 DSH_GUI_URL；请去掉该变量让套件自建临时实例'
   if (!process.env.DSH_GUI_URL) {
     const cli = dshCli()
     if ((cli.includes('/') || cli.includes('\\')) && !existsSync(cli)) return `找不到 dsh CLI：${cli}`
