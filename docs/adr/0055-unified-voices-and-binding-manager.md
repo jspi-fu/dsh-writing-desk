@@ -1,6 +1,6 @@
 # 0055 文风统一与平台绑定管理
 
-状态：已采纳并实现（2026-12-23）。
+状态：已采纳并实现（2026-12-23）。2026-12-24 修订：所有非示例文风（含初始卡）统一落 md、默认文风只在 Hero 切换、改绑只在绑定管理即时可撤销，见 [ADR 0058](0058-single-voice-md-truth-and-voice-scope.md)；连接删除后不展示改为故障目标保留可见可解绑，见 [ADR 0059](0059-platform-limits-snapshot-and-draft-tags-digest.md)。
 
 ## 背景
 

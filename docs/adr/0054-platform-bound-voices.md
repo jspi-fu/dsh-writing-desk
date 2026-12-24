@@ -1,6 +1,6 @@
 # 0054 平台绑定文风
 
-状态：已采纳并实现（2026-12-23）；其中「旧内容风格保留」与「不做平台绑定管理」的部分由 [ADR 0055](0055-unified-voices-and-binding-manager.md) 取代。
+状态：已采纳并实现（2026-12-23）；其中「旧内容风格保留」与「不做平台绑定管理」的部分由 [ADR 0055](0055-unified-voices-and-binding-manager.md) 取代。硬限制随目标快照下发、发布标签与摘要字段见 [ADR 0059](0059-platform-limits-snapshot-and-draft-tags-digest.md)。
 
 ## 背景
 

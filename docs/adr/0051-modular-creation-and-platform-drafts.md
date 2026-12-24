@@ -1,6 +1,6 @@
 # 0051 创作按任务模块化，平台稿留在同一作品
 
-状态：已采纳并实现（2026-12-13）；代码与离线验证完成，当前 GUI 实装验收受环境限制。
+状态：已采纳并实现（2026-12-13）；代码与离线验证完成，当前 GUI 实装验收受环境限制。2026-12-24 补充：按目标直接成稿、平台稿不复制原文与首次正文消费排期见 [ADR 0057](0057-target-first-produce-and-first-content-schedule-consume.md)；硬限制与标签、摘要字段见 [ADR 0059](0059-platform-limits-snapshot-and-draft-tags-digest.md)。
 
 ## 决策与取舍
 
