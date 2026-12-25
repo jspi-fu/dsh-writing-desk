@@ -4,7 +4,8 @@ import { BRIDGE_ADAPTERS, MAX_DISPATCH_TARGETS, PLATFORMS } from './platforms.js
 import { DEFAULT_STYLE_ID } from './style-presets.js'
 import { isHttpUrl } from './url.js'
 import { resolveProduceInput } from './produce-input.js'
-import { CONTENT_FIELDS, CURRENT_FIELDS, GENERAL_DRAFT, contentValue, currentSnapshot, draftOf, isUntouchedEmptyWork, makeWork, workOfId, workTitle } from './work.js'
+import { CONTENT_FIELDS, CURRENT_FIELDS, GENERAL_DRAFT, contentValue, currentSnapshot, draftOf, isUntouchedEmptyWork, makeWork, normalizeTags, workOfId, workTitle } from './work.js'
+import { isKnownDraftTarget } from './targets.js'
 import { normalizeCrops } from '../client/cover-crop.js'
 
 function statusLabel(status) {
@@ -176,8 +177,8 @@ function workCurrentFields(op) {
   if (typeof op.coverText === 'string') fields.coverText = op.coverText.slice(0, 40)
   if (typeof op.digest === 'string') fields.digest = op.digest.slice(0, 120)
   if (op.tags !== undefined) {
-    const tags = coerce('list', op.tags)
-    if (tags !== undefined) fields.tags = [...new Set(tags.map(tag => tag.trim()).filter(Boolean))].slice(0, 24)
+    const tags = normalizeTags(op.tags)
+    if (Array.isArray(op.tags)) fields.tags = tags
   }
   if (typeof op.themeId === 'string') fields.themeId = op.themeId.slice(0, 40)
   if (typeof op.article === 'string') fields.article = op.article.slice(0, 200000)
@@ -235,6 +236,11 @@ function stampCurrent(work, draftId, fields, now) {
     work.variants[draftId].updatedAt = now
   }
   work.updatedAt = now
+}
+
+function assertKnownDraftTarget(draftId, { targets = null } = {}) {
+  if (!draftId || draftId === GENERAL_DRAFT) return
+  if (!isKnownDraftTarget(draftId, targets)) throw new Error(tr('未知的发布目标：{id}', { id: draftId }))
 }
 
 function writeCurrent(state, op, now, receipt, { throwOnEmpty = false } = {}) {
@@ -489,16 +495,19 @@ const handlers = {
     work.archivedAt = now
     return { text: tr('归档作品《{title}》', { title: short(workTitle(work)) }), target: work.id, kind: 'work' }
   },
-  update_work(state, op, now) {
+  update_work(state, op, now, context = {}) {
+    assertKnownDraftTarget(op.draftId, context)
     return writeCurrent(state, op, now, title => tr('修改《{title}》', { title }))
   },
-  write_work(state, op, now) {
+  write_work(state, op, now, context = {}) {
+    assertKnownDraftTarget(op.draftId, context)
     return writeCurrent(state, op, now, title => tr('会话写回了《{title}》', { title }), { throwOnEmpty: true })
   },
-  create_work_variant(state, op, now) {
+  create_work_variant(state, op, now, { targets = null } = {}) {
     const work = findWork(state, op.id ?? op.workId)
     const draftId = typeof op.draftId === 'string' ? op.draftId.trim() : ''
     if (!/^[\w-]{1,80}$/.test(draftId) || draftId === GENERAL_DRAFT || ['__proto__', 'constructor', 'prototype'].includes(draftId)) throw new Error(tr('平台稿需要有效的稿件 ID'))
+    assertKnownDraftTarget(draftId, { targets })
     if (Object.hasOwn(work.variants ?? {}, draftId)) throw new Error(tr('这份平台稿已经存在：{id}', { id: draftId }))
     const sourceDraftId = op.sourceDraftId ?? GENERAL_DRAFT
     const source = findDraft(work, sourceDraftId)
@@ -770,7 +779,7 @@ const handlers = {
   },
 }
 
-export function applyOps(state, ops, { autoArchive = true } = {}) {
+export function applyOps(state, ops, { autoArchive = true, targets = null } = {}) {
   const receipts = []
   const errors = []
   const conflicts = []
@@ -782,7 +791,7 @@ export function applyOps(state, ops, { autoArchive = true } = {}) {
       continue
     }
     try {
-      const receipt = handler(state, op, now, { autoArchive })
+      const receipt = handler(state, op, now, { autoArchive, targets })
       if (receipt) receipts.push(receipt)
     } catch (err) {
       errors.push(err.message)

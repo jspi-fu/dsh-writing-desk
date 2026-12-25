@@ -30,9 +30,7 @@ function summarizeWork(work, draftId, page, state, targets) {
     drafts,
     limits: limitsForTarget(draftId, targets),
     ...(variantSource ? {
-      sourceDraftId: variantSource.draftId,
       source: {
-        draftId: variantSource.draftId,
         sourceDraftId: variantSource.draftId,
         label: draftLabel(variantSource.draftId, targets),
         contentRev: variantSource.contentRev ?? 0,

@@ -394,6 +394,9 @@ test('静态任务从随包 Markdown 读取，引用资源以技能目录为基�
     const context = readFileSync(new URL('../skills/shared/context.md', import.meta.url), 'utf8').trim()
     assert.ok(definition.content.startsWith(body))
     assert.ok(definition.content.includes(context))
+    assert.match(definition.content, /style\.voice/)
+    assert.match(definition.content, /limits/)
+    if (candidate.name === 'writing-desk-craft') assert.match(definition.content, /改成另一平台风格[\s\S]*writing-desk-rewrite/)
     assert.equal(definition.resourceBase.kind, 'directory')
     for (const [, pointer] of definition.content.matchAll(/\]\((\.\.?\/[^)]+)\)/g)) {
       const resource = new URL(pointer, new URL(`../skills/${candidate.name}/`, import.meta.url))

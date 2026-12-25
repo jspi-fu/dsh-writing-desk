@@ -50,7 +50,7 @@ function rulesBlock(rules) {
 
 function platformsLine(style, targets) {
   const labels = (style.platforms ?? []).map(id => platformName(BRIDGE_ADAPTERS[id] ?? targets?.cms?.find(site => site.id === id)?.name ?? id))
-  return labels.length ? '适用平台：' + labels.join('、') : '未专属平台'
+  return labels.length ? '绑定平台：' + labels.join('、') : '未绑定平台，使用默认文风'
 }
 
 function rulesBody(state, targets) {
@@ -64,7 +64,7 @@ function rulesBody(state, targets) {
   }
   const fallbackBlock = fallback ? '\n默认文风：' + fallback.name + '\n\n' + platformsLine(fallback, targets) + '\n' : ''
   const styleBlock = styles.length
-    ? '\n## 文风\n\n' + styles.map(style => '### ' + style.name + '\n\n' + platformsLine(style, targets) + '\n\n' + (style.summary || '')).join('\n\n') + '\n\n按当前稿件从 writing_desk_read 返回的 style 读取目标文风；未专属平台使用默认文风。\n'
+    ? '\n## 文风\n\n' + styles.map(style => '### ' + style.name + '\n\n' + platformsLine(style, targets) + '\n\n' + (style.summary || '')).join('\n\n') + '\n\n按当前稿件从 writing_desk_read 返回的 style 读取目标文风；未绑定平台使用默认文风。\n'
     : ''
   const ruleBlock = rules.length ? rulesBlock(rules) : ''
   const proseBlock = prose.length ? '\n## 作者补充\n\n' + prose.join('\n') + '\n' : ''

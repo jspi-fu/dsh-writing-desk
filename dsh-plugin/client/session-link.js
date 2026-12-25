@@ -6,6 +6,7 @@ import { t } from './i18n.js'
 const PRESET_WRITING = 'writing'
 const GESTURE_CRAFT = '/writing-desk-craft'
 const GESTURE_DISTILL = '/writing-desk-distill'
+const GESTURE_POLISH = '/writing-desk-polish'
 
 let composer = null
 let dockRect = null
@@ -91,7 +92,8 @@ export function workRefLine(workId, draftId = GENERAL_DRAFT) {
   const work = (getDesk().state?.works ?? []).find(row => row.id === workId)
   if (!work) return ''
   if (!draftOf(work, draftId)) return ''
-  return `[${t('作品')}] 《${draftOf(work, draftId).title || workTitle(work)}》(${workId}) · draftId=${draftId} · ${t(draftLabel(draftId))}`
+  const title = draftOf(work, draftId).title || workTitle(work) || t('未命名作品')
+  return `[${t('作品')}] 《${title}》(${workId}) · draftId=${draftId} · ${t(draftLabel(draftId))}`
 }
 
 export function referenceText(ids) {
@@ -101,7 +103,7 @@ export function referenceText(ids) {
   const lines = [
     ...(workRefLine(workId, draftId) ? [workRefLine(workId, draftId)] : []),
     ...items.map(item => `[${t('灵感')}] 《${item.title}》(${item.id})`),
-    ...capsules.map(capsule => `[${t('胶囊')}] 《${capsule.name}》(${capsule.count} ${t('条')})`),
+    ...capsules.map(capsule => `[${t('胶囊')}] 《${capsule.name}》(${capsule.id}) · ${capsule.count} ${t('条')}`),
   ]
   return lines.length ? `${t('引用素材')}:\n${lines.join('\n')}` : ''
 }
@@ -192,7 +194,7 @@ function quotePayload(ids) {
   }
   for (const capsule of capsules) {
     payload.push({
-      text: `${t('素材')}:《${capsule.name}》(${capsule.count} ${t('条')})`,
+      text: `${t('素材')}:《${capsule.name}》(${capsule.id}) · ${capsule.count} ${t('条')}`,
       summary: {
         label: t('胶囊'),
         title: capsule.name,
@@ -324,10 +326,14 @@ function reviewPayload(workId, picks, draftId) {
   const work = (getDesk().state?.works ?? []).find(row => row.id === workId)
   const current = draftOf(work, draftId)
   if (!current || !Array.isArray(picks) || !picks.length) return []
-  const title = clipped(current.title || workTitle(work), 40)
+  const title = clipped(current.title || workTitle(work) || t('未命名作品'), 40)
   const list = picks
     .filter(({ row, i }) => row && Number.isSafeInteger(i))
-    .map(({ row, i }) => `第${i + 1}条(${clipped(row.severity, 4) || 'P?'}·${row.axis === 'intent' ? 'Intent' : 'Standards'})`)
+    .map(({ row, i }) => {
+      const meta = [clipped(row.severity, 4) || 'P?', row.axis === 'intent' ? 'Intent' : 'Standards', clipped(row.location, 24)].filter(Boolean).join('·')
+      const suggestion = clipped(row.suggestion, 60)
+      return `第${i + 1}条(${meta})${suggestion ? `建议：${suggestion}` : ''}`
+    })
     .join('、')
   if (!list) return []
   return [{
@@ -340,7 +346,7 @@ export function openReviewSession(workId, picks, sessionId = null, draftId = GEN
   const payload = reviewPayload(workId, picks, draftId)
   if (!payload.length) return failure(t('先勾选要处理的发现'))
   const request = {
-    gesture: GESTURE_CRAFT,
+    gesture: GESTURE_POLISH,
     payload,
     plain: payload.map(row => row.text).join('\n\n'),
     workId, draftId,
@@ -355,12 +361,12 @@ export function openSelectionSession(workId, text, draftId = GENERAL_DRAFT) {
   const excerpt = clipped(text, 600)
   const current = draftOf(work, draftId)
   if (!current || !excerpt) return failure(t('没有选中的正文'))
-  const title = clipped(current.title || workTitle(work), 40)
+  const title = clipped(current.title || workTitle(work) || t('未命名作品'), 40)
   const quote = {
     text: `[${t('选段')}] 《${title}》(${workId}) · draftId=${draftId}:「${excerpt}」`,
     summary: { label: t('选段'), title: t('{n} 字', { n: excerpt.length }), detail: t(draftLabel(draftId)), body: excerpt.slice(0, 160) },
   }
-  return startHandoff({ gesture: null, payload: [quote], plain: quote.text, workId, draftId,
+  return startHandoff({ gesture: GESTURE_POLISH, payload: [quote], plain: quote.text, workId, draftId,
     success: t('选段已放进会话输入框,补一句怎么改再发送') })
 }
 

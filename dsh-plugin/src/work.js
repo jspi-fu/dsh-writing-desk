@@ -10,6 +10,7 @@ export const GENERAL_DRAFT = 'general'
 
 export const CONTENT_FIELDS = ['title', 'coverText', 'digest', 'article', 'tags', 'cover', 'images', 'intent', 'themeId', 'accountName']
 export const CURRENT_FIELDS = [...CONTENT_FIELDS, 'review', 'workflow']
+const CONTENT_DEFAULTS = { tags: [], digest: '' }
 
 export function currentSnapshot(value) {
   if (!isObject(value)) return undefined
@@ -135,9 +136,15 @@ export function isArchived(work, { autoArchive = true } = {}) {
 
 export function contentValue(field, value) {
   if (value !== undefined && value !== null) return value
-  if (field === 'tags') return []
-  if (field === 'digest') return ''
-  return null
+  return Object.hasOwn(CONTENT_DEFAULTS, field) ? structuredClone(CONTENT_DEFAULTS[field]) : null
+}
+
+export function normalizeTags(value, { maxLength = 48, maxCount = 24 } = {}) {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value
+    .filter(tag => typeof tag === 'string')
+    .map(tag => tag.trim().slice(0, maxLength))
+    .filter(Boolean))].slice(0, maxCount)
 }
 
 function contentView(current) {

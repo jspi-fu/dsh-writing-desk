@@ -12,7 +12,7 @@
 
 **多目标**：同一作品改多个平台时逐个 `draftId` 分别读取与写回，始终写同一 `workId`。用户点名平台时用该平台 ID 建立或修改平台稿，不回落覆盖 `general`；自建站只用引用签或用户给出的具体目标 ID。
 
-读正文先看 `existingDraft.truncated` 与灵感 `bodyTruncated`；需要续写、改稿或完整审读时用 `fullArticle=true`，从 `articleOffset=0` 按 `existingDraft.nextOffset` 续页到 null；灵感全文用 `fullBody=true` 按 `bodyNextOffset` 续页。
+读正文先看 `existingDraft.truncated` 与灵感 `bodyTruncated`；需要续写、改稿或完整审读时用 `fullArticle=true`，从 `articleOffset=0` 按 `existingDraft.nextOffset` 续页到 null；灵感全文用 `fullBody=true` 按 `bodyNextOffset` 续页。各页的 `rev` 一致才是同一份全文；读到一半稿子被改动就重读，不要跨 rev 拼接。
 
 ## 判断与写回
 

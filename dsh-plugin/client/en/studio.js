@@ -11,6 +11,7 @@ export const STUDIO = {
 
   '作品': 'Work',
   '作品编辑器': 'Work editor',
+  '未命名作品': 'Untitled work',
   '返回': 'Back',
   '正文写回「{draft}」': 'Write back to the {draft} draft',
   '没有可引用的稿件': 'No draft is available to reference',

@@ -296,11 +296,11 @@ test('审读与选段的纯文本请求同样只报告待确认，不补投富�
   const prompts = []
   setSessionWorkspace({ startSession(_id, options) { prompts.push(options.prompt) } })
   assert.equal(await openReviewSession('w', [{ row: { severity: 'P1', axis: 'intent' }, i: 0 }], 'previous'), true)
-  assert.match(prompts[0], /^\/writing-desk-craft\n\n.*审读发现.*\(w\)/)
+  assert.match(prompts[0], /^\/writing-desk-polish\n\n.*审读发现.*\(w\)/)
   assert.match(getDesk().toast.text, /已请求.*确认输入框/)
   assert.equal(getDesk().toast.retry, null)
   assert.equal(await openSelectionSession('w', '正文片段'), true)
-  assert.match(prompts[1], /^\[选段\].*\(w\).*正文片段/)
+  assert.match(prompts[1], /^\/writing-desk-polish\n\n\[选段\].*\(w\).*正文片段/)
   assert.match(getDesk().toast.text, /已请求.*确认输入框/)
   assert.equal(getDesk().toast.retry, null)
   assert.deepEqual([...target.calls, ...target.gesture, ...links], [])
@@ -344,7 +344,8 @@ test('平台稿的继续创作、选段与审读引用始终指向所选稿件�
     { op: 'link_work_session', id: 'w', sessionId: 'draft-chat', draftId: 'zhihu' },
     { op: 'link_work_session', id: 'w', sessionId: 'draft-chat', draftId: 'zhihu' },
   ])
-  assert.equal(gestures.filter(text => text.includes('/writing-desk-craft')).length, 2)
+  assert.equal(gestures.filter(text => text.includes('/writing-desk-craft')).length, 1)
+  assert.equal(gestures.filter(text => text.includes('/writing-desk-polish')).length, 2)
 })
 
 test('改写草稿同时引用目标稿与明确来源，不自动发送或替换会话输入', async () => {

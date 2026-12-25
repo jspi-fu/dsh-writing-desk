@@ -107,7 +107,7 @@ export function parseSkillMd(text) {
   }
 }
 
-export function serializeSkillMd({ name = RULE_PROVIDER_NAME, description = '', rules = [], prose = [] } = {}) {
+export function serializeSkillMd({ name = SKILL_PACKAGE_NAME, description = '', rules = [], prose = [] } = {}) {
   const ruleLines = rules.filter(rule => rule.status !== 'proposed').map(ruleToLine)
   const blocks = [
     `# ${name === RULE_PROVIDER_NAME || name === SKILL_PACKAGE_NAME ? '写作规则' : name}`,

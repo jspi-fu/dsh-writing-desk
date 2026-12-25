@@ -1,5 +1,6 @@
 import { applyOps } from '../ops.js'
 import { BRIDGE_ADAPTERS } from '../platforms.js'
+import { readDispatchTargets } from '../targets.js'
 import { draftOf, GENERAL_DRAFT, workOfId } from '../work.js'
 import { invalid } from './shared.js'
 
@@ -24,7 +25,7 @@ export function writeTool(desk) {
         coverText: { type: 'string', description: '封面文案。' },
         digest: { type: 'string', description: '公众号摘要，最多 120 字。' },
         article: { type: 'string', description: 'Markdown 正文。' },
-        tags: { type: 'array', items: { type: 'string' }, description: '发布标签或话题。' },
+        tags: { type: 'array', maxItems: 24, items: { type: 'string', maxLength: 48 }, description: '发布标签或话题。' },
         cover: { type: 'object', properties: { src: { type: 'string' }, caption: { type: 'string' } }, required: ['src'], description: '封面图与说明。' },
         images: { type: 'array', items: { type: 'object', properties: { src: { type: 'string' }, caption: { type: 'string' }, anchor: { type: 'string' } }, required: ['src'] }, description: '配图清单与正文锚点。' },
         intent: { type: 'object', description: '意图单。' },
@@ -78,6 +79,7 @@ export function writeTool(desk) {
           throw invalid('需要有效的 rev。请先用 writing_desk_read 读取所选 draftId，带上返回的 rev 写回。')
         }
       }
+      const targets = await readDispatchTargets()
       return desk.store.mutate('会话写回', draft => {
         const ops = []
         if (create) ops.push({ op: 'create_work_variant', id: args.workId, draftId, sourceDraftId: args.sourceDraftId ?? GENERAL_DRAFT, sourceRev: args.sourceRev })
@@ -93,7 +95,7 @@ export function writeTool(desk) {
         }
         let receipt
         for (const op of ops) {
-          const { receipts, errors, conflicts } = applyOps(draft, [op])
+          const { receipts, errors, conflicts } = applyOps(draft, [op], { targets })
           if (conflicts.length) throw Object.assign(new Error(`${conflicts[0].message}。请重新用 writing_desk_read 读取并核对人工修改。`), { status: 409, rev: conflicts[0].rev })
           if (errors.length) throw new Error(errors[0])
           receipt = receipts[0]?.text ?? receipt

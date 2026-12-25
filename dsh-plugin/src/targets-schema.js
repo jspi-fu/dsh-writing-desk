@@ -1,21 +1,11 @@
 export const CMS_PROTOCOLS = ['wordpress', 'typecho', 'metaweblog']
 
+import { LIMIT_RANGES, MAX_RATIOS, RATIO_MAX, RATIO_MIN } from './platforms.js'
+
 const MAX_PLATFORMS = 50
 const MAX_SITES = 50
 const MAX_HIDDEN = 50
 const SAFE_ID = /^[\w-]{1,80}$/
-const LIMIT_RANGES = {
-  titleMax: [1, 1000],
-  bodyMax: [1, 1000000],
-  digestMax: [1, 10000],
-  tagsMax: [1, 1000],
-  imagesMin: [0, 100],
-  imagesMax: [1, 1000],
-  coverTextMax: [1, 1000],
-}
-const RATIO_MIN = 0.05
-const RATIO_MAX = 10
-const MAX_RATIOS = 8
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -41,6 +31,10 @@ function limits(value) {
     const ratios = [...new Set(value.coverRatios.filter(number => Number.isFinite(number) && number >= RATIO_MIN && number <= RATIO_MAX))]
       .slice(0, MAX_RATIOS)
     if (ratios.length) out.coverRatios = ratios
+  }
+  if (out.imagesMin !== undefined && out.imagesMax !== undefined && out.imagesMin > out.imagesMax) {
+    delete out.imagesMin
+    delete out.imagesMax
   }
   return Object.keys(out).length ? out : undefined
 }

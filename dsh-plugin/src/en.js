@@ -45,6 +45,7 @@ export const EN = {
   没有可投递的平台: 'No platform to dispatch to',
   '每批最多投递 {n} 个目标': 'A submission can include at most {n} targets',
   '至少选一个可投递的平台': 'Pick at least one dispatchable platform',
+  '未知的发布目标：{id}': 'Unknown publish target: {id}',
 
   导出发布包: 'Export publish pack',
   '《{title}》已发布': '"{title}" marked as published',

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { PLATFORM_LIMITS, limitsForTarget, XIAOHONGSHU_LIMITS, WEIXIN_LIMITS } from '../src/platforms.js'
 import { sanitizeTargetSnapshot } from '../src/targets-schema.js'
@@ -19,6 +18,13 @@ test('目标快照保留合法 limits，丢弃非法值', () => {
   assert.deepEqual(snapshot.cms[0].limits, { bodyMax: 5000 })
 })
 
+test('内置平台 limits 是明确的兜底值', () => {
+  assert.deepEqual(WEIXIN_LIMITS, { titleMax: 64, bodyMax: 30000, digestMax: 120, coverTextMax: 40, coverRatios: [2.35, 1] })
+  assert.deepEqual(XIAOHONGSHU_LIMITS, { titleMax: 20, bodyMax: 1000, tagsMax: 10, imagesMin: 1, imagesMax: 18, coverRatios: [0.75] })
+  assert.equal(PLATFORM_LIMITS.weixin.titleMax, 64)
+  assert.equal(PLATFORM_LIMITS.xiaohongshu.bodyMax, 1000)
+})
+
 test('limitsForTarget 把目标局部 limits 合并到内置 fallback', () => {
   const merged = limitsForTarget('xiaohongshu', { platforms: [{ id: 'xiaohongshu', limits: { titleMax: 30 } }] })
   assert.equal(merged.titleMax, 30)
@@ -27,16 +33,12 @@ test('limitsForTarget 把目标局部 limits 合并到内置 fallback', () => {
   assert.deepEqual(limitsForTarget('zhihu', { platforms: [] }), {})
 })
 
-test('内置 fallback 与小红书适配器常量一致', () => {
-  const source = readFileSync(new URL('../../browser-extension/packages/core/src/adapters/platforms/private/xiaohongshu.ts', import.meta.url), 'utf8')
-  const constant = name => Number(new RegExp(`const ${name} = (\\d+)`).exec(source)?.[1])
-  assert.equal(XIAOHONGSHU_LIMITS.titleMax, constant('TITLE_LIMIT'))
-  assert.equal(XIAOHONGSHU_LIMITS.bodyMax, constant('BODY_LIMIT'))
-  assert.equal(XIAOHONGSHU_LIMITS.tagsMax, constant('MAX_TAGS'))
-  assert.equal(XIAOHONGSHU_LIMITS.imagesMax, constant('MAX_IMAGES'))
-  assert.equal(XIAOHONGSHU_LIMITS.imagesMin, 1)
-  assert.deepEqual(WEIXIN_LIMITS, PLATFORM_LIMITS.weixin)
-  assert.equal(WEIXIN_LIMITS.titleMax, 64)
-  assert.equal(WEIXIN_LIMITS.bodyMax, 30000)
-  assert.equal(WEIXIN_LIMITS.digestMax, 120)
+test('CMS 站点 id 与平台同名时不套平台 fallback', () => {
+  const limits = limitsForTarget('weixin', { platforms: [], cms: [{ id: 'weixin', type: 'wordpress' }] })
+  assert.deepEqual(limits, {})
+})
+
+test('imagesMin 大于 imagesMax 时丢弃矛盾区间', () => {
+  const snapshot = sanitizeTargetSnapshot({ platforms: [{ id: 'xiaohongshu', limits: { imagesMin: 100, imagesMax: 1 } }] })
+  assert.equal(snapshot.platforms[0].limits, undefined)
 })

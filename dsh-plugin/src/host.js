@@ -499,8 +499,9 @@ async function route(ctx, store, desk, events, req, res) {
     case 'ops': {
       const label = typeof body.label === 'string' ? body.label : tr('操作')
       const settings = await desk.settings.read()
+      const targets = await readDispatchTargets()
       const result = await store.mutate(label, (draft) => {
-        const applied = applyOps(draft, body.ops, { autoArchive: settings.autoArchive !== false })
+        const applied = applyOps(draft, body.ops, { autoArchive: settings.autoArchive !== false, targets })
         return { ...applied, state: draft }
       }, { undoable: body.undoable !== false })
       return json(res, 200, result)

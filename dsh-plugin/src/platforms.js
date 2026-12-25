@@ -25,6 +25,19 @@ export const BRIDGE_ADAPTERS = {
   xiaohongshu: '小红书',
 }
 
+export const LIMIT_RANGES = {
+  titleMax: [1, 1000],
+  bodyMax: [1, 1000000],
+  digestMax: [1, 10000],
+  tagsMax: [1, 1000],
+  imagesMin: [0, 100],
+  imagesMax: [1, 1000],
+  coverTextMax: [1, 1000],
+}
+export const RATIO_MIN = 0.05
+export const RATIO_MAX = 10
+export const MAX_RATIOS = 8
+
 export const WEIXIN_LIMITS = {
   titleMax: 64,
   bodyMax: 30000,
@@ -49,8 +62,9 @@ export const PLATFORM_LIMITS = {
 
 export function limitsForTarget(id, targets) {
   if (!id || id === 'general') return {}
-  const rows = [...(targets?.platforms ?? []), ...(targets?.cms ?? [])]
-  const row = rows.find(entry => entry?.id === id)
-  const fallback = PLATFORM_LIMITS[id] ?? {}
+  const platformRow = (targets?.platforms ?? []).find(entry => entry?.id === id)
+  const cmsRow = (targets?.cms ?? []).find(entry => entry?.id === id)
+  const row = platformRow ?? cmsRow
+  const fallback = cmsRow && !platformRow ? {} : PLATFORM_LIMITS[id] ?? {}
   return row?.limits && typeof row.limits === 'object' ? { ...fallback, ...row.limits } : { ...fallback }
 }

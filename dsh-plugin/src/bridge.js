@@ -8,7 +8,7 @@ import { tr } from './i18n.js'
 import { isDispatchTarget, isStaticDispatchTarget, readDispatchTargets, targetLabel, targetsPath } from './targets.js'
 import { MAX_DISPATCH_TARGETS } from './platforms.js'
 import { isHttpUrl } from './url.js'
-import { currentSnapshot } from './work.js'
+import { currentSnapshot, normalizeTags } from './work.js'
 import { normalizeCrops } from '../client/cover-crop.js'
 
 export function bridgePaths() {
@@ -159,9 +159,7 @@ export function normalizeCaptureUrl(url) {
 async function importOp(payload, filesDir, draft) {
   const url = typeof payload.url === 'string' ? payload.url.trim() : ''
   if (!isHttpUrl(url)) throw new Error(tr('链接必须是 http(s) 地址'))
-  const tags = Array.isArray(payload.tags)
-    ? payload.tags.filter(tag => typeof tag === 'string' && tag.trim()).map(tag => tag.trim().slice(0, 48)).slice(0, 12)
-    : []
+  const tags = normalizeTags(payload.tags, { maxCount: 12 })
   const cover = await normalizeCover(payload.cover, filesDir)
   const fields = {
     kind: 'web',
@@ -401,10 +399,8 @@ export async function writePublishTask(task) {
     throw new Error(tr('投递快照缺少稿件身份或顺序'))
   }
   const cover = text(task.cover, 200)
-  const digest = text(task.digest, 120)
-  const tags = Array.isArray(task.tags)
-    ? [...new Set(task.tags.filter(tag => typeof tag === 'string' && tag.trim()).map(tag => tag.trim().slice(0, 48)))].slice(0, 24)
-    : []
+  const digest = text(task.digest ?? task.snapshot?.digest, 120)
+  const tags = normalizeTags(task.tags ?? task.snapshot?.tags)
   const coverCrops = normalizeCrops(task.coverCrops) ?? undefined
   const payload = {
     kind: 'publish',

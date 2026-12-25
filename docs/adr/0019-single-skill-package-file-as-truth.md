@@ -1,6 +1,6 @@
 # 单一 skill 包 · 文件为真源 · state 为缓存
 
-Status: accepted(2026-11-24;部分被 ADR-0021 取代(2026-11-25 单栏编辑器与账本外置),其余决策有效)
+Status: accepted(2026-11-24;部分被 ADR-0021 取代(2026-11-25 单栏编辑器与账本外置);2026-12-25 修订 skill 文件 frontmatter 命名,其余决策有效)
 
 ## 背景
 
@@ -64,7 +64,7 @@ fact-skill-load 只读探查 DSH 源码（asar 内虚拟路径）结论：
 后果（影响实现，不改架构决策）：
 
 - 「文件是真源」≠「模型自动看到正文」。创作模式里规则进模型仍靠 preset provider 的 list → get，因此 provider 的 `get()` 必须从 skill 包文件读正文（或在 state 由文件重建时同步），否则改了文件模型看不到——这正是「state 是文件解析的缓存」的实现要求。
-- 文件 frontmatter 的 `name` 应与 preset provider 注册名一致（都用 `writing-desk-rules`）。按 `dsh-skill/src/index.ts:551-565` 的按名合并（同名以最近层覆盖），scope 层 provider 会覆盖全局扫描那条，目录里只出现一个 skill，避免「两个规则 skill」的困惑。旧导出名 `writing-desk-voice` 不再使用。
+- 文件 frontmatter 的 `name` 使用磁盘包名 `writing-desk-voice`，并带 `user-invocable: false` / `disable-model-invocation: true`，避免被全局扫描器注册成独立 skill；创作模式 provider 的注册名仍为 `writing-desk-rules`，内容从同一文件读取。2026-12-25 修订：旧方案把文件命名成 `writing-desk-rules`，会在非创作模式留下同名全局 skill，已放弃。
 - 全局规则因此是「创作模式写作会话内生效」；要让它在普通对话可见，仍需模型显式加载。这符合用户「仅限写作规则、在创作台里直接改」的初衷。
 
 ## 回滚

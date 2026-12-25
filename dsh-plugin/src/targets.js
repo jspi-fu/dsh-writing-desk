@@ -39,6 +39,10 @@ export function isDispatchTarget(id, targets) {
   return Array.isArray(targets?.cms) && targets.cms.some(site => site.id === id)
 }
 
+export function isKnownDraftTarget(id, targets) {
+  return isDispatchTarget(id, targets)
+}
+
 export function targetLabel(id, targets) {
   if (Object.hasOwn(BRIDGE_ADAPTERS, id)) return BRIDGE_ADAPTERS[id]
   return targets?.cms?.find(site => site.id === id)?.name || id
