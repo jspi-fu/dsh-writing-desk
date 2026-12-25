@@ -3,7 +3,7 @@ import { lang, setLanguagePreference, t } from './i18n.js'
 import { deleteWorkDraft } from './work-save.js'
 import { subscribeBridgeStream } from './bridge-stream.js'
 import { createBridgeRefresh } from './bridge-refresh.js'
-import { draftOf, workLatestRev } from '../src/work.js'
+import { draftOf } from '../src/work.js'
 
 const BASE = '/writing-desk/'
 
@@ -13,7 +13,7 @@ let snapshot = {
   wallQuery: '', wallSort: 'new', wallTagsOpen: false, capsuleAdd: null,
   capsuleId: null, tagFilter: null, selection: null, menu: null,
   settings: null, settingsOpen: false, toast: null, capture: null, dialog: null,
-  distill: null, distillWorkIds: null, produce: null, produceTarget: null, lastProduce: null, dispatchTargets: null,
+  distill: null, distillWorkIds: null,
 }
 export const EMPTY_LIST = []
 const listeners = new Set()
@@ -82,7 +82,6 @@ export async function loadDesk() {
     setLanguagePreference(settings.language)
     const data = await request('state')
     setDesk({ settings, state: data.state, canUndo: data.canUndo, error: null })
-    void fetchDispatchTargets()
   } catch (err) {
     setDesk({ error: err.message })
   }
@@ -145,8 +144,7 @@ export function closeWork() {
 }
 
 function readWorkRev(state, workId) {
-  const work = (state?.works ?? []).find(row => row.id === workId)
-  return work ? workLatestRev(work) : 0
+  return (state?.works ?? []).find(work => work.id === workId)?.current?.rev ?? 0
 }
 
 function readSeen() {
@@ -244,11 +242,8 @@ export async function pickFolder(initial = '') {
 export async function fetchDispatchTargets() {
   try {
     const data = await request('bridge/targets')
-    const targets = data?.targets ?? null
-    setDesk({ dispatchTargets: targets })
-    return targets
+    return data?.targets ?? null
   } catch {
-    setDesk({ dispatchTargets: null })
     return null
   }
 }

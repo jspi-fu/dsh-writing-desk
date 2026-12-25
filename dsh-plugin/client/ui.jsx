@@ -1,12 +1,12 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
 import {
-  Archive, ArrowUp, ArrowUpDown, ArrowUpRight, Baby, Bold, BookOpen, Briefcase, Calendar, ChartLine, Check,
+  ArrowUp, ArrowUpDown, ArrowUpRight, Baby, Bold, BookOpen, Briefcase, Calendar, ChartLine, Check,
   ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Code, Copy, Cpu, Film, Filter, Flame,
   Folder, GitBranch, Heading1, Heading2, Heading3, Image, Italic, Lamp, LayoutDashboard, LayoutGrid,
   Lightbulb, Link2, List, ListTodo, MapPin, Monitor, Moon, Palette, MoreHorizontal, Newspaper, Pause,
   Pen, Pencil, Plane, Play, Plus, RefreshCw, Save, Search, Settings, Shirt, Shuffle, Smartphone,
-  Send, Sparkles, Star, Strikethrough, TextQuote, Trash2, Utensils, Upload, Video, Wrench, X, Zap,
+  Sparkles, Star, Strikethrough, TextQuote, Trash2, Utensils, Upload, Video, Wrench, X, Zap,
 } from 'lucide-react'
 import { closeMenu, openMenu, retryToast, setDesk, undo, useDesk } from './desk.js'
 import { t } from './i18n.js'
@@ -17,7 +17,7 @@ import tooltipCss from './tooltip.css'
 const LUCIDE = {
   plus: Plus,
   close: X,
-  send: Send,
+  send: ArrowUp,
   check: Check,
   chevL: ChevronLeft,
   chevR: ChevronRight,
@@ -45,7 +45,6 @@ const LUCIDE = {
   clock: Clock,
   save: Save,
   folder: Folder,
-  archive: Archive,
   more: MoreHorizontal,
   bold: Bold,
   italic: Italic,
@@ -498,6 +497,7 @@ export function FormDialog() {
         <div className="md-form-foot">
           {dialog.onDelete ? <button type="button" className="md-btn is-danger" onClick={() => { dialog.onDelete(); close() }}>{t('删除')}</button> : null}
           <span className="md-grow" />
+          <button type="button" className="md-btn" onClick={close}>{t('取消')}</button>
           <button type="submit" className={`md-btn ${dialog.danger ? 'is-danger' : 'is-primary'}`}>{dialog.submitLabel ?? t('保存')}</button>
         </div>
       </form>

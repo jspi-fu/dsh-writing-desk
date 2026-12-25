@@ -8,7 +8,7 @@ const PUBLICATION_STATES = ['draft', 'published']
 export const PUBLICATION_LABEL = { draft: '草稿', published: '已发布' }
 export const GENERAL_DRAFT = 'general'
 
-export const CONTENT_FIELDS = ['title', 'coverText', 'digest', 'article', 'tags', 'cover', 'images', 'intent', 'themeId', 'accountName']
+export const CONTENT_FIELDS = ['title', 'coverText', 'article', 'cover', 'images', 'intent', 'themeId', 'accountName']
 export const CURRENT_FIELDS = [...CONTENT_FIELDS, 'review', 'workflow']
 
 export function currentSnapshot(value) {
@@ -82,17 +82,13 @@ export function workHasText(work) {
   return draftIds(work).some(draftId => hasText(draftOf(work, draftId)?.article))
 }
 
-export function workLatestRev(work) {
-  return draftIds(work).reduce((max, draftId) => Math.max(max, draftOf(work, draftId)?.rev ?? 0), 0)
-}
-
 export function workDistilled(work) {
   return typeof work?.distilledAt === 'string' && work.distilledAt.length > 0
 }
 
 export function isUntouchedEmptyWork(work, sourceItemIds, sourceCapsuleIds) {
   if (!work || work.archivedAt || work.published || workState(work) !== 'draft') return false
-  if ((work.publication?.dispatches ?? []).length || allSessionIds(work).length) return false
+  if ((work.publication?.dispatches ?? []).length || allSessionIds(work).length || draftIds(work).length > 1) return false
   if (workHasText(work)) return false
   const current = work.current ?? {}
   if (current.cover || (current.images ?? []).length || current.intent || current.review || hasText(current.coverText)) return false
@@ -137,15 +133,8 @@ export function isArchived(work, { autoArchive = true } = {}) {
   return typeof work?.publication?.autoArchived === 'boolean' ? work.publication.autoArchived : autoArchive
 }
 
-export function contentValue(field, value) {
-  if (value !== undefined && value !== null) return value
-  if (field === 'tags') return []
-  if (field === 'digest') return ''
-  return null
-}
-
 function contentView(current) {
-  return JSON.stringify(CONTENT_FIELDS.map(field => contentValue(field, current?.[field])))
+  return JSON.stringify(CONTENT_FIELDS.map(field => current?.[field] ?? null))
 }
 
 export function hasUnpublishedChange(work, targetId) {
@@ -153,10 +142,12 @@ export function hasUnpublishedChange(work, targetId) {
     const draftId = resolveDraftId(work, targetId)
     const current = draftOf(work, draftId)
     const published = work?.publication?.targets?.[targetId]
-    if (!published?.snapshot) return draftId === GENERAL_DRAFT && hasText(current?.article)
-    return contentView(current) !== contentView(published.snapshot)
+    if (!published?.snapshot) return draftId !== GENERAL_DRAFT || hasText(current?.article)
+    return (published.draftId ?? published.snapshot.draftId ?? GENERAL_DRAFT) !== draftId || contentView(current) !== contentView(published.snapshot)
   }
   if (Object.keys(work?.publication?.targets ?? {}).some(id => hasUnpublishedChange(work, id))) return true
+  const entries = publishedEntries(work)
+  if (draftIds(work).some(id => id !== GENERAL_DRAFT && !entries.some(entry => !entry.legacy && entry.draftId === id))) return true
   return Boolean(work?.published && contentView(work.current) !== contentView(work.published))
 }
 

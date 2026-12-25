@@ -9,7 +9,6 @@ import { Store } from '../src/store.js'
 import { stylesDir } from '../src/skill-paths.js'
 import {
   allSessionIds,
-  CONTENT_FIELDS,
   currentSnapshot,
   draftIds,
   draftOf,
@@ -41,7 +40,7 @@ test('work.current仍是通用稿，平台稿有独立内容与rev冲突域', ()
   const { state, work } = stateWithWork()
   assert.deepEqual(run(state, { op: 'create_work_variant', id: work.id, draftId: 'weixin', sourceRev: 0 }).errors, [])
   assert.equal(draftOf(work).article, '通用正文')
-  assert.equal(draftOf(work, 'weixin').article, undefined)
+  assert.equal(draftOf(work, 'weixin').article, '通用正文')
 
   run(state, { op: 'update_work', id: work.id, draftId: 'weixin', rev: 0, article: '公众号专稿' })
   run(state, { op: 'update_work', id: work.id, rev: 0, article: '通用稿改动' })
@@ -74,13 +73,12 @@ test('平台稿记录来源contentRev，来源后续改动只提示不覆盖', (
   const { state, work } = stateWithWork()
   run(state, { op: 'update_work', id: work.id, rev: 0, article: '来源第一版' })
   run(state, { op: 'create_work_variant', id: work.id, draftId: 'zhihu', sourceRev: 1 })
-  run(state, { op: 'update_work', id: work.id, draftId: 'zhihu', rev: 0, article: '平台自己的第一版' })
   assert.equal(work.variants.zhihu.source.contentRev, 1)
   assert.equal(draftStatus(work, 'zhihu').sourceChanged, false)
 
   run(state, { op: 'update_work', id: work.id, rev: 1, article: '来源第二版' })
   assert.equal(draftStatus(work, 'zhihu').sourceChanged, true)
-  assert.equal(work.variants.zhihu.current.article, '平台自己的第一版')
+  assert.equal(work.variants.zhihu.current.article, '来源第一版')
 })
 
 test('显式平台稿重写核验来源与目标rev后才更新来源指针', () => {
@@ -148,10 +146,9 @@ test('带序号却缺稿件身份的损坏快照不会落目标副本', () => {
 test('删除平台稿要求其rev，保留每个目标已经成功的副本', () => {
   const { state, work } = stateWithWork()
   run(state, { op: 'create_work_variant', id: work.id, draftId: 'weixin', sourceRev: 0 })
-  run(state, { op: 'update_work', id: work.id, draftId: 'weixin', rev: 0, article: '平台正文' })
   const snapshot = currentSnapshot({ ...work.variants.weixin.current, draftId: 'weixin', dispatchSequence: 1 })
   run(state, { op: 'record_work_dispatch', id: work.id, snapshot, dispatch: { platform: 'weixin', ok: true } })
-  const deleted = run(state, { op: 'delete_work_variant', id: work.id, draftId: 'weixin', rev: 1 })
+  const deleted = run(state, { op: 'delete_work_variant', id: work.id, draftId: 'weixin', rev: 0 })
   assert.deepEqual(deleted.errors, [])
   assert.deepEqual(draftIds(work), ['general'])
   assert.equal(work.publication.targets.weixin.snapshot.draftId, 'weixin')
@@ -168,103 +165,6 @@ test('legacy已发布副本保留但不猜目标归属', () => {
   assert.equal(publishedEntries(work)[0].legacy, true)
   assert.equal(publishedEntries(work)[0].targetId, null)
   assert.equal(hasUnpublishedChange(work), true)
-})
-
-test('create_work_variant 默认建空稿，只留来源指针', () => {
-  const { state, work } = stateWithWork()
-  run(state, { op: 'update_work', id: work.id, rev: 0, title: '通用题名', tags: ['AI'], digest: '摘要', cover: { src: 'writing-desk/files/a.jpg' } })
-  const created = run(state, { op: 'create_work_variant', id: work.id, draftId: 'weixin', sourceRev: 1 })
-  assert.deepEqual(created.errors, [])
-  assert.deepEqual(work.variants.weixin.current, { rev: 0, contentRev: 0 })
-  assert.deepEqual(work.variants.weixin.source, { draftId: 'general', contentRev: 1 })
-  for (const field of CONTENT_FIELDS) assert.equal(work.variants.weixin.current[field], undefined)
-  const stale = run(state, { op: 'create_work_variant', id: work.id, draftId: 'zhihu', sourceRev: 0 })
-  assert.equal(stale.conflicts[0].rev, 1)
-})
-
-test('会话写回记录当时平台文风，人工编辑与审读不覆盖', () => {
-  const { state, work } = stateWithWork()
-  state.styles = [
-    { id: 'style_weixin', name: '公众号腔', platforms: ['weixin'] },
-    { id: 'style_default', name: '默认腔' },
-  ]
-  state.activeStyleId = 'style_default'
-  run(state, { op: 'create_work_variant', id: work.id, draftId: 'weixin', sourceRev: 0 })
-  run(state, { op: 'write_work', id: work.id, draftId: 'weixin', rev: 0, article: '平台正文' })
-  assert.deepEqual(work.variants.weixin.style, { id: 'style_weixin', name: '公众号腔' })
-  run(state, { op: 'update_work', id: work.id, draftId: 'weixin', rev: 1, article: '人工修改' })
-  assert.deepEqual(work.variants.weixin.style, { id: 'style_weixin', name: '公众号腔' })
-  state.styles.find(row => row.id === 'style_weixin').name = '公众号腔改'
-  run(state, { op: 'write_work', id: work.id, draftId: 'weixin', rev: 2, review: { findings: [] } })
-  run(state, { op: 'write_work', id: work.id, draftId: 'weixin', rev: 3, workflow: { pendingInputs: ['补一句'] } })
-  assert.deepEqual(work.variants.weixin.style, { id: 'style_weixin', name: '公众号腔' }, '审读与待补输入不算内容，不覆盖写作时快照')
-  run(state, { op: 'create_work_variant', id: work.id, draftId: 'zhihu', sourceRev: 0 })
-  run(state, { op: 'write_work', id: work.id, draftId: 'zhihu', rev: 0, review: { findings: [] } })
-  assert.equal(work.variants.zhihu.style, undefined, '只有审读的写回不记录文风')
-})
-
-test('hasUnpublishedChange 逐目标比较，新平台稿不算改动', () => {
-  const { state, work } = stateWithWork()
-  assert.equal(hasUnpublishedChange(work, 'weixin'), true, '没有平台稿时按通用稿正文判断')
-  assert.equal(hasUnpublishedChange(work, 'general'), true, '通用稿有正文但没发布过，按该目标算改动')
-  run(state, { op: 'create_work_variant', id: work.id, draftId: 'weixin', sourceRev: 0 })
-  assert.equal(hasUnpublishedChange(work, 'weixin'), false, '新平台空稿不算改动')
-  assert.equal(hasUnpublishedChange(work), false, '没有发布记录不显示有改动')
-  run(state, { op: 'write_work', id: work.id, draftId: 'weixin', rev: 0, article: '平台正文' })
-  assert.equal(hasUnpublishedChange(work, 'weixin'), false, '新平台稿有正文也不算已发布目标的改动')
-
-  const snapshot = currentSnapshot({ ...work.current, draftId: 'general', dispatchSequence: 1 })
-  run(state, { op: 'record_work_dispatch', id: work.id, snapshot, dispatch: { platform: 'zhihu', ok: true } })
-  assert.equal(hasUnpublishedChange(work, 'zhihu'), false)
-  assert.equal(hasUnpublishedChange(work), false, '未发布的平台稿不参与整体比对')
-  run(state, { op: 'update_work', id: work.id, rev: 0, article: '通用新版' })
-  assert.equal(hasUnpublishedChange(work, 'zhihu'), true)
-  assert.equal(hasUnpublishedChange(work), true)
-
-  const second = stateWithWork()
-  run(second.state, { op: 'create_work_variant', id: second.work.id, draftId: 'weixin', sourceRev: 0 })
-  run(second.state, { op: 'write_work', id: second.work.id, draftId: 'weixin', rev: 0, article: '公众号正文' })
-  const weixinSnapshot = currentSnapshot({ ...second.work.variants.weixin.current, draftId: 'weixin', dispatchSequence: 1 })
-  run(second.state, { op: 'record_work_dispatch', id: second.work.id, snapshot: weixinSnapshot, dispatch: { platform: 'weixin', ok: true } })
-  run(second.state, { op: 'update_work', id: second.work.id, rev: 0, article: '通用新正文' })
-  assert.equal(hasUnpublishedChange(second.work, 'weixin'), false, '该目标仍取发布时的平台稿比对')
-  assert.equal(hasUnpublishedChange(second.work, 'general'), true)
-
-  const third = stateWithWork()
-  const generalSnapshot = currentSnapshot({ ...third.work.current, draftId: 'general', dispatchSequence: 1 })
-  run(third.state, { op: 'record_work_dispatch', id: third.work.id, snapshot: generalSnapshot, dispatch: { platform: 'weixin', ok: true } })
-  run(third.state, { op: 'create_work_variant', id: third.work.id, draftId: 'weixin', sourceRev: 0 })
-  run(third.state, { op: 'write_work', id: third.work.id, draftId: 'weixin', rev: 0, article: '平台新稿' })
-  assert.equal(hasUnpublishedChange(third.work, 'weixin'), true, '已发布目标换了指定稿件也要重新发布')
-})
-
-test('create_work 不消费排期，作品首次出现正文才消费一次', () => {
-  const item = (id, overrides = {}) => ({ id, kind: 'note', title: id, body: '', tags: [], status: 'idea', personaIds: [], createdAt: NOW, scheduledAt: null, ...overrides })
-  const state = {
-    items: [item('it_1'), item('it_2', { scheduledAt: '2026-12-20T10:00:00.000Z', status: 'outline' })],
-    capsules: [{ id: 'cap_1', name: '堆', itemIds: ['it_1', 'it_2'] }],
-    works: [],
-    styles: [],
-    activeStyleId: null,
-  }
-  const first = run(state, { op: 'create_work', capsuleIds: ['cap_1'] })
-  assert.doesNotMatch(first.receipts[0].text, /已消费/)
-  assert.equal(state.items.find(row => row.id === 'it_2').scheduledAt, '2026-12-20T10:00:00.000Z', '建稿不吃排期')
-  const reused = run(state, { op: 'create_work', capsuleIds: ['cap_1'] })
-  assert.equal(reused.receipts[0].target, first.receipts[0].target)
-  assert.doesNotMatch(reused.receipts[0].text, /已消费/)
-
-  const workId = first.receipts[0].target
-  const wrote = run(state, { op: 'write_work', id: workId, rev: 0, article: '第一版正文' })
-  assert.match(wrote.receipts[0].text, /已消费 1 条排期/)
-  assert.equal(wrote.receipts[0].scheduleConsumed, 1)
-  assert.equal(state.items.find(row => row.id === 'it_2').scheduledAt, null)
-  const again = run(state, { op: 'write_work', id: workId, rev: 1, article: '第二版正文' })
-  assert.doesNotMatch(again.receipts[0].text, /已消费/)
-  assert.equal(again.receipts[0].scheduleConsumed, 0)
-  run(state, { op: 'schedule_item', id: 'it_1', scheduledAt: '2026-12-21T10:00:00.000Z' })
-  run(state, { op: 'update_work', id: workId, rev: 2, article: '第三版正文' })
-  assert.equal(state.items.find(row => row.id === 'it_1').scheduledAt, '2026-12-21T10:00:00.000Z', '先有正文后加排期不误吃')
 })
 
 test('会话按稿关联，并对遗留作品级会话去重汇总', () => {

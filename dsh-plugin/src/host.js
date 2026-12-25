@@ -21,7 +21,6 @@ import { localizeSamples, samplesNeedLocale } from './seed.js'
 import { createVersionCheck } from './version.js'
 import { normalizeCrops } from '../client/cover-crop.js'
 import { MAX_DISPATCH_TARGETS } from './platforms.js'
-import { rememberKnownSites } from './platform-catalog.js'
 import { GENERAL_DRAFT, currentSnapshot, draftOf, workDoc, workOfId, workTitle } from './work.js'
 
 const ASSETS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets')
@@ -353,10 +352,7 @@ async function dispatchWorkPackage(store, desk, body, platforms) {
   const images = Object.fromEntries(exported.imageFiles.map(ref => [ref, join(exported.dir, ref)]))
   const coverRef = exported.imageFiles.find(ref => /^images\/cover\./.test(ref))
   const cover = typeof body.cover === 'string' && body.cover && coverRef ? coverRef : undefined
-  const digestText = typeof body.digest === 'string'
-    ? body.digest.trim().slice(0, 120)
-    : typeof snapshot.digest === 'string' ? snapshot.digest.trim().slice(0, 120) : ''
-  const tags = Array.isArray(body.tags) ? body.tags : Array.isArray(snapshot.tags) ? snapshot.tags : []
+  const digestText = typeof body.digest === 'string' ? body.digest.trim().slice(0, 120) : ''
   const coverCrops = normalizeCrops(body.coverCrops) ?? undefined
   const task = await writePublishTask({
     itemId: body.id,
@@ -368,7 +364,6 @@ async function dispatchWorkPackage(store, desk, body, platforms) {
     snapshot,
     ...(cover ? { cover } : {}),
     ...(digestText ? { digest: digestText } : {}),
-    ...(tags.length ? { tags } : {}),
     ...(cover && coverCrops ? { coverCrops } : {}),
   })
   return { operationId: task.operationId, platforms: task.platforms, dir: exported.dir, state: prepared.state, draftId, dispatchSequence: snapshot.dispatchSequence }
@@ -461,15 +456,7 @@ async function route(ctx, store, desk, events, req, res) {
     }
     if (path === 'settings') return json(res, 200, { ...publicSettings(await desk.settings.read()), defaultExportDir: defaultExportDir() })
     if (path === 'bridge/status') return json(res, 200, await bridgeStatus())
-    if (path === 'bridge/targets') {
-      const targets = await readDispatchTargets()
-      if (targets) {
-        const state = await store.read()
-        const remembered = rememberKnownSites(state.knownSites, targets.cms)
-        if (remembered.changed) await store.mutate('', draft => { draft.knownSites = remembered.knownSites }, { undoable: false })
-      }
-      return json(res, 200, { targets })
-    }
+    if (path === 'bridge/targets') return json(res, 200, { targets: await readDispatchTargets() })
     if (path === 'migrate/preview') {
       try {
         const { raw } = await readMediaDesk()
@@ -508,9 +495,8 @@ async function route(ctx, store, desk, events, req, res) {
     case 'ops': {
       const label = typeof body.label === 'string' ? body.label : tr('操作')
       const settings = await desk.settings.read()
-      const targets = await readDispatchTargets()
       const result = await store.mutate(label, (draft) => {
-        const applied = applyOps(draft, body.ops, { autoArchive: settings.autoArchive !== false, targets })
+        const applied = applyOps(draft, body.ops, { autoArchive: settings.autoArchive !== false })
         return { ...applied, state: draft }
       }, { undoable: body.undoable !== false })
       return json(res, 200, result)

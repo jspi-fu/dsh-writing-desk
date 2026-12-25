@@ -12,15 +12,6 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 const MAX_TOTAL_IMAGE_BYTES = 40 * 1024 * 1024
 const SUPPORTED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
-export const XIAOHONGSHU_LIMITS = {
-  titleMax: TITLE_LIMIT,
-  bodyMax: BODY_LIMIT,
-  tagsMax: MAX_TAGS,
-  imagesMin: 1,
-  imagesMax: MAX_IMAGES,
-  coverRatios: [0.75],
-}
-
 export interface XhsFillPayload {
   title: string
   body: string
@@ -443,7 +434,7 @@ async function saveXhsDraft(): Promise<XhsFillResult> {
     if (!host) return null
     let root: ShadowRoot | null = null
     try {
-      const chromeApi = (globalThis as unknown as { chrome?: ChromeDom }).chrome
+      const chromeApi = (globalThis as { chrome?: ChromeDom }).chrome
       root = chromeApi?.dom?.openOrClosedShadowRoot?.(host) ?? null
     } catch {
       root = null

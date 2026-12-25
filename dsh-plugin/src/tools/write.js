@@ -1,10 +1,9 @@
 import { applyOps } from '../ops.js'
 import { BRIDGE_ADAPTERS } from '../platforms.js'
-import { isKnownDraftTarget, readDispatchTargets } from '../targets.js'
 import { draftOf, GENERAL_DRAFT, workOfId } from '../work.js'
 import { invalid } from './shared.js'
 
-const WRITE_FIELDS = ['title', 'coverText', 'digest', 'article', 'tags', 'cover', 'images', 'intent', 'review', 'workflow', 'themeId', 'accountName']
+const WRITE_FIELDS = ['title', 'coverText', 'article', 'cover', 'images', 'intent', 'review', 'workflow', 'themeId', 'accountName']
 const ADAPTERS = Object.entries(BRIDGE_ADAPTERS).map(([id, label]) => `${label}=${id}`).join('、')
 
 export function writeTool(desk) {
@@ -23,9 +22,7 @@ export function writeTool(desk) {
         sourceRev: { type: 'integer', minimum: 0, description: 'create=true 必填；已有平台稿重新基于来源时与 sourceDraftId 成对必填。须匹配来源稿当前 rev。' },
         title: { type: 'string', description: '标题。' },
         coverText: { type: 'string', description: '封面文案。' },
-        digest: { type: 'string', description: '公众号摘要，最多 120 字。' },
         article: { type: 'string', description: 'Markdown 正文。' },
-        tags: { type: 'array', items: { type: 'string' }, description: '发布标签，小红书称话题。' },
         cover: { type: 'object', properties: { src: { type: 'string' }, caption: { type: 'string' } }, required: ['src'], description: '封面图与说明。' },
         images: { type: 'array', items: { type: 'object', properties: { src: { type: 'string' }, caption: { type: 'string' }, anchor: { type: 'string' } }, required: ['src'] }, description: '配图清单与正文锚点。' },
         intent: { type: 'object', description: '意图单。' },
@@ -47,10 +44,9 @@ export function writeTool(desk) {
           draftId: { type: 'string' },
           rev: { type: 'number' },
           contentRev: { type: 'number' },
-          scheduleConsumed: { type: 'number' },
           receipt: { type: 'string' },
         },
-        required: ['written', 'created', 'workId', 'draftId', 'rev', 'contentRev', 'scheduleConsumed'],
+        required: ['written', 'created', 'workId', 'draftId', 'rev', 'contentRev'],
         additionalProperties: false,
       },
       render(_args, value) {
@@ -63,12 +59,6 @@ export function writeTool(desk) {
       if (args.draftId !== undefined && (typeof args.draftId !== 'string' || !args.draftId.trim())) throw invalid('draftId 必须是非空字符串')
       const draftId = args.draftId ?? GENERAL_DRAFT
       const create = args.create === true
-      const targets = await readDispatchTargets()
-      const state = await desk.store.read()
-      if (draftId !== GENERAL_DRAFT) {
-        const known = Object.hasOwn(BRIDGE_ADAPTERS, draftId) || isKnownDraftTarget(draftId, targets, state.knownSites)
-        if (!known) throw invalid(`目标 ID 不属于内置适配器或当前连接：${draftId}`)
-      }
       const hasField = WRITE_FIELDS.some(key => args[key] !== undefined)
       const hasSourceDraftId = args.sourceDraftId !== undefined
       const hasSourceRev = args.sourceRev !== undefined
@@ -100,17 +90,14 @@ export function writeTool(desk) {
           ops.push(op)
         }
         let receipt
-        let scheduleConsumed = 0
         for (const op of ops) {
-          const { receipts, errors, conflicts } = applyOps(draft, [op], { targets })
+          const { receipts, errors, conflicts } = applyOps(draft, [op])
           if (conflicts.length) throw Object.assign(new Error(`${conflicts[0].message}。请重新用 writing_desk_read 读取并核对人工修改。`), { status: 409, rev: conflicts[0].rev })
           if (errors.length) throw new Error(errors[0])
-          const row = receipts[0]
-          receipt = row?.text ?? receipt
-          if (typeof row?.scheduleConsumed === 'number') scheduleConsumed = row.scheduleConsumed
+          receipt = receipts[0]?.text ?? receipt
         }
         const current = draftOf(workOfId(draft, args.workId), draftId)
-        return { written: true, created: create, workId: args.workId, draftId, rev: current.rev ?? 0, contentRev: current.contentRev ?? 0, scheduleConsumed, ...(receipt ? { receipt } : {}) }
+        return { written: true, created: create, workId: args.workId, draftId, rev: current.rev ?? 0, contentRev: current.contentRev ?? 0, ...(receipt ? { receipt } : {}) }
       })
     },
   }

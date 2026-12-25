@@ -6,7 +6,7 @@ export const TIPS_EN = {
   '托盘右边的小 + 比拖快。': 'The little + on the tray row beats dragging.',
   '文件拖进任一页就先成灵感。': 'Drop a file on any page and it becomes an idea.',
   '多选几张，再点成稿。': 'Select a few cards, then compose.',
-  '菜单里能「复制素材文本」。': 'The card menu can copy the material text.',
+  '菜单里能「复制给 AI」。': 'The card menu can copy it for an AI.',
   '成稿后素材就不再占托盘。': 'Drafted material leaves the tray.',
   '想再来一版，回墙上再点成稿。': 'For another cut, compose again from the wall.',
   '标题封面配图都能一键生成。': 'Title, cover and art can all be generated.',
@@ -38,7 +38,7 @@ export const TIPS_EN = {
   '点排期条目，直接打开那篇稿。': 'Click a scheduled chip to open that piece.',
   '卡片角上的数字，是叠着的张数。': 'The number on a card is how many are stacked.',
   '按住卡拖动，也能拖到托盘上。': 'Drag a card onto the tray to stage it.',
-  '写完的稿子，去作品页找它。': 'Find finished pieces on the Works page.',
+  '写完的稿子，去内容页找它。': 'Find finished pieces on the Works page.',
 
   '今日宜创作一篇，不必等状态。': 'Today is good for writing one piece, no need to wait for the mood.',
   '今日宜把废句写成开头。': 'Today is good for turning a throwaway line into an opening.',

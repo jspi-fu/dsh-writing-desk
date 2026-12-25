@@ -1,6 +1,5 @@
 import React from 'react'
-import { EMPTY_LIST, dispatchOps, refreshState, useDesk } from './desk.js'
-import { startProduce } from './produce.js'
+import { EMPTY_LIST, dispatchOps, openCapsule, openItem, refreshState, useDesk } from './desk.js'
 import { t, useLang } from './i18n.js'
 import { Icon, TooltipLayer } from './ui.jsx'
 import { fmtWhen } from './util.js'
@@ -88,9 +87,8 @@ function ReminderBanner({ panelId, layout }) {
   const title = alert?.capsule?.name || alert?.item?.title || t('（无标题）')
   const open = () => {
     layout?.selectPanel?.(panelId)
-    const targets = [...new Set((alert.capsule ? alert.members : [alert.item]).map(row => row?.platform).filter(Boolean))]
-    const input = alert.capsule ? { capsuleIds: [alert.capsule.id] } : { itemIds: [alert.item.id] }
-    startProduce({ ...input, targets })
+    if (alert.capsule) openCapsule(alert.capsule.id)
+    else openItem(alert.item.id)
   }
   const ack = () => {
     if (!alert) return

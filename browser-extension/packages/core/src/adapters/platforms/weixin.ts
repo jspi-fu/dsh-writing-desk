@@ -7,14 +7,6 @@ import { z } from 'zod'
 
 const logger = createLogger('Weixin')
 
-export const WEIXIN_LIMITS = {
-  titleMax: 64,
-  bodyMax: 30000,
-  digestMax: 120,
-  coverTextMax: 40,
-  coverRatios: [2.35, 1],
-}
-
 interface SaveResponse {
   appMsgId?: string
   ret?: number

@@ -1,22 +1,9 @@
 import { CMS_PROTOCOLS } from './cms-id'
-import { XIAOHONGSHU_LIMITS, WEIXIN_LIMITS } from '@wechatsync/core'
-
-export interface DispatchTargetLimits {
-  titleMax?: number
-  bodyMax?: number
-  digestMax?: number
-  tagsMax?: number
-  imagesMin?: number
-  imagesMax?: number
-  coverTextMax?: number
-  coverRatios?: number[]
-}
 
 export interface DispatchTargetPlatform {
   id: string
   name: string
   authenticated: boolean
-  limits?: DispatchTargetLimits
 }
 
 export interface DispatchTargetSite {
@@ -26,14 +13,12 @@ export interface DispatchTargetSite {
   url: string
   username: string
   connected: boolean
-  limits?: DispatchTargetLimits
 }
 
 export interface DispatchTargetSnapshot {
   at: string
   platforms: DispatchTargetPlatform[]
   cms: DispatchTargetSite[]
-  connections: DispatchTargetSite[]
   hidden: string[]
 }
 
@@ -41,22 +26,7 @@ const MAX_PLATFORMS = 50
 const MAX_SITES = 50
 const MAX_HIDDEN = 50
 const SAFE_ID = /^[\w-]{1,80}$/
-const SAFE_TYPE = /^[\w-]{1,40}$/
 const CMS_TYPES = new Set<string>(CMS_PROTOCOLS)
-const LIMIT_RANGES: Record<keyof Omit<DispatchTargetLimits, 'coverRatios'>, [number, number]> = {
-  titleMax: [1, 1000],
-  bodyMax: [1, 1000000],
-  digestMax: [1, 10000],
-  tagsMax: [1, 1000],
-  imagesMin: [0, 100],
-  imagesMax: [1, 1000],
-  coverTextMax: [1, 1000],
-}
-
-export const PLATFORM_LIMITS: Record<string, DispatchTargetLimits> = {
-  weixin: WEIXIN_LIMITS,
-  xiaohongshu: XIAOHONGSHU_LIMITS,
-}
 
 function str(value: unknown, cap: number): string {
   return typeof value === 'string' ? value.trim().slice(0, cap) : ''
@@ -65,27 +35,6 @@ function str(value: unknown, cap: number): string {
 function safeId(value: unknown): string {
   const id = typeof value === 'string' ? value.trim() : ''
   return SAFE_ID.test(id) ? id : ''
-}
-
-function safeType(value: unknown): string {
-  const type = typeof value === 'string' ? value.trim() : ''
-  return SAFE_TYPE.test(type) ? type : ''
-}
-
-export function cleanLimits(value: unknown): DispatchTargetLimits | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  const record = value as Record<string, unknown>
-  const out: DispatchTargetLimits = {}
-  for (const [key, [min, max]] of Object.entries(LIMIT_RANGES)) {
-    const value = record[key]
-    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) continue
-    ;(out as Record<string, number>)[key] = value
-  }
-  if (Array.isArray(record.coverRatios)) {
-    const ratios = [...new Set(record.coverRatios.filter((number): number is number => typeof number === 'number' && Number.isFinite(number) && number >= 0.05 && number <= 10))].slice(0, 8)
-    if (ratios.length) out.coverRatios = ratios
-  }
-  return Object.keys(out).length ? out : undefined
 }
 
 function idList(value: unknown): string[] {
@@ -130,7 +79,6 @@ export function mergePlatformRows(metas: unknown, cached: unknown): Array<Record
 export function buildTargetSnapshot(input: {
   platforms?: unknown
   cmsAccounts?: unknown
-  connections?: unknown
   hidden?: unknown
   at?: string
 }): DispatchTargetSnapshot {
@@ -143,12 +91,10 @@ export function buildTargetSnapshot(input: {
     const id = safeId(record.id)
     if (!id || seenPlatforms.has(id)) continue
     seenPlatforms.add(id)
-    const limits = cleanLimits(record.limits) ?? PLATFORM_LIMITS[id]
     platforms.push({
       id,
       name: str(record.name, 100) || id,
       authenticated: record.isAuthenticated === true,
-      ...(limits && Object.keys(limits).length ? { limits } : {}),
     })
     if (platforms.length >= MAX_PLATFORMS) break
   }
@@ -159,10 +105,9 @@ export function buildTargetSnapshot(input: {
     if (!row || typeof row !== 'object') continue
     const record = row as Record<string, unknown>
     const id = safeId(record.id)
-    const type = safeType(record.type)
-    if (!id || !type || !CMS_TYPES.has(type) || seenSites.has(id)) continue
+    const type = typeof record.type === 'string' && CMS_TYPES.has(record.type) ? record.type : ''
+    if (!id || !type || seenSites.has(id)) continue
     seenSites.add(id)
-    const limits = cleanLimits(record.limits)
     cms.push({
       id,
       type,
@@ -170,38 +115,14 @@ export function buildTargetSnapshot(input: {
       url: str(record.url, 500),
       username: str(record.username, 200),
       connected: record.connectionStatus === 'verified',
-      ...(limits ? { limits } : {}),
     })
     if (cms.length >= MAX_SITES) break
-  }
-
-  const connections: DispatchTargetSite[] = []
-  const seenConnections = new Set<string>()
-  for (const row of Array.isArray(input.connections) ? input.connections : []) {
-    if (!row || typeof row !== 'object') continue
-    const record = row as Record<string, unknown>
-    const id = safeId(record.id)
-    const type = safeType(record.type)
-    if (!id || !type || seenConnections.has(id) || seenSites.has(id)) continue
-    seenConnections.add(id)
-    const limits = cleanLimits(record.limits)
-    connections.push({
-      id,
-      type,
-      name: str(record.name, 100) || id,
-      url: str(record.url, 500),
-      username: str(record.username, 200),
-      connected: record.connected === true || record.connectionStatus === 'verified',
-      ...(limits ? { limits } : {}),
-    })
-    if (connections.length >= MAX_SITES) break
   }
 
   return {
     at: typeof input.at === 'string' && input.at ? input.at : new Date().toISOString(),
     platforms,
     cms,
-    connections,
     hidden: idList(input.hidden),
   }
 }

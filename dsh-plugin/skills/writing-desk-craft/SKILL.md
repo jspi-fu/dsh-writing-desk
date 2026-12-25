@@ -19,6 +19,4 @@ description: 创作入口：写或改图文、继续作品、完成稿件时，�
 
 “继续”没有指定动作时，结合 `hasIntent`、`hasArticle`、`hasReview`、`reviewStale`、`pendingInputs` 与用户最近反馈选下一项有用工作：有文可改就接着改，有关键缺口才补意图。`sourceChanged` 只是平台稿来源变化的提示，由本次请求决定是否重写。
 
-「改成另一平台风格」或「发到另一平台」走 `writing-desk-rewrite`，不走 `writing-desk-polish` 覆盖当前稿。
-
 完成类请求可以在授权范围内完成、自检、修正复审后一次写回；单独审读停在报告。收尾说明实际做了什么、写进哪份稿、仍缺什么，留下可核验的结果，不设置逐阶段人工确认。

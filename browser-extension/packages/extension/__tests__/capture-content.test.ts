@@ -2,11 +2,7 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { beforeAll, afterAll, expect, it, vi } from 'vitest'
 
-vi.mock('@wechatsync/core', async () => ({
-  ...(await import('../../core/src/lib/turndown')),
-  WEIXIN_LIMITS: { titleMax: 64, bodyMax: 30000, digestMax: 120, coverTextMax: 40, coverRatios: [2.35, 1] },
-  XIAOHONGSHU_LIMITS: { titleMax: 20, bodyMax: 1000, tagsMax: 10, imagesMin: 1, imagesMax: 18, coverRatios: [0.75] },
-}))
+vi.mock('@wechatsync/core', () => import('../../core/src/lib/turndown'))
 vi.mock('../src/bridge/client', () => ({ startBridgeClient() {}, bridgeClient: { setBackgroundActive: vi.fn() } }))
 vi.mock('../src/background/sync-service', () => ({}))
 vi.mock('../src/adapters', () => ({ checkAllPlatformsAuth: async () => [] }))

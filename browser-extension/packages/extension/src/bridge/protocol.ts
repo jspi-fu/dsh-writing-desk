@@ -18,7 +18,6 @@ export interface TaskMeta {
   articleHtml?: { shards: number }
   cover?: string
   digest?: string
-  tags?: string[]
   coverCrops?: CoverCrops
   images: Array<{ ref: string; mime: string; shards: number }>
 }

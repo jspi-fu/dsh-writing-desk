@@ -1,4 +1,4 @@
-import { RULE_PROVIDER_NAME, SKILL_PACKAGE_NAME } from './skill-names.js'
+import { RULE_PROVIDER_NAME } from './skill-names.js'
 
 export function parseFrontmatter(text) {
   const source = String(text ?? '')
@@ -100,17 +100,17 @@ export function parseSkillMd(text) {
     if (rule) rules.push(rule)
   }
   return {
-    name: !data.name || data.name === RULE_PROVIDER_NAME ? SKILL_PACKAGE_NAME : data.name,
+    name: data.name || RULE_PROVIDER_NAME,
     description,
     rules,
     prose,
   }
 }
 
-export function serializeSkillMd({ name = SKILL_PACKAGE_NAME, description = '', rules = [], prose = [] } = {}) {
+export function serializeSkillMd({ name = RULE_PROVIDER_NAME, description = '', rules = [], prose = [] } = {}) {
   const ruleLines = rules.filter(rule => rule.status !== 'proposed').map(ruleToLine)
   const blocks = [
-    `# ${name === SKILL_PACKAGE_NAME || name === RULE_PROVIDER_NAME ? '写作规则' : name}`,
+    `# ${name === RULE_PROVIDER_NAME ? '写作规则' : name}`,
     description,
     ruleLines.join('\n'),
     cleanProse(prose).join('\n'),

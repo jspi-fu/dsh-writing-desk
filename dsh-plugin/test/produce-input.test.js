@@ -68,20 +68,18 @@ test('create_work:胶囊整堆立一篇作品,快照带标题,当前稿从来源
   assert.equal(work.published, undefined)
 })
 
-test('create_work:同源未开始的空作品复用,写过正文后仍独立新建;排期留给首次正文消费', () => {
+test('create_work:同源未开始的空作品复用,写过正文后仍独立新建;成稿消费排期会说明', () => {
   const state = seed()
   applyOps(state, [{ op: 'schedule_item', id: 'seed_2', scheduledAt: '2026-11-01T12:00:00.000Z' }])
   const firstResult = applyOps(state, [{ op: 'create_work', itemIds: ['seed_2'] }])
   const first = firstResult.receipts[0].target
-  assert.doesNotMatch(firstResult.receipts[0].text, /已消费/)
+  assert.match(firstResult.receipts[0].text, /已消费 1 条排期/)
   const second = applyOps(state, [{ op: 'create_work', itemIds: ['seed_2'] }]).receipts[0].target
   assert.equal(first, second, '完全未开始的同源空作品直接复用')
   assert.equal(state.works.filter(row => !row.demo).length, 1)
-  assert.ok(state.items.find(row => row.id === 'seed_2').scheduledAt, '建稿不消费排期')
+  assert.ok(!state.items.find(row => row.id === 'seed_2').scheduledAt, '排期被消费掉了')
 
-  const wrote = applyOps(state, [{ op: 'write_work', id: first, rev: 0, article: '已经写过正文' }])
-  assert.match(wrote.receipts[0].text, /已消费 1 条排期/)
-  assert.ok(!state.items.find(row => row.id === 'seed_2').scheduledAt, '首次出现正文才消费排期')
+  applyOps(state, [{ op: 'update_work', id: first, rev: 0, article: '已经写过正文' }])
   const third = applyOps(state, [{ op: 'create_work', itemIds: ['seed_2'] }]).receipts[0].target
   assert.notEqual(first, third, '写过正文的作品不会被复用覆盖')
   assert.equal(state.works.filter(row => !row.demo).length, 2)

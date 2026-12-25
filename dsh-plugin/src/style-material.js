@@ -62,7 +62,7 @@ function existingStyleLines(state) {
   return lines.length ? `\n## 现有风格与规则（避免重复）\n${lines.join('\n')}\n` : ''
 }
 
-function articleRecords(work, targets) {
+function articleRecords(work) {
   const published = publishedEntries(work)
   const entries = published.filter(entry => String(entry.snapshot?.article ?? '').trim())
   const groups = new Map()
@@ -75,28 +75,28 @@ function articleRecords(work, targets) {
   for (const entry of entries) {
     add(entry.snapshot.article, entry.legacy
       ? '遗留发布内容（目标不明）'
-      : `发布稿 · ${entry.targetId} · ${draftLabel(entry.draftId ?? entry.snapshot.draftId ?? GENERAL_DRAFT, targets)}`)
+      : `发布稿 · ${entry.targetId} · ${draftLabel(entry.draftId ?? entry.snapshot.draftId ?? GENERAL_DRAFT)}`)
   }
   for (const draftId of draftIds(work)) {
     const current = draftOf(work, draftId)
     const samePublished = entries.some(entry => String(entry.snapshot?.article ?? '').trim() === String(current?.article ?? '').trim())
     const status = samePublished ? '与发布正文相同' : entries.length ? '未发布的改动' : published.length ? '已有发布事实，缺少可比较正文' : '尚未发布'
-    add(current?.article, `${draftLabel(draftId, targets)} · 当前稿（${status}）`)
+    add(current?.article, `${draftLabel(draftId)} · 当前稿（${status}）`)
   }
   return [...groups.values()]
 }
 
-function publicationGaps(work, targets) {
+function publicationGaps(work) {
   return publishedEntries(work).filter(entry => !String(entry.snapshot?.article ?? '').trim()).map(entry => ({
     workId: work.id,
     title: workTitle(work),
     targetId: entry.targetId,
-    reason: `${entry.targetId ? draftLabel(entry.targetId, targets) : '遗留发布'}已成功，发布正文缺失`,
+    reason: `${entry.targetId ? draftLabel(entry.targetId) : '遗留发布'}已成功，发布正文缺失`,
   }))
 }
 
-function workBlock(work, reading, budget, targets) {
-  const records = articleRecords(work, targets)
+function workBlock(work, reading, budget) {
+  const records = articleRecords(work)
   const articleCap = Math.min(MAX_ARTICLE, Math.floor(budget * 0.6 / Math.max(1, records.length)))
   const transcriptCap = Math.min(MAX_TRANSCRIPT, Math.floor(budget * 0.4))
   const messages = reading.messages ?? []
@@ -105,7 +105,7 @@ function workBlock(work, reading, budget, targets) {
     `作品 ID:${work.id} · support:1`,
     `状态:${PUBLICATION_LABEL[workState(work)] ?? workState(work)}${sourceLine(work)}`,
   ]
-  for (const gap of publicationGaps(work, targets)) lines.push(`\n发布材料缺失:${gap.reason}`)
+  for (const gap of publicationGaps(work)) lines.push(`\n发布材料缺失:${gap.reason}`)
   for (const record of records) {
     lines.push(`\n### ${record.labels.join('；')}\n${record.text.slice(0, articleCap)}${record.text.length > articleCap ? `\n（正文截断，已提供前 ${articleCap} / ${record.text.length} 字。）` : ''}`)
   }
@@ -119,7 +119,6 @@ function workBlock(work, reading, budget, targets) {
 }
 
 export function buildStyleMaterial(state, works, readings = {}) {
-  const targets = { cms: state.knownSites ?? [] }
   const unique = new Map((works ?? []).filter(Boolean).map(work => [work.id, work]))
   const included = [...unique.values()].filter(work => workHasText(work) || publishedEntries(work).length)
   const budget = included.length ? Math.max(MIN_WORK_BUDGET, Math.floor(MAX_MATERIAL / included.length)) : MAX_MATERIAL
@@ -129,9 +128,9 @@ export function buildStyleMaterial(state, works, readings = {}) {
     const reading = readings[work.id] ?? {}
     const messages = Array.isArray(reading.messages) ? reading.messages : []
     entries.push({ workId: work.id, title: workTitle(work), state: workState(work), messages: messages.length, hasTranscript: Boolean(messages.length), support: 1 })
-    missing.push(...publicationGaps(work, targets))
+    missing.push(...publicationGaps(work))
     if (reading.error || !messages.length) missing.push({ workId: work.id, title: workTitle(work), reason: reading.error || '没有登记创作会话' })
-    return workBlock(work, { ...reading, messages }, budget, targets)
+    return workBlock(work, { ...reading, messages }, budget)
   })
   return { material: `${existingStyleLines(state)}<material>\n${blocks.join('\n\n---\n\n')}\n</material>`, entries, missing }
 }

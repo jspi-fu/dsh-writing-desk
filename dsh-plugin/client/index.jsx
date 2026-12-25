@@ -11,7 +11,6 @@ import { ScheduleBox } from './schedule-form.jsx'
 import { mountScheduleReminder } from './reminder.jsx'
 import { SettingsDialog } from './settings.jsx'
 import { setSessionWorkspace } from './session-link.js'
-import { produceTargetOptions, startProduce } from './produce.js'
 import { attachTakeIn } from './take-in.js'
 import { createTransferBatch, saveFileIdea, showTransferFailures, useTransferRetry } from './transfer-batch.js'
 import css from './styles.css'
@@ -26,7 +25,7 @@ const PANEL_ID = 'writing-desk'
 
 const NAV = [
   { id: 'home', label: '灵感', navKey: '灵感（导航）' },
-  { id: 'content', label: '作品', navKey: '作品（导航）' },
+  { id: 'content', label: '内容', navKey: '内容（导航）' },
   { id: 'schedule', label: '排期' },
   { id: 'style', label: '风格', navKey: '风格（导航）' },
 ]
@@ -184,15 +183,14 @@ function CaptureDialog() {
       const { completed, failures, pending } = await batch.run(rows, (row, progress) => saveFileIdea(row, progress, tags), keys)
       if (!batch.resume || getDesk().capture !== capture) return false
       const saved = new Set(completed.map(row => row.key))
-      const savedIds = completed.map(row => row.value).filter(Boolean)
       setRows(list => list.filter(row => !saved.has(row.key)))
       if (failures.length) {
         showTransferFailures(batch, failures)
-        return null
+        return false
       }
       if (saved.size) toast(t('已收下'), { undo: true })
       if (!pending.length && saved.size) setDesk({ capture: null })
-      return savedIds.length ? savedIds : null
+      return true
     } finally {
       savingFiles.current = false
       setBusy(false)
@@ -208,10 +206,10 @@ function CaptureDialog() {
     try {
       const receipt = await writeCaptureItem(op, label)
       if (getDesk().capture === capture) toast(receipt.text, { undo: true })
-      return receipt
+      return true
     } catch (err) {
       if (getDesk().capture === capture) report(err)
-      return null
+      return false
     }
   }
   const editingCategory = category ?? tab
@@ -246,21 +244,22 @@ function CaptureDialog() {
   }
   const patchRow = (key, patch) => setRows(list => list.map(row => row.key === key ? { ...row, ...patch } : row))
 
-  const persist = async () => {
-    if (busy || conflict) return null
+  const save = async (event) => {
+    event?.preventDefault?.()
+    if (busy || conflict) return
     if (editing) {
       setBusy(true)
       const fields = { title: title.trim(), body: text.trim(), tags, cover: cover ? { src: cover } : (editing.cover ? null : undefined) }
       if (category === 'link') fields.url = url.trim() || undefined
-      const receipt = await commit({ op: 'update_item', id: editing.id, ...fields }, t('改好灵感'))
+      if (await commit({ op: 'update_item', id: editing.id, ...fields }, t('改好灵感'))) close()
       setBusy(false)
-      return receipt ? editing.id : null
+      return
     }
     if (tab === 'link') {
-      if (!url.trim()) return null
+      if (!url.trim()) return
       const target = url.trim().replace(/\/+$/, '')
       const dup = items.find(row => (row.url || '').replace(/\/+$/, '') === target)
-      if (dup) { setConflict(dup); return null }
+      if (dup) { setConflict(dup); return }
       setBusy(true)
       const id = await captureUrl(url.trim(), {
         title: title.trim() || undefined,
@@ -268,46 +267,20 @@ function CaptureDialog() {
         tags,
         contentOrigin: 'user',
       })
-      if (id && getDesk().capture === capture && cover) {
-        const receipt = await commit({ op: 'update_item', id, cover: { src: cover } }, t('换封面'))
-        if (!receipt && getDesk().capture === capture) {
-          setBusy(false)
-          setDesk({ capture: { mode: 'edit', id, pendingCover: cover } })
-          return null
-        }
+      if (id && getDesk().capture === capture) {
+        if (!cover || await commit({ op: 'update_item', id, cover: { src: cover } }, t('换封面'))) close()
+        else if (getDesk().capture === capture) setDesk({ capture: { mode: 'edit', id, pendingCover: cover } })
       }
       setBusy(false)
-      return id
+      return
     }
     if (tab === 'file') return saveFiles()
     const value = text.trim()
-    if (!value) return null
+    if (!value) return
     setBusy(true)
     const auto = value.split(/[。！？\n]|[.!?](?=\s|$)/)[0].slice(0, 40)
-    const receipt = await commit({ op: 'add_item', kind: 'note', title: title.trim() || auto, body: value, tags, cover: cover ? { src: cover } : undefined, contentOrigin: 'user' }, t('记下灵感'))
+    if (await commit({ op: 'add_item', kind: 'note', title: title.trim() || auto, body: value, tags, cover: cover ? { src: cover } : undefined, contentOrigin: 'user' }, t('记下灵感'))) close()
     setBusy(false)
-    return receipt?.target ?? null
-  }
-
-  const save = async (event) => {
-    event?.preventDefault?.()
-    if (await persist()) close()
-  }
-
-  const produce = async () => {
-    if (busy || conflict) return
-    if (editing) {
-      if (dirty && !(await persist())) return
-      await startProduce({ itemIds: [editing.id] })
-      close()
-      return
-    }
-    const saved = await persist()
-    if (!saved) return
-    const ids = Array.isArray(saved) ? saved : [saved]
-    if (!ids.length) return
-    await startProduce({ itemIds: ids })
-    close()
   }
 
   const remove = async () => {
@@ -335,7 +308,6 @@ function CaptureDialog() {
 
   const tabs = [['note', t('笔记')], ['link', t('链接')], ['file', t('文件')]]
   const wide = 600
-  const produceReady = editing ? true : tab === 'file' ? rows.length > 0 : tab === 'link' ? Boolean(url.trim()) : Boolean(text.trim())
   const dirty = editing
     ? JSON.stringify([title, text, url, cover, tags]) !== JSON.stringify(baseline.current ?? [])
     : Boolean(title || text || url || cover || tags.length || rows.length)
@@ -407,6 +379,7 @@ function CaptureDialog() {
               <label htmlFor="md-item-title">{t('标题')}</label>
               <div className="md-title-line">
                 <input id="md-item-title" value={title} onChange={e => setTitle(e.target.value)} placeholder={t('留空就自动取名')} />
+                {editing ? <ScheduleBox item={editing} /> : null}
               </div>
             </div>
             {editingCategory === 'link' ? (
@@ -421,18 +394,12 @@ function CaptureDialog() {
               </label>
             )}
             <TagField value={tags} onChange={setTags} suggestions={shelf} />
-            {editing ? (
-              <div className="md-field md-schedule-setting">
-                <span>{t('排期设置')}</span>
-                <ScheduleBox item={editing} />
-              </div>
-            ) : null}
           </>
         )}
         <div className="md-form-foot">
           {editing ? <button type="button" className="md-btn is-danger" disabled={busy} onClick={remove}><Icon name="trash" size={13} />{t('删除这条灵感')}</button> : null}
           <span className="md-grow" />
-          <button type="button" className="md-btn" disabled={busy || !!conflict || !produceReady} onClick={produce}>{t('成稿')}</button>
+          <button type="button" className="md-btn" onClick={close}>{t('取消')}</button>
           <button type="submit" className="md-btn is-primary" disabled={busy || !!conflict || (tab === 'file' && !editing && !rows.length)}>
             {busy ? t('保存中…') : editing ? t('保存') : t('收下')}
           </button>
@@ -451,37 +418,6 @@ function UpdateBadge() {
     <a className="md-update" href={href} target="_blank" rel="noreferrer" data-tooltip={t('新版本 {version} 已发布，点击查看更新说明', { version: info.latest })}>
       ↑ v{info.latest}
     </a>
-  )
-}
-
-function ProducePicker() {
-  const pending = useDesk(s => s.produce)
-  const last = useDesk(s => s.produceTarget)
-  if (!pending) return null
-  const options = produceTargetOptions()
-  const preselect = options.some(row => row.id === last) ? last : options[0]?.id
-  const close = () => setDesk({ produce: null })
-  const pick = (id) => {
-    setDesk({ produce: null })
-    startProduce({ ...pending.input, targets: [id] })
-  }
-  return (
-    <Dialog title={t('选一个成稿目标')} onClose={close} width={460}>
-      <div className="md-form">
-        <div className="md-picker">
-          {options.map(row => (
-            <button type="button" key={row.id} className={`md-picker-row ${row.id === preselect ? 'is-on' : ''}`} onClick={() => pick(row.id)}>
-              <span className="md-picker-text">
-                <b>{row.label}</b>
-                <em>{row.styleName ? t('文风《{name}》', { name: row.styleName }) : t('默认文风')}</em>
-              </span>
-              <span className="md-picker-mark">{row.id === preselect ? <Icon name="check" size={12} /> : null}</span>
-            </button>
-          ))}
-        </div>
-        <p className="md-muted">{t('选中后打开创作会话，请求会放进输入框，不会自动发送。')}</p>
-      </div>
-    </Dialog>
   )
 }
 
@@ -575,7 +511,6 @@ function Desk() {
         {ready ? <CapsuleView /> : null}
         {ready ? <CapsuleAdd /> : null}
         {ready ? <SettingsDialog /> : null}
-        {ready ? <ProducePicker /> : null}
         <WorkEditor />
         <Menu />
         <Toast />
@@ -652,15 +587,7 @@ function mountWorkspace(ctx) {
         const rows = inner.get?.('workspaces')?.list?.getSnapshot?.()?.items
         return rows?.find(row => row.sessionIds?.includes(sessionId))?.workspaceId
       }
-      const getActiveWorkspaceId = () => {
-        try {
-          const sessionId = JSON.parse(localStorage.getItem('dsh.sessions.current') ?? 'null')?.sessionId
-          return sessionId ? getWorkspaceId(sessionId) : null
-        } catch {
-          return null
-        }
-      }
-      return setSessionWorkspace(workspace, getWorkspaceId, getActiveWorkspaceId)
+      return setSessionWorkspace(workspace, getWorkspaceId)
     }, '@jspi-fu/dsh-writing-desk: session workspace')
   }
   try {

@@ -1,10 +1,9 @@
 import React from 'react'
-import { dispatchOps, openItem, setDesk, toggleSelect } from './desk.js'
+import { createWork, dispatchOps, openItem, openWork, setDesk, toggleSelect } from './desk.js'
 import { t } from './i18n.js'
 import { Icon, openMenuAt } from './ui.jsx'
 import { absoluteUrl, categoryOf, coverOf, fileExtOf, fileOf, fileNameOf, itemIcon } from './util.js'
 import { addReferenceToCurrentSession, copyReferenceForAI, endRefDrag, startRefDrag } from './session-link.js'
-import { startProduce } from './produce.js'
 
 const CATEGORY_WORD = { note: '笔记', link: '链接', file: '文件' }
 
@@ -100,14 +99,15 @@ export function Card({ item: raw, selected = false, compact = false, bare = fals
   const compose = async (event) => {
     event.preventDefault()
     event.stopPropagation()
-    await startProduce({ itemIds: [raw.id] })
+    const workId = await createWork({ itemIds: [raw.id] })
+    if (workId) openWork(workId)
   }
   const more = (event) => {
     event.preventDefault()
     event.stopPropagation()
     openMenuAt(event, [
-      { label: t('放进当前对话'), icon: 'link', onSelect: () => addReferenceToCurrentSession({ itemIds: [raw.id] }) },
-      { label: t('复制素材文本'), icon: 'copy', onSelect: () => copyReferenceForAI({ itemIds: [raw.id] }) },
+      { label: t('复制给 AI'), icon: 'copy', onSelect: () => copyReferenceForAI({ itemIds: [raw.id] }) },
+      { label: t('添加到当前会话'), icon: 'link', onSelect: () => addReferenceToCurrentSession({ itemIds: [raw.id] }) },
     ])
   }
   const open = (event) => {

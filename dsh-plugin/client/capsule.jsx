@@ -1,8 +1,7 @@
 import React from 'react'
 import { Card } from './card.jsx'
-import { addCapsuleMembers, closeCapsule, dispatchOps, EMPTY_LIST, openCapsule, openItem, setDesk, toggleSelect, useDesk } from './desk.js'
+import { addCapsuleMembers, closeCapsule, createWork, dispatchOps, EMPTY_LIST, openCapsule, openItem, openWork, setDesk, toggleSelect, useDesk } from './desk.js'
 import { addReferenceToCurrentSession, copyReferenceForAI, endRefDrag, overDock, startRefDrag } from './session-link.js'
-import { startProduce } from './produce.js'
 import { t } from './i18n.js'
 import { Dialog, Icon, openMenuAt, useEscapeLayer } from './ui.jsx'
 import { takeInFiles } from './take-in.js'
@@ -57,7 +56,8 @@ export function CapsuleCard({ capsule, members, selected = false, compact = fals
   const compose = async (event) => {
     event.preventDefault()
     event.stopPropagation()
-    await startProduce({ capsuleIds: [capsule.id] })
+    const workId = await createWork({ capsuleIds: [capsule.id] })
+    if (workId) openWork(workId)
   }
   const carries = (event) => Array.from(event.dataTransfer?.types ?? []).includes('application/x-writing-desk-items') || dragHasFiles(event)
   const dragOver = (event) => {
@@ -101,8 +101,8 @@ export function CapsuleCard({ capsule, members, selected = false, compact = fals
     event.preventDefault()
     event.stopPropagation()
     openMenuAt(event, [
-      { label: t('放进当前对话'), icon: 'link', onSelect: () => addReferenceToCurrentSession({ capsuleIds: [capsule.id] }) },
-      { label: t('复制素材文本'), icon: 'copy', onSelect: () => copyReferenceForAI({ capsuleIds: [capsule.id] }) },
+      { label: t('复制给 AI'), icon: 'copy', onSelect: () => copyReferenceForAI({ capsuleIds: [capsule.id] }) },
+      { label: t('添加到当前会话'), icon: 'link', onSelect: () => addReferenceToCurrentSession({ capsuleIds: [capsule.id] }) },
       { label: t('添加灵感'), icon: 'plus', onSelect: () => setDesk({ capsuleAdd: capsule.id }) },
     ])
   }
