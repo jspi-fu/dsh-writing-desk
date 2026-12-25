@@ -33,8 +33,9 @@ test('横幅固定左下角,8 秒收敛,稍后与撤销只走本地临时状态'
   assert.match(jsx, /const title = alert\?\.capsule\?\.name \|\| alert\?\.item\?\.title/, '新提醒标题不能借用上一条撤销记录')
   assert.doesNotMatch(jsx, /const title = undoAck/)
   assert.match(jsx, /className=\{`md-reminder is-undo/)
-  assert.match(jsx, /if \(alert\.capsule\) openCapsule\(alert\.capsule\.id\)/, '胶囊提醒直接打开胶囊浮层')
-  assert.match(jsx, /else openItem\(alert\.item\.id\)/, '单条提醒直接打开编辑卡片')
+  assert.ok(jsx.includes('startProduce({ ...input, targets })'), '去处理直接进入成稿流程并预选排期平台')
+  assert.ok(jsx.includes('alert.capsule ? alert.members : [alert.item]'), '排期平台按胶囊成员或单条灵感组输入')
+  assert.ok(jsx.includes('alert.capsule ? { capsuleIds: [alert.capsule.id] } : { itemIds: [alert.item.id] }'), '胶囊整组成稿、单条按灵感成稿')
   assert.match(jsx, /className="md-reminder-close"[^>]*onClick=\{ack\}/, '叉号与知道了执行同一确认动作')
 })
 

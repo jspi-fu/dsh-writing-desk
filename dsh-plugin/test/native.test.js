@@ -573,7 +573,7 @@ test('投递目标快照:写 targets.json,只留白名单字段', async () => {
   assert.equal(JSON.stringify(snapshot).includes('secret'), false)
 })
 
-test('投递目标快照:坏 id 与未知 CMS 类型被丢弃', async () => {
+test('投递目标快照:坏 id 被丢弃，非 CMS 行不进 cms', async () => {
   const core = newCore()
   await core.handlers.targets({
     platforms: [{ id: '../etc/passwd', name: 'bad' }],

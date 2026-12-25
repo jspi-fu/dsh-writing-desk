@@ -39,8 +39,17 @@ export function isDispatchTarget(id, targets) {
   return Array.isArray(targets?.cms) && targets.cms.some(site => site.id === id)
 }
 
-export function isKnownDraftTarget(id, targets) {
-  return isDispatchTarget(id, targets)
+export function isKnownDraftTarget(id, targets, knownSites = []) {
+  if (isDispatchTarget(id, targets)) return true
+  return Array.isArray(knownSites) && knownSites.some(site => site?.id === id)
+}
+
+export function isWritableDraftTarget(id, targets) {
+  if (!isStaticDispatchTarget(id) && !(Array.isArray(targets?.cms) && targets.cms.some(site => site.id === id))) return false
+  if (!targets) return isStaticDispatchTarget(id)
+  if (Array.isArray(targets?.hidden) && targets.hidden.includes(id)) return false
+  if (Array.isArray(targets.platforms) && targets.platforms.some(row => row.id === id && row.authenticated === true)) return true
+  return Array.isArray(targets.cms) && targets.cms.some(site => site.id === id && site.connected === true)
 }
 
 export function targetLabel(id, targets) {

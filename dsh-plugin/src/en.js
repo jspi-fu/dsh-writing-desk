@@ -46,6 +46,7 @@ export const EN = {
   '每批最多投递 {n} 个目标': 'A submission can include at most {n} targets',
   '至少选一个可投递的平台': 'Pick at least one dispatchable platform',
   '未知的发布目标：{id}': 'Unknown publish target: {id}',
+  '目标未登录或未连接，不能新建平台稿：{id}': 'The target is signed out or disconnected; cannot create a platform draft: {id}',
 
   导出发布包: 'Export publish pack',
   '《{title}》已发布': '"{title}" marked as published',
@@ -90,6 +91,7 @@ export const EN = {
   清除站点图标: 'Cleared site icon',
   '这些平台已绑定在《{names}》上；确认改绑后再保存': 'These platforms are bound to "{names}"; confirm the rebind before saving',
   '平台「{platform}」同时绑定在《{a}》和《{b}》上；请先解除一张': 'Platform "{platform}" is bound to both "{a}" and "{b}"; unbind one first',
+  '默认文风已改为《{name}》，只影响通用稿与未绑定平台': 'The default style is now "{name}". It only affects the general draft and unbound platforms.',
  不再使用特定风格: 'No longer using a specific style',
   '之后按「{name}」的风格写': 'Writing in the "{name}" style from now on',
   'Skill 需要名字和规则': 'A writing rule needs a name and a rule',

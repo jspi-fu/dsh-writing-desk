@@ -35,14 +35,15 @@ test('旧稿件缺省 tags/digest 不把空值当改动', () => {
 })
 
 test('新建平台稿只接受当前目标快照里的 ID', () => {
-  const targets = { platforms: [{ id: 'weixin', name: '公众号' }], cms: [], hidden: [] }
+  const targets = { platforms: [{ id: 'weixin', name: '公众号', authenticated: true }], cms: [], hidden: [] }
   const { state, work } = stateWithWork()
   const rejected = run(state, { op: 'create_work_variant', id: work.id, draftId: 'custom-site', sourceRev: 0 }, { targets })
   assert.deepEqual(rejected.errors, ['未知的发布目标：custom-site'])
   assert.deepEqual(work.variants, {})
   const accepted = run(state, { op: 'create_work_variant', id: work.id, draftId: 'weixin', sourceRev: 0 }, { targets })
   assert.deepEqual(accepted.errors, [])
-  assert.equal(work.variants.weixin.current.article, '正文')
+  assert.equal(work.variants.weixin.current.article, undefined)
+  assert.equal(work.variants.weixin.source.draftId, 'general')
   const rejectedWrite = run(state, { op: 'write_work', id: work.id, draftId: 'custom-site', rev: 0, article: '不应写入' }, { targets })
   assert.deepEqual(rejectedWrite.errors, ['未知的发布目标：custom-site'])
 })

@@ -1,20 +1,25 @@
 import { currentLang, platformName, tr } from './i18n.js'
 import { KINDS, reduce, STATUS_LABEL, STATUSES } from './state.js'
 import { BRIDGE_ADAPTERS, MAX_DISPATCH_TARGETS, PLATFORMS } from './platforms.js'
+import { isKnownDraftTarget, isWritableDraftTarget } from './targets.js'
 import { DEFAULT_STYLE_ID } from './style-presets.js'
 import { isHttpUrl } from './url.js'
 import { resolveProduceInput } from './produce-input.js'
-import { CONTENT_FIELDS, CURRENT_FIELDS, GENERAL_DRAFT, contentValue, currentSnapshot, draftOf, isUntouchedEmptyWork, makeWork, normalizeTags, workOfId, workTitle } from './work.js'
-import { isKnownDraftTarget } from './targets.js'
+import { styleForPlatform } from './style.js'
+import { CONTENT_FIELDS, CURRENT_FIELDS, GENERAL_DRAFT, contentValue, currentSnapshot, draftOf, isUntouchedEmptyWork, makeWork, workHasText, workOfId, workTitle } from './work.js'
 import { normalizeCrops } from '../client/cover-crop.js'
 
 function statusLabel(status) {
   return tr(STATUS_LABEL[status] ?? String(status))
 }
 
+function targetName(id) {
+  return platformName(BRIDGE_ADAPTERS[id] ?? id)
+}
+
 const ITEM_FIELDS = {
   title: 'text', body: 'longtext', kind: 'kind', url: 'url', source: 'text', tags: 'list', status: 'status', angleId: 'id',
-  personaIds: 'list', parentId: 'id', rel: 'text', scheduledAt: 'date', platform: 'platform', pinned: 'bool', media: 'media', cover: 'media', score: 'num',
+  personaIds: 'list', parentId: 'id', rel: 'text', scheduledAt: 'date', platform: 'target', pinned: 'bool', media: 'media', cover: 'media', score: 'num',
   contentOrigin: 'origin',
   reminder: 'bool', remindedAt: 'date',
   via: 'text',
@@ -44,10 +49,14 @@ function coerce(type, value) {
     case 'status': return STATUSES.includes(value) ? value : undefined
     case 'origin': return value === null || value === 'user' || value === 'ai' ? value : undefined
     case 'platform': return value === null || PLATFORMS.includes(value) ? value : undefined
+    case 'target': return value === null || (typeof value === 'string' && /^[\w-]{1,80}$/.test(value)) ? value : undefined
     case 'stylePlatforms': return Array.isArray(value)
       ? [...new Set(value.filter(id => typeof id === 'string' && /^[\w-]{1,80}$/.test(id)).map(id => id.trim()))].slice(0, 80)
       : undefined
     case 'list': return Array.isArray(value) ? value.filter(v => typeof v === 'string').slice(0, 24) : undefined
+    case 'tags': return Array.isArray(value)
+      ? [...new Set(value.filter(v => typeof v === 'string' && v.trim()).map(v => v.trim().slice(0, 48)))].slice(0, 24)
+      : undefined
     case 'ids': return Array.isArray(value) ? value.filter(v => typeof v === 'string').slice(0, 200) : undefined
     case 'bool': return typeof value === 'boolean' ? value : undefined
     case 'num': return Number.isFinite(value) ? value : undefined
@@ -171,14 +180,28 @@ function findWork(state, id) {
   return work
 }
 
+function assertKnownDraftTarget(state, draftId, context) {
+  if (!draftId || draftId === GENERAL_DRAFT) return
+  if (!isKnownDraftTarget(draftId, context?.targets, state.knownSites)) {
+    throw new Error(tr('未知的发布目标：{id}', { id: draftId }))
+  }
+}
+
+function assertWritableDraftTarget(draftId, context) {
+  if (!context?.targets) return
+  if (!isWritableDraftTarget(draftId, context.targets)) {
+    throw new Error(tr('目标未登录或未连接，不能新建平台稿：{id}', { id: draftId }))
+  }
+}
+
 function workCurrentFields(op) {
   const fields = {}
   if (typeof op.title === 'string') fields.title = op.title.slice(0, 200)
   if (typeof op.coverText === 'string') fields.coverText = op.coverText.slice(0, 40)
   if (typeof op.digest === 'string') fields.digest = op.digest.slice(0, 120)
   if (op.tags !== undefined) {
-    const tags = normalizeTags(op.tags)
-    if (Array.isArray(op.tags)) fields.tags = tags
+    const tags = coerce('tags', op.tags)
+    if (tags !== undefined) fields.tags = tags
   }
   if (typeof op.themeId === 'string') fields.themeId = op.themeId.slice(0, 40)
   if (typeof op.article === 'string') fields.article = op.article.slice(0, 200000)
@@ -238,12 +261,7 @@ function stampCurrent(work, draftId, fields, now) {
   work.updatedAt = now
 }
 
-function assertKnownDraftTarget(draftId, { targets = null } = {}) {
-  if (!draftId || draftId === GENERAL_DRAFT) return
-  if (!isKnownDraftTarget(draftId, targets)) throw new Error(tr('未知的发布目标：{id}', { id: draftId }))
-}
-
-function writeCurrent(state, op, now, receipt, { throwOnEmpty = false } = {}) {
+function writeCurrent(state, op, now, receipt, { throwOnEmpty = false, recordStyle = false } = {}) {
   const work = findWork(state, op.id ?? op.workId)
   const draftId = op.draftId ?? GENERAL_DRAFT
   findDraft(work, draftId)
@@ -253,6 +271,8 @@ function writeCurrent(state, op, now, receipt, { throwOnEmpty = false } = {}) {
     return null
   }
   assertWorkRev(work, op)
+  const hadText = workHasText(work)
+  const writesContent = CONTENT_FIELDS.some(field => Object.hasOwn(fields, field))
   let source
   const hasSourceDraftId = op.sourceDraftId !== undefined
   const hasSourceRev = op.sourceRev !== undefined
@@ -266,8 +286,16 @@ function writeCurrent(state, op, now, receipt, { throwOnEmpty = false } = {}) {
     if (source.rev !== op.sourceRev) throw Object.assign(new Error(tr('来源稿在别处更新过，请重新读取后再写回')), { status: 409, rev: source.rev, draftId: sourceDraftId })
   }
   stampCurrent(work, draftId, fields, now)
+  if (recordStyle && draftId !== GENERAL_DRAFT && writesContent) {
+    const style = styleForPlatform(state, draftId)
+    if (style) work.variants[draftId].style = { id: style.id, name: style.name }
+  }
   if (source) work.variants[draftId].source = { draftId: op.sourceDraftId || GENERAL_DRAFT, contentRev: source.contentRev ?? 0 }
-  return { text: receipt(short(workTitle(work))), target: work.id, kind: 'work', draftId }
+  const scheduleConsumed = !hadText && workHasText(work)
+    ? consumeSchedule(state, work.sourceItemIds ?? [], work.sourceCapsuleIds ?? [], now)
+    : 0
+  const text = receipt(short(workTitle(work))) + (scheduleConsumed ? tr('；已消费 {n} 条排期', { n: scheduleConsumed }) : '')
+  return { text, target: work.id, kind: 'work', draftId, scheduleConsumed }
 }
 
 function consumeSchedule(state, sourceIds, capsuleIds, now) {
@@ -416,7 +444,7 @@ const handlers = {
     const item = findById(state.items, op.id)
     const when = coerce('date', op.scheduledAt)
     if (when === undefined) throw new Error(tr('排期时间无效'))
-    const platform = coerce('platform', op.platform)
+    const platform = coerce('target', op.platform)
     const reminder = coerce('bool', op.reminder)
     const { capsule, rows } = capsuleRows(state, item)
     for (const row of rows) {
@@ -427,11 +455,11 @@ const handlers = {
     }
     if (capsule) {
       const text = when
-        ? tr('把胶囊《{name}》排到 {when}', { name: capsule.name, when: fmtWhen(when) }) + (platform ? ` · ${platformName(platform)}` : '')
+        ? tr('把胶囊《{name}》排到 {when}', { name: capsule.name, when: fmtWhen(when) }) + (platform ? ` · ${targetName(platform)}` : '')
         : tr('取消胶囊《{name}》的排期', { name: capsule.name })
       return { text, target: capsule.id, kind: 'capsule' }
     }
-    return { text: when ? tr('把《{title}》排到 {when}', { title: short(item.title), when: fmtWhen(when) }) + (item.platform ? ` · ${platformName(item.platform)}` : '') : tr('取消《{title}》的排期', { title: short(item.title) }), target: item.id, kind: 'item' }
+    return { text: when ? tr('把《{title}》排到 {when}', { title: short(item.title), when: fmtWhen(when) }) + (item.platform ? ` · ${targetName(item.platform)}` : '') : tr('取消《{title}》的排期', { title: short(item.title) }), target: item.id, kind: 'item' }
   },
   ack_reminder(state, op, now) {
     const item = findById(state.items, op.id)
@@ -495,19 +523,20 @@ const handlers = {
     work.archivedAt = now
     return { text: tr('归档作品《{title}》', { title: short(workTitle(work)) }), target: work.id, kind: 'work' }
   },
-  update_work(state, op, now, context = {}) {
-    assertKnownDraftTarget(op.draftId, context)
+  update_work(state, op, now, context) {
+    assertKnownDraftTarget(state, op.draftId, context)
     return writeCurrent(state, op, now, title => tr('修改《{title}》', { title }))
   },
-  write_work(state, op, now, context = {}) {
-    assertKnownDraftTarget(op.draftId, context)
-    return writeCurrent(state, op, now, title => tr('会话写回了《{title}》', { title }), { throwOnEmpty: true })
+  write_work(state, op, now, context) {
+    assertKnownDraftTarget(state, op.draftId, context)
+    return writeCurrent(state, op, now, title => tr('会话写回了《{title}》', { title }), { throwOnEmpty: true, recordStyle: true })
   },
-  create_work_variant(state, op, now, { targets = null } = {}) {
+  create_work_variant(state, op, now, context) {
     const work = findWork(state, op.id ?? op.workId)
     const draftId = typeof op.draftId === 'string' ? op.draftId.trim() : ''
     if (!/^[\w-]{1,80}$/.test(draftId) || draftId === GENERAL_DRAFT || ['__proto__', 'constructor', 'prototype'].includes(draftId)) throw new Error(tr('平台稿需要有效的稿件 ID'))
-    assertKnownDraftTarget(draftId, { targets })
+    assertKnownDraftTarget(state, draftId, context)
+    assertWritableDraftTarget(draftId, context)
     if (Object.hasOwn(work.variants ?? {}, draftId)) throw new Error(tr('这份平台稿已经存在：{id}', { id: draftId }))
     const sourceDraftId = op.sourceDraftId ?? GENERAL_DRAFT
     const source = findDraft(work, sourceDraftId)
@@ -516,7 +545,6 @@ const handlers = {
       throw Object.assign(new Error(tr('来源稿在别处更新过，请重新读取后创建平台稿')), { status: 409, rev: source.rev ?? 0, draftId: sourceDraftId })
     }
     const current = { rev: 0, contentRev: 0 }
-    for (const field of CONTENT_FIELDS) if (source[field] !== undefined) current[field] = clone(source[field])
     work.variants = {
       ...(work.variants ?? {}),
       [draftId]: { current, sessionIds: [], source: { draftId: sourceDraftId, contentRev: source.contentRev ?? 0 }, createdAt: now, updatedAt: now },
@@ -566,9 +594,8 @@ const handlers = {
     if (asked) {
       const reusable = (state.works ?? []).find(work => isUntouchedEmptyWork(work, sourceIds, capsuleIds))
       if (reusable) {
-        const consumed = consumeSchedule(state, sourceIds, capsuleIds, now)
         const text = tr('继续编辑《{title}》', { title: short(workTitle(reusable) || tr('新作品')) })
-        return { text: text + (consumed ? tr('；已消费 {n} 条排期', { n: consumed }) : ''), target: reusable.id, kind: 'work' }
+        return { text, target: reusable.id, kind: 'work' }
       }
     }
     const first = state.items.find(row => row.id === sourceIds[0])
@@ -584,9 +611,8 @@ const handlers = {
       createdAt: now,
     })
     state.works = [work, ...(state.works ?? [])]
-    const consumed = consumeSchedule(state, sourceIds, capsuleIds, now)
     const text = tr('开始成稿《{title}》', { title: short(workTitle(work) || tr('新作品')) })
-    return { text: text + (consumed ? tr('；已消费 {n} 条排期', { n: consumed }) : ''), target: work.id, kind: 'work' }
+    return { text, target: work.id, kind: 'work' }
   },
   rename_tag(state, op) {
     const from = String(op.from ?? '').trim()
@@ -726,7 +752,7 @@ const handlers = {
     }
     const style = findById(state.styles ?? [], op.id)
     state.activeStyleId = style.id
-    return { text: tr('之后按「{name}」的风格写', { name: style.name }) }
+    return { text: tr('默认文风已改为《{name}》，只影响通用稿与未绑定平台', { name: style.name }) }
   },
   add_skill(state, op, now) {
     const skill = { id: newId('s'), name: '', rule: '', status: 'proposed', origin: 'manual', observation: '', evidence: '', support: 0, createdAt: now, ...pick(SKILL_FIELDS, op) }

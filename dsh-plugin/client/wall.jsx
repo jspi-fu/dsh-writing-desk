@@ -1,8 +1,8 @@
 import React from 'react'
 import { Card, openCapture } from './card.jsx'
 import { CapsuleCard } from './capsule.jsx'
-import { clearSelection, createWork, dispatchOps, EMPTY_LIST, openCapsule, openItem, openWork, setDesk, useDesk } from './desk.js'
-import { addReferenceToCurrentSession, copyReferenceForAI } from './session-link.js'
+import { clearSelection, dispatchOps, EMPTY_LIST, openCapsule, openItem, setDesk, useDesk } from './desk.js'
+import { startProduce } from './produce.js'
 import { t } from './i18n.js'
 import { Icon, IconButton, Dialog, openMenuAt, useEscapeLayer } from './ui.jsx'
 import { entryTagShelf } from './tags.js'
@@ -141,8 +141,7 @@ function ThumbRail({ entries, cuts, onOpen, total }) {
                       aria-label={t('用《{title}》进入创作', { title: entry.title })}
                       data-tooltip={t('成稿')}
                       onClick={async () => {
-                        const workId = await createWork(entry.type === 'capsule' ? { capsuleIds: [entry.id] } : { itemIds: [entry.id] })
-                        if (workId) openWork(workId)
+                        await startProduce(entry.type === 'capsule' ? { capsuleIds: [entry.id] } : { itemIds: [entry.id] })
                       }}
                     >
                       <Icon name="plus" size={11} />
@@ -231,12 +230,12 @@ function SelectionBar({ selection, allItems, allCapsules }) {
   const pickedItems = selection.items
   const pickedCapsules = selection.capsules
   const count = pickedItems.length + pickedCapsules.length
-  const selectAll = () => setDesk({ selection: { items: allItems, capsules: allCapsules } })
-  const toChat = () => addReferenceToCurrentSession({ itemIds: pickedItems, capsuleIds: pickedCapsules })
-  const toCopy = () => copyReferenceForAI({ itemIds: pickedItems, capsuleIds: pickedCapsules })
+  const total = allItems.length + allCapsules.length
+  const allPicked = count === total
+  const toggleAll = () => setDesk({ selection: allPicked ? null : { items: allItems, capsules: allCapsules } })
   const toCreate = async () => {
-    const workId = await createWork({ itemIds: pickedItems, capsuleIds: pickedCapsules })
-    if (workId) { clearSelection(); openWork(workId) }
+    const started = await startProduce({ itemIds: pickedItems, capsuleIds: pickedCapsules })
+    if (started) clearSelection()
   }
   const merge = () => dispatchOps([{ op: 'add_capsule', itemIds: pickedItems }], { label: t('合成胶囊') }).then(() => clearSelection())
   const confirmRemove = async () => {
@@ -250,20 +249,20 @@ function SelectionBar({ selection, allItems, allCapsules }) {
   }
   if (!count) return null
   const onlyCapsules = pickedCapsules.length > 0 && !pickedItems.length
+  const removeLabel = t('删除 {n} 项', { n: count })
   return (
     <>
       <div className="md-selectbar" role="toolbar" aria-label={t('已选灵感')}>
-        <span className="md-selectbar-count">{t('已选 {n} 项', { n: count })}</span>
-        <button type="button" className="md-selectbar-btn" onClick={selectAll} aria-label={t('全选')}><Icon name="check" size={13} /><span className="md-selectbar-label">{t('全选')}</span></button>
+        <button type="button" className="md-selectbar-btn md-selectbar-count" onClick={toggleAll} aria-label={allPicked ? t('取消选择') : t('全选')} aria-pressed={allPicked}>
+          {t('已选 {n} 项', { n: count })}
+        </button>
         <span className="md-selectbar-sep" />
-        <button type="button" className="md-selectbar-btn" onClick={toChat} aria-label={t('添加到当前会话')}><Icon name="link" size={13} /><span className="md-selectbar-label">{t('添加到当前会话')}</span></button>
-        <button type="button" className="md-selectbar-btn" onClick={toCopy} aria-label={t('复制给 AI')}><Icon name="copy" size={13} /><span className="md-selectbar-label">{t('复制给 AI')}</span></button>
         <button type="button" className="md-selectbar-btn is-primary" onClick={toCreate} aria-label={t('成稿')}><Icon name="bolt" size={13} /><span className="md-selectbar-label">{t('成稿')}</span></button>
         {pickedItems.length > 1 && !pickedCapsules.length ? <button type="button" className="md-selectbar-btn" onClick={merge} aria-label={t('合成胶囊')}><Icon name="scatter" size={13} /><span className="md-selectbar-label">{t('合成胶囊')}</span></button> : null}
-        <button type="button" className="md-selectbar-btn" onClick={clearSelection} aria-label={t('取消')}><Icon name="close" size={13} /><span className="md-selectbar-label">{t('取消')}</span></button>
+        <button type="button" className="md-selectbar-btn" onClick={clearSelection} aria-label={t('取消')} data-tooltip={t('取消')}><Icon name="close" size={13} /></button>
         <span className="md-grow" />
         <span className="md-selectbar-sep" />
-        <button type="button" className="md-selectbar-btn is-danger md-selectbar-danger" onClick={() => setConfirming(true)} aria-label={onlyCapsules ? t('解散') : t('删除')}><Icon name="trash" size={13} /><span className="md-selectbar-label">{onlyCapsules ? t('解散') : t('删除')}</span></button>
+        <button type="button" className="md-selectbar-btn is-danger md-selectbar-danger" onClick={() => setConfirming(true)} aria-label={removeLabel}><Icon name="trash" size={13} /><span className="md-selectbar-label">{removeLabel}</span></button>
       </div>
       {confirming ? (
         <Dialog title={onlyCapsules ? t('解散 {n} 张胶囊？', { n: pickedCapsules.length }) : t('删除 {n} 项？', { n: count })} onClose={() => setConfirming(false)}>

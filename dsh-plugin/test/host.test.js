@@ -312,6 +312,20 @@ test('排期：排上日历是大纲/待发布，取消排期退回灵感/草稿
   assert.match(state.items.find(row => row.id === media.target).title, /的图片$/)
 })
 
+test('排期平台存标准 ID，回执显示适配器中文名', () => {
+  const state = seed()
+  const [scheduled] = applyOps(state, [{ op: 'schedule_item', id: 'seed_1', scheduledAt: '2026-12-01T12:00:00Z', platform: 'weixin' }]).receipts
+  const row = state.items.find(entry => entry.id === 'seed_1')
+  assert.equal(row.platform, 'weixin')
+  assert.match(scheduled.text, /· 公众号$/)
+  applyOps(state, [{ op: 'schedule_item', id: 'seed_1', scheduledAt: null, platform: '公众号' }])
+  assert.equal(row.platform, 'weixin', '旧中文名不再作为新输入落库')
+  applyOps(state, [{ op: 'schedule_item', id: 'seed_1', scheduledAt: null, platform: 'bad id' }])
+  assert.equal(row.platform, 'weixin', '不安全的目标 ID 被忽略')
+  applyOps(state, [{ op: 'schedule_item', id: 'seed_1', scheduledAt: null, platform: null }])
+  assert.equal(row.platform, null)
+})
+
 
 test('撤销只撤回那一步：之后生成的成稿和画好的图不受影响', async () => {
   const { Store, revertChange } = await import('../src/store.js')

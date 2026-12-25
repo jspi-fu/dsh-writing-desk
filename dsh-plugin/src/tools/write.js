@@ -1,6 +1,6 @@
 import { applyOps } from '../ops.js'
 import { BRIDGE_ADAPTERS } from '../platforms.js'
-import { readDispatchTargets } from '../targets.js'
+import { isKnownDraftTarget, readDispatchTargets } from '../targets.js'
 import { draftOf, GENERAL_DRAFT, workOfId } from '../work.js'
 import { invalid } from './shared.js'
 
@@ -47,9 +47,10 @@ export function writeTool(desk) {
           draftId: { type: 'string' },
           rev: { type: 'number' },
           contentRev: { type: 'number' },
+          scheduleConsumed: { type: 'number' },
           receipt: { type: 'string' },
         },
-        required: ['written', 'created', 'workId', 'draftId', 'rev', 'contentRev'],
+        required: ['written', 'created', 'workId', 'draftId', 'rev', 'contentRev', 'scheduleConsumed'],
         additionalProperties: false,
       },
       render(_args, value) {
@@ -62,6 +63,11 @@ export function writeTool(desk) {
       if (args.draftId !== undefined && (typeof args.draftId !== 'string' || !args.draftId.trim())) throw invalid('draftId 必须是非空字符串')
       const draftId = args.draftId ?? GENERAL_DRAFT
       const create = args.create === true
+      const targets = await readDispatchTargets()
+      const state = await desk.store.read()
+      if (draftId !== GENERAL_DRAFT && !isKnownDraftTarget(draftId, targets, state.knownSites)) {
+        throw invalid(`目标 ID 不属于内置适配器或当前连接：${draftId}`)
+      }
       const hasField = WRITE_FIELDS.some(key => args[key] !== undefined)
       const hasSourceDraftId = args.sourceDraftId !== undefined
       const hasSourceRev = args.sourceRev !== undefined
@@ -79,7 +85,6 @@ export function writeTool(desk) {
           throw invalid('需要有效的 rev。请先用 writing_desk_read 读取所选 draftId，带上返回的 rev 写回。')
         }
       }
-      const targets = await readDispatchTargets()
       return desk.store.mutate('会话写回', draft => {
         const ops = []
         if (create) ops.push({ op: 'create_work_variant', id: args.workId, draftId, sourceDraftId: args.sourceDraftId ?? GENERAL_DRAFT, sourceRev: args.sourceRev })
@@ -94,14 +99,17 @@ export function writeTool(desk) {
           ops.push(op)
         }
         let receipt
+        let scheduleConsumed = 0
         for (const op of ops) {
           const { receipts, errors, conflicts } = applyOps(draft, [op], { targets })
           if (conflicts.length) throw Object.assign(new Error(`${conflicts[0].message}。请重新用 writing_desk_read 读取并核对人工修改。`), { status: 409, rev: conflicts[0].rev })
           if (errors.length) throw new Error(errors[0])
-          receipt = receipts[0]?.text ?? receipt
+          const row = receipts[0]
+          receipt = row?.text ?? receipt
+          if (typeof row?.scheduleConsumed === 'number') scheduleConsumed = row.scheduleConsumed
         }
         const current = draftOf(workOfId(draft, args.workId), draftId)
-        return { written: true, created: create, workId: args.workId, draftId, rev: current.rev ?? 0, contentRev: current.contentRev ?? 0, ...(receipt ? { receipt } : {}) }
+        return { written: true, created: create, workId: args.workId, draftId, rev: current.rev ?? 0, contentRev: current.contentRev ?? 0, scheduleConsumed, ...(receipt ? { receipt } : {}) }
       })
     },
   }

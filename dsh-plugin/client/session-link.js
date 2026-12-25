@@ -13,9 +13,11 @@ let dockRect = null
 let workspace = null
 let navigation = 0
 let pending = null
+let lastSessionId = null
 
 export function setComposer(handle) {
   composer = handle
+  if (handle?.sessionId) lastSessionId = handle.sessionId
   if (pending && handle?.sessionId === pending.sessionId) retryPending(pending)
   return () => {
     if (composer === handle) composer = null
@@ -34,10 +36,13 @@ export function overDock(x, y) {
   return Boolean(rect) && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
 }
 
-export function setSessionWorkspace(service, getWorkspaceId) {
+export function setSessionWorkspace(service, getWorkspaceId, getActiveWorkspaceId = null) {
   cancelHandoff()
-  const registration = service ? { service, getWorkspaceId } : null
+  const registration = service ? { service, getWorkspaceId, getActiveWorkspaceId } : null
   workspace = registration
+  if (!registration) {
+    lastSessionId = null
+  }
   return () => {
     if (workspace !== registration) return
     workspace = null
@@ -87,13 +92,75 @@ export function referenceEntries(input) {
   return { items, capsules: capsules.map(c => ({ kind: 'capsule', id: c.id, name: c.name, count: c.itemIds.length })), sourceIds }
 }
 
+function normalizeDraftIds(value) {
+  const list = Array.isArray(value) ? value : typeof value === 'string' ? [value] : []
+  return [...new Set(list.filter(id => typeof id === 'string' && id && id !== '__proto__'))]
+}
+
+export function targetStyleName(draftId) {
+  const state = getDesk().state ?? {}
+  const styles = Array.isArray(state.styles) ? state.styles : []
+  const bound = draftId && draftId !== GENERAL_DRAFT ? styles.find(row => (row.platforms ?? []).includes(draftId)) : null
+  return (bound ?? styles.find(row => row.id === state.activeStyleId) ?? styles[0])?.name ?? ''
+}
+
+function draftLabelText(draftId) {
+  return t(draftLabel(draftId, labelTargets()))
+}
+
+function styleNameOf(draftId) {
+  return targetStyleName(draftId) || t('默认文风')
+}
+
+function produceLine(draftId) {
+  const label = draftLabelText(draftId)
+  const style = styleNameOf(draftId)
+  return draftId === GENERAL_DRAFT
+    ? t('用《{style}》文风写一篇通用稿，写回「通用稿」（draftId=general）。', { style })
+    : t('用《{style}》文风写一篇{label}，写回「{label}」（draftId={id}），不要覆盖通用稿。', { style, label, id: draftId })
+}
+
+export function produceRequestText(draftIds, sourceDraftId = GENERAL_DRAFT, intent = '') {
+  const ids = normalizeDraftIds(draftIds)
+  if (!ids.length) return ''
+  if (intent) return rewriteRequestText(ids, sourceDraftId, intent)
+  const lines = ids.map(produceLine)
+  return ids.length > 1
+    ? t('请按以下目标成稿，每个目标各写一份，不要互相覆盖：\n{lines}', { lines: lines.join('\n') })
+    : lines[0]
+}
+
+function rewriteLine(targetDraftId, sourceDraftId, intent) {
+  const label = draftLabelText(targetDraftId)
+  const source = draftLabelText(sourceDraftId)
+  const style = styleNameOf(targetDraftId)
+  const vars = { label, source, style, id: targetDraftId }
+  if (intent === 'source') return t('来源「{source}」已更新，请按最新来源重新改写为{label}，写回「{label}」（draftId={id}）；不要覆盖通用稿。', vars)
+  if (intent === 'voice') return t('平台文风已改为《{style}》，请按新文风把来源改写为{label}，写回「{label}」（draftId={id}）；不要覆盖通用稿。', vars)
+  return t('请按平台改写：用《{style}》文风把来源「{source}」改写为{label}，写回「{label}」（draftId={id}）；不要覆盖通用稿。', vars)
+}
+
+function rewriteRequestText(targetDraftIds, sourceDraftId, intent) {
+  const lines = targetDraftIds.map(draftId => rewriteLine(draftId, sourceDraftId, intent))
+  return targetDraftIds.length > 1
+    ? t('请按以下目标改写，每个目标各写一份，不要互相覆盖：\n{lines}', { lines: lines.join('\n') })
+    : lines[0]
+}
+
 export function workRefLine(workId, draftId = GENERAL_DRAFT) {
   if (!workId) return ''
   const work = (getDesk().state?.works ?? []).find(row => row.id === workId)
   if (!work) return ''
   if (!draftOf(work, draftId)) return ''
-  const title = draftOf(work, draftId).title || workTitle(work) || t('未命名作品')
-  return `[${t('作品')}] 《${title}》(${workId}) · draftId=${draftId} · ${t(draftLabel(draftId))}`
+  return `[${t('作品')}] 《${labelOf(draftOf(work, draftId).title || workTitle(work))}》(${workId}) · draftId=${draftId} · ${t(draftLabel(draftId, labelTargets()))}`
+}
+
+function labelTargets() {
+  return { cms: getDesk().state?.knownSites ?? [] }
+}
+
+function labelOf(title) {
+  return title || t('未命名作品')
 }
 
 export function referenceText(ids) {
@@ -175,7 +242,7 @@ function quotePayload(ids) {
     if (current) {
       payload.push({
         text: workRefLine(workId, draftId),
-        summary: { label: t('作品'), title: current.title || workTitle(work), detail: t('正文写回「{draft}」', { draft: t(draftLabel(draftId)) }) },
+        summary: { label: t('作品'), title: current.title || workTitle(work), detail: t('正文写回「{draft}」', { draft: t(draftLabel(draftId, labelTargets())) }) },
       })
     }
   }
@@ -252,10 +319,16 @@ function cancelHandoff() {
   navigation++
   finishPending(false)
 }
-function insertGesture(handle, gesture) {
+function insertTextAtCursor(handle, text) {
   const span = handle.captureInsertion?.()
   if (!span || typeof handle.insertText !== 'function') return false
-  return handle.insertText((span.end ? '\n\n' : '') + gesture + ' ', { ...span, start: span.end }) === true
+  return handle.insertText((span.end ? '\n\n' : '') + text, { ...span, start: span.end }) === true
+}
+function insertGesture(handle, gesture) {
+  return insertTextAtCursor(handle, gesture + ' ')
+}
+function insertRequest(handle, request) {
+  return insertTextAtCursor(handle, request)
 }
 function retryPending(batch) {
   if (pending !== batch) return false
@@ -268,15 +341,22 @@ function retryPending(batch) {
     if (gestureReady) batch.gesture = null
   }
   if (gestureReady) batch.remaining = remainingQuotes(composer, batch.remaining)
-  if (gestureReady && !batch.remaining.length) {
-    if (batch.workId) void linkWorkSession(batch.workId, batch.sessionId, batch.draftId)
+  let requestReady = !batch.request
+  if (gestureReady && !batch.remaining.length && !requestReady) {
+    try { requestReady = insertRequest(composer, batch.request) } catch {}
+    if (requestReady) batch.request = null
+  }
+  if (gestureReady && !batch.remaining.length && requestReady) {
+    const linkedDrafts = Array.isArray(batch.draftIds) && batch.draftIds.length ? batch.draftIds : [batch.draftId]
+    linkedDrafts.filter(Boolean).forEach(draftId => { void linkWorkSession(batch.workId, batch.sessionId, draftId) })
     finishPending(true)
     toast(batch.success)
     return true
   }
-  if (batch.attempts < 5) batch.timer = setTimeout(retry, ++batch.attempts * 120)
+  if (batch.attempts < 40) batch.timer = setTimeout(retry, Math.min(500, ++batch.attempts * 120))
   if (!gestureReady) return failure(t('未能安全追加创作手势，可在目标会话重试'), retry)
-  return quoteProgress(batch.total, batch.remaining.length, retry)
+  if (batch.remaining.length) return quoteProgress(batch.total, batch.remaining.length, retry)
+  return failure(t('未能把请求写进目标会话，可在该会话重试'), retry)
 }
 async function startHandoff(request) {
   cancelHandoff()
@@ -284,21 +364,29 @@ async function startHandoff(request) {
   const retry = () => token === navigation && startHandoff(request)
   const registration = workspace
   if (!registration) return failure(t('请先在 DSH 里打开创作模式'))
-  const { service, getWorkspaceId } = registration
-  const { gesture, payload, plain, success, workId, draftId } = request
+  const { service, getWorkspaceId, getActiveWorkspaceId } = registration
+  const { gesture, payload, plain, success, workId, draftId, draftIds, trail } = request
+  const linkedDrafts = Array.isArray(draftIds) && draftIds.length ? draftIds : [draftId]
   let retrySafe = true
   try {
-    const rich = typeof composer?.insertQuote === 'function'
-    const workspaceId = composer?.sessionId && getWorkspaceId?.(composer.sessionId)
-    let id, pendingGesture = null
-    if (rich && workspaceId && typeof service.openWorkspace === 'function' && typeof composer.insertText === 'function') {
-      await service.openWorkspace(workspaceId, confirmed => { id = typeof confirmed === 'string' && confirmed ? confirmed : null }, { agentPreset: PRESET_WRITING })
+    const activeSessionId = composer?.sessionId ?? lastSessionId
+    const workspaceId = (activeSessionId && getWorkspaceId?.(activeSessionId)) || getActiveWorkspaceId?.() || null
+    let id = null, pendingGesture = null
+    if (workspaceId && typeof service.openWorkspace === 'function') {
+      await service.openWorkspace(workspaceId, confirmed => {
+        if (token !== navigation) return
+        id = typeof confirmed === 'string' && confirmed ? confirmed : null
+      }, { agentPreset: PRESET_WRITING })
       pendingGesture = gesture
     } else {
       if (typeof service.startSession !== 'function') return failure(t('请先在 DSH 里打开创作模式'))
       const prompt = gesture ? `${gesture}\n\n${plain}` : plain
       retrySafe = false
-      await service.startSession(undefined, {
+      if (workspaceId && typeof service.connectWorkspace === 'function') {
+        const connected = await service.connectWorkspace(workspaceId, { agentPreset: PRESET_WRITING })
+        if (token !== navigation) return false
+      }
+      await service.startSession(workspaceId ?? undefined, {
         agentPreset: PRESET_WRITING, prompt, whenDraftExists: 'append',
       })
       if (token !== navigation) return false
@@ -308,7 +396,7 @@ async function startHandoff(request) {
     if (token !== navigation) return false
     if (!id) return failure(t('未能确认目标会话，请检查输入框后再重试'), retry)
     return new Promise(resolve => {
-      pending = { sessionId: id, gesture: pendingGesture, workId, draftId, remaining: payload, total: payload.length, success, resolve, attempts: 0 }
+      pending = { sessionId: id, gesture: pendingGesture, workId, draftId, draftIds: linkedDrafts, remaining: payload, total: payload.length, request: trail || null, success, resolve, attempts: 0 }
       retryPending(pending)
     })
   } catch (err) {
@@ -338,7 +426,7 @@ function reviewPayload(workId, picks, draftId) {
   if (!list) return []
   return [{
     text: `[${t('审读发现')}] 《${title}》(${workId}) · draftId=${draftId} · ${list}`,
-    summary: { label: t('审读发现'), title: t('{n} 条发现', { n: picks.length }), detail: `${t(draftLabel(draftId))} · ${t('只处理勾选的发现')}` },
+    summary: { label: t('审读发现'), title: t('{n} 条发现', { n: picks.length }), detail: `${t(draftLabel(draftId, labelTargets()))} · ${t('只处理勾选的发现')}` },
   }]
 }
 
@@ -364,7 +452,7 @@ export function openSelectionSession(workId, text, draftId = GENERAL_DRAFT) {
   const title = clipped(current.title || workTitle(work) || t('未命名作品'), 40)
   const quote = {
     text: `[${t('选段')}] 《${title}》(${workId}) · draftId=${draftId}:「${excerpt}」`,
-    summary: { label: t('选段'), title: t('{n} 字', { n: excerpt.length }), detail: t(draftLabel(draftId)), body: excerpt.slice(0, 160) },
+    summary: { label: t('选段'), title: t('{n} 字', { n: excerpt.length }), detail: t(draftLabel(draftId, labelTargets())), body: excerpt.slice(0, 160) },
   }
   return startHandoff({ gesture: GESTURE_POLISH, payload: [quote], plain: quote.text, workId, draftId,
     success: t('选段已放进会话输入框,补一句怎么改再发送') })
@@ -377,13 +465,61 @@ export async function openWritingSession(ids) {
     success: t('已打开创作会话,引用放在了输入框') })
 }
 
-export function openRewriteSession(workId, draftId, sourceDraftId = GENERAL_DRAFT) {
-  const payload = quotePayload({ workId, draftId })
+function workDraftPayload(workId, draftIds) {
+  const work = (getDesk().state?.works ?? []).find(row => row.id === workId)
+  if (!work) return null
+  const present = draftIds.filter(draftId => draftOf(work, draftId))
+  const payload = present.map(draftId => ({
+    text: workRefLine(workId, draftId),
+    summary: {
+      label: t('作品'),
+      title: labelOf(draftOf(work, draftId)?.title || workTitle(work)),
+      detail: t('正文写回「{draft}」', { draft: draftLabelText(draftId) }),
+    },
+  }))
+  return { work, present, payload }
+}
+
+export function openProduceSession(workId, draftIds, { request = '', success, sessionId } = {}) {
+  const ids = normalizeDraftIds(draftIds)
+  const draft = workDraftPayload(workId, ids.length ? ids : [GENERAL_DRAFT])
+  if (!draft || !draft.payload.length) return failure(t('没有可引用的稿件'))
+  const sentence = String(request ?? '').trim() || produceRequestText(draft.present)
+  const handoff = {
+    gesture: GESTURE_CRAFT,
+    payload: draft.payload,
+    plain: [...draft.payload.map(row => row.text), sentence].filter(Boolean).join('\n\n'),
+    trail: sentence,
+    workId,
+    draftId: draft.present[0],
+    draftIds: draft.present,
+    success: success || t('成稿请求已放进输入框，确认后再发送'),
+  }
+  if (sessionId) return openExistingSession(sessionId, {}, handoff)
+  return startHandoff(handoff)
+}
+
+export function openRewriteSession(workId, targetDraftIds, sourceDraftId = GENERAL_DRAFT, options = {}) {
+  const ids = normalizeDraftIds(targetDraftIds)
+  const draft = workDraftPayload(workId, ids)
   const source = workRefLine(workId, sourceDraftId)
-  if (!payload.length || !source) return failure(t('没有可引用的稿件'))
-  payload.push({ text: `${t('改写来源')}: ${source}`, summary: { label: t('改写来源'), title: t(draftLabel(sourceDraftId)), detail: sourceDraftId } })
-  return startHandoff({ gesture: '/writing-desk-rewrite', payload, plain: payload.map(row => row.text).join('\n\n'), workId, draftId,
-    success: t('改写请求已放进输入框，确认后再发送') })
+  if (!draft || !draft.payload.length || !source) return failure(t('没有可引用的稿件'))
+  const payload = [...draft.payload, {
+    text: `${t('改写来源')}: ${source}`,
+    summary: { label: t('改写来源'), title: draftLabelText(sourceDraftId), detail: sourceDraftId },
+  }]
+  const sentence = String(options.request ?? '').trim()
+    || (options.intent ? rewriteRequestText(draft.present, sourceDraftId, options.intent) : '')
+  return startHandoff({
+    gesture: '/writing-desk-rewrite',
+    payload,
+    plain: [...payload.map(row => row.text), sentence].filter(Boolean).join('\n\n'),
+    trail: sentence || null,
+    workId,
+    draftId: draft.present[0],
+    draftIds: draft.present,
+    success: t('改写请求已放进输入框，确认后再发送'),
+  })
 }
 export async function openExistingSession(sessionId, ids, request = null) {
   if (!sessionId || typeof workspace?.service.openSession !== 'function') {
@@ -398,8 +534,9 @@ export async function openExistingSession(sessionId, ids, request = null) {
     await workspace.service.openSession(sessionId)
     if (token !== navigation) return false
     if (request) {
+      const linkedDrafts = Array.isArray(request.draftIds) && request.draftIds.length ? request.draftIds : [request.draftId]
       return new Promise(resolve => {
-        pending = { sessionId, gesture: request.gesture, workId: request.workId, draftId: request.draftId, remaining: request.payload, total: request.payload.length, success: request.success, resolve, attempts: 0 }
+        pending = { sessionId, gesture: request.gesture, workId: request.workId, draftId: request.draftId, draftIds: linkedDrafts, remaining: request.payload, total: request.payload.length, request: request.trail || null, success: request.success, resolve, attempts: 0 }
         retryPending(pending)
       })
     }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { EVENTS, awaitingSchedule, isScheduled, reduce, reminderDue } from '../src/state.js'
-import { migrateState } from '../src/seed.js'
+import { buildSeed, migrateState } from '../src/seed.js'
 import { hasUnpublishedChange } from '../src/work.js'
 
 const NOW = '2026-11-17T10:00:00.000Z'
@@ -130,4 +130,21 @@ test('migrateState:历史「已投递」归一成已发布,没有可确认的冻
   assert.equal(state.works[0].published, undefined, '没有可确认的发布稿就不伪造')
   assert.equal(hasUnpublishedChange(state.works[0]), false, '降级为「没有未发布改动」')
   assert.equal(state.works[1].publication.status, 'draft')
+})
+
+test('排期平台存标准 ID：新示例与旧中文值都归一', () => {
+  const fresh = buildSeed(new Date(NOW))
+  assert.equal(fresh.items.find(row => row.id === 'seed_1').platform, 'xiaohongshu')
+  const state = {
+    items: [
+      item({ id: 'it_weixin', platform: '公众号' }),
+      item({ id: 'it_xhs', platform: '小红书' }),
+      item({ id: 'it_zhihu', platform: '知乎' }),
+      item({ id: 'it_ready', platform: 'weixin' }),
+      item({ id: 'it_empty', platform: null }),
+    ],
+    works: [],
+  }
+  migrateState(state)
+  assert.deepEqual(state.items.map(row => row.platform), ['weixin', 'xiaohongshu', 'zhihu', 'weixin', null])
 })

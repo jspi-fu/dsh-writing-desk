@@ -56,9 +56,15 @@ export function dshHome(env = process.env) {
   return env.DSH_HOME || join(homedir(), '.dsh')
 }
 
-const isUserStyle = style => !style.preset && !style.sample
+const isUserStyle = style => !style.sample
 const isConfirmed = rule => !rule.sample && (rule.status === 'active' || rule.status === 'exported')
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
+function diskStyles(disk, directory) {
+  const rows = []
+  for (const [path, text] of disk.files) if (dirname(path) === directory) rows.push(parseStyleMd(text))
+  return rows
+}
 
 function assertStylePlatforms(styles) {
   const owners = new Map()
@@ -157,9 +163,24 @@ export class Store {
       state.skillProse = []
     }
     if (disk.stylesPresent) {
-      const styles = (state.styles ?? []).filter(style => !isUserStyle(style))
-      for (const [path, text] of disk.files) if (dirname(path) === this.stylesDirectory) styles.push(parseStyleMd(text))
-      state.styles = styles
+      const stored = diskStyles(disk, this.stylesDirectory)
+      const storedById = new Map(stored.map(style => [style.id, style]))
+      for (const style of state.styles ?? []) {
+        if (!isUserStyle(style)) continue
+        const diskStyle = storedById.get(style.id)
+        if (!diskStyle) continue
+        const platform = (style.platforms ?? []).find(id => !(diskStyle.platforms ?? []).includes(id))
+        if (platform !== undefined) {
+          throw new Error(tr('平台「{platform}」同时绑定在《{a}》和《{b}》上；请先解除一张', {
+            platform: BRIDGE_ADAPTERS[platform] ?? platform,
+            a: style.name || style.id,
+            b: `${diskStyle.name || diskStyle.id}（styles/${style.id}.md）`,
+          }))
+        }
+      }
+      const present = new Set(stored.map(style => style.id))
+      const pending = (state.styles ?? []).filter(style => isUserStyle(style) && !present.has(style.id))
+      state.styles = [...(state.styles ?? []).filter(style => !isUserStyle(style)), ...stored, ...pending]
     }
     assertStylePlatforms(state.styles)
   }
@@ -197,19 +218,20 @@ export class Store {
     )
     // 先验证迁移能力。格式无法识别时，连初始化 skill 包都不能做。
     const state = raw === undefined ? buildSeed(new Date()) : migrateState(parsed)
+    const migrating = raw !== undefined && (state.styles ?? []).some(isUserStyle)
     const split = !disk.files.has(this.skillFile) && !disk.stylesPresent &&
       ((state.styles ?? []).some(isUserStyle) || (state.skills ?? []).some(isConfirmed))
     this.reconcileFiles(state, disk)
     await mkdir(this.filesDir, { recursive: true })
-    if (raw === undefined || legacy || split || staleStyles || staleSkillMeta) {
-      await this.persist(state, null, disk, legacy, staleSkillMeta)
+    if (raw === undefined || legacy || split || staleStyles || migrating || staleSkillMeta) {
+      await this.persist(state, null, disk, legacy, migrating, staleSkillMeta)
     } else {
       this.state = state
       this.disk = disk
     }
   }
 
-  async persist(state, before, disk, legacy = false, forceSkill = false) {
+  async persist(state, before, disk, legacy = false, styleMigration = false, forceSkill = false) {
     const next = this.documents(state)
     const previous = before && this.documents(before)
     const changes = new Map()
@@ -227,6 +249,8 @@ export class Store {
     try {
       if (!sameDisk(disk, await this.readDisk())) throw conflict()
       if (legacy) await backup(`${this.file}.v1`, disk.files.get(this.file))
+      if (styleMigration && !legacy) await backup(this.file, disk.files.get(this.file))
+      if (forceSkill && disk.files.has(this.skillFile)) await backup(this.skillFile, disk.files.get(this.skillFile))
       if (changes.has(this.ledgerFile) && disk.files.has(this.ledgerFile) && !parseLedger(disk.files.get(this.ledgerFile))) {
         await backup(this.ledgerFile, disk.files.get(this.ledgerFile))
       }

@@ -218,7 +218,6 @@ export function DistillDialog({ initialTab, initialIds = [], onClose }) {
         </label>
         <div className="md-form-foot">
           <span className="md-grow" />
-          <button type="button" className="md-btn" onClick={onClose}>{t('取消')}</button>
           <button type="submit" className="md-btn is-primary" disabled={busy}>{busy ? <span className="md-shimmer">{t('正在打开…')}</span> : t('提炼')}</button>
         </div>
       </form>
@@ -335,23 +334,28 @@ function PlatformGlyph({ entry, size = 20 }) {
   )
 }
 
-function PlatformPicker({ value, entries, ownerOf, onChange, disabled }) {
+function bindingEntries(targets, siteIcons, knownSites, styles) {
+  return platformEntries(targets, siteIcons, PLATFORM_ICON_SRC, styles, knownSites)
+}
+
+function platformStatus(entry, targets) {
+  if (entry.connected) return ''
+  return entry.state === 'stale' ? t('已失效') : t('未连接')
+}
+
+function platformLabel(entry, targets) {
+  const status = platformStatus(entry, targets)
+  return status ? `${entry.name} · ${status}` : entry.name
+}
+
+function PlatformPill({ entry, targets }) {
+  const status = platformStatus(entry, targets)
   return (
-    <PickerRow className="md-platform-picker" label={t('绑定平台')} disabled={disabled}>
-      {entries.map(entry => {
-        const on = value.includes(entry.id)
-        const owner = ownerOf(entry.id)
-        const hint = owner ? t('{platform} · 已由《{name}》绑定', { platform: entry.name, name: owner.name }) : entry.name
-        return (
-          <button type="button" key={entry.id} role="checkbox" aria-checked={on} aria-label={hint} data-tooltip={hint}
-            disabled={disabled} className={`md-platform-option ${on ? 'is-on' : ''} ${owner ? 'is-taken' : ''} ${entry.connected ? '' : 'is-offline'}`}
-            onClick={() => onChange(entry.id)}>
-            <PlatformGlyph entry={entry} size={20} />
-            {owner && !on ? <span className="md-platform-taken-dot" aria-hidden="true" /> : null}
-          </button>
-        )
-      })}
-    </PickerRow>
+    <span className={`md-platform-chip ${entry.connected ? '' : 'is-offline'}`} data-tooltip={platformLabel(entry, targets)}>
+      <PlatformGlyph entry={entry} size={16} />
+      <span className="md-platform-chip-name">{entry.name}</span>
+      {status ? <em className="md-platform-chip-state">{status}</em> : null}
+    </span>
   )
 }
 
@@ -377,24 +381,19 @@ function TonePicker({ value, onChange, disabled }) {
   )
 }
 
-export function StyleSourceDialog({ style, targets, siteIcons, onClose }) {
+export function StyleSourceDialog({ style, targets, siteIcons, knownSites, onBindings, onClose }) {
   const [source, setSource] = React.useState(() => parseFrontmatter(serializeStyleMd(style)).body.replace(/^\n+/, ''))
   const baseline = React.useRef(serializeStyleMd(style))
   const initialSource = React.useRef(source)
-  const [platforms, setPlatforms] = React.useState(() => Array.isArray(style.platforms) ? [...style.platforms] : [])
-  const initialIdentity = React.useRef(JSON.stringify([style.name || '', style.icon || '', style.color || styleTone(style).id, platforms]))
   const [name, setName] = React.useState(style.name || '')
   const [icon, setIcon] = React.useState(style.icon || '')
   const [color, setColor] = React.useState(style.color || styleTone(style).id)
   const [confirm, setConfirm] = React.useState(null)
   const onSource = (text) => setSource(text)
-  const dirty = source !== initialSource.current || JSON.stringify([name, icon, color, platforms]) !== initialIdentity.current
-  const entries = React.useMemo(() => platformEntries(targets, siteIcons, PLATFORM_ICON_SRC), [targets, siteIcons])
-  const ownerOf = id => (getDesk().state?.styles ?? []).find(row => row.id !== style.id && (row.platforms ?? []).includes(id))
-  const conflictPlatforms = platforms.filter(id => ownerOf(id))
-  const conflictLines = conflictPlatforms.map(id => t('平台「{platform}」将从《{owner}》移出，改绑到「{target}」', { platform: entries.find(entry => entry.id === id)?.name ?? BRIDGE_ADAPTERS[id] ?? id, owner: ownerOf(id)?.name ?? '', target: name || style.name })).join('；')
-  const togglePlatform = id => setPlatforms(list => list.includes(id) ? list.filter(row => row !== id) : [...list, id])
-  const write = (reassign = false) => {
+  const dirty = source !== initialSource.current || JSON.stringify([name, icon, color]) !== JSON.stringify([style.name || '', style.icon || '', style.color || styleTone(style).id])
+  const entries = React.useMemo(() => bindingEntries(targets, siteIcons, knownSites, [style]), [targets, siteIcons, knownSites, style])
+  const platforms = (style.platforms ?? []).map(id => entries.find(entry => entry.id === id) ?? { id, name: BRIDGE_ADAPTERS[id] ?? id, kind: 'platform', icon: '', connected: true })
+  const write = () => {
     const full = serializeFrontmatter({
       id: style.id,
       name: name || style.name,
@@ -402,10 +401,10 @@ export function StyleSourceDialog({ style, targets, siteIcons, onClose }) {
       color,
       preset: Boolean(style.preset),
       sample: Boolean(style.sample),
-      platforms: platforms.length ? platforms.join(',') : undefined,
+      platforms: style.platforms?.length ? style.platforms.join(',') : undefined,
     }, source)
     const parsed = parseStyleMd(full)
-    const payload = { op: 'update_style', id: style.id, name: name || parsed.name || style.name, icon, color, platforms, ...(reassign ? { reassign: true } : {}) }
+    const payload = { op: 'update_style', id: style.id, name: name || parsed.name || style.name, icon, color }
     for (const key of STYLE_BODY_FIELDS) payload[key] = parsed[key] ?? (Array.isArray(style[key]) ? [] : '')
     payload.prose = parsed.prose ?? []
     dispatchOps([payload], { label: t('修改文风「{name}」', { name: payload.name }) })
@@ -415,26 +414,17 @@ export function StyleSourceDialog({ style, targets, siteIcons, onClose }) {
     await refreshState()
     const latest = getDesk().state?.styles?.find(row => row.id === style.id)
     if (latest && serializeStyleMd(latest) !== baseline.current) {
-      setConfirm({ title: t('覆盖风格文件？'), message: t('风格文件在别处改过，还要用我的覆盖吗？'), confirmLabel: t('覆盖保存'), onConfirm: () => write(false) })
+      setConfirm({ title: t('覆盖风格文件？'), message: t('风格文件在别处改过，还要用我的覆盖吗？'), confirmLabel: t('覆盖保存'), onConfirm: write })
       return
     }
-    if (conflictPlatforms.length) {
-      setConfirm({
-        title: t('改绑平台？'),
-        message: conflictLines,
-        confirmLabel: t('确认改绑'),
-        onConfirm: () => write(true),
-      })
-      return
-    }
-    write(false)
+    write()
   }
   const restore = () => {
     const seed = seedPresets().find(row => row.id === style.id)
     if (!seed) return
     setConfirm({
       title: t('恢复默认'),
-      message: t('恢复成预设原本的内容？你在这张卡上的改动会丢掉。'),
+      message: t('恢复成预设原本的内容？颜色与平台绑定会保留。'),
       confirmLabel: t('恢复默认'),
       onConfirm: () => {
         const payload = { op: 'update_style', id: style.id, name: seed.name, icon: seed.icon }
@@ -478,10 +468,14 @@ export function StyleSourceDialog({ style, targets, siteIcons, onClose }) {
       </div>
       <div className="md-field" style={toneVars({ color })}>
         <span>{t('绑定平台')}</span>
-        <PlatformPicker value={platforms} entries={entries} ownerOf={ownerOf} onChange={togglePlatform} />
-        {conflictPlatforms.length ? <p className="md-style-platform-note">{t('保存时会把这些平台从原文风移出，确认后才改绑。')}</p> : null}
+        <div className="md-source-platforms">
+          {platforms.length
+            ? platforms.map(entry => <PlatformPill key={entry.id} entry={entry} targets={targets} />)
+            : <span className="md-source-platform-empty">{t('未专属平台')}</span>}
+        </div>
+        <button type="button" className="md-style-bind-link" onClick={() => onBindings(style.id)}>{t('去调整平台绑定')}</button>
       </div>
-      <p className="md-source-hint">{t('这一个编辑区就是那张风格文件本身：光标停在哪一行，哪一行露出原文，其余行当场渲染。名字、图标、颜色与平台绑定会同步写进文件开头。')}</p>
+      <p className="md-source-hint">{t('这一个编辑区就是那张风格文件本身：光标停在哪一行，哪一行露出原文，其余行当场渲染。名字、图标与颜色会同步写进文件开头；平台绑定请在「平台绑定管理」里改。')}</p>
       <MarkdownEditorPane className="md-source-pane" value={source} onChange={onSource} ariaLabel={t('风格源文件')} placeholder={t('整体：…')} minHeight={340} />
       <div className="md-form-foot">
         <button type="button" className="md-style-remove" onClick={remove}>{t('删除这张')}</button>
@@ -489,7 +483,6 @@ export function StyleSourceDialog({ style, targets, siteIcons, onClose }) {
           ? <button type="button" className="md-style-restore" onClick={restore}>{t('恢复默认')}</button>
           : null}
         <span className="md-grow" />
-        <button type="button" className="md-btn" onClick={onClose}>{t('取消')}</button>
         <button type="button" className="md-btn is-primary" onClick={submit}>{t('保存')}</button>
       </div>
       </Dialog>
@@ -511,30 +504,39 @@ async function shrinkIcon(file, size = 64) {
   return new File([blob], 'site-icon.png', { type: 'image/png' })
 }
 
-export function PlatformBindingDialog({ styles, active, targets, siteIcons, onClose }) {
-  const entries = React.useMemo(() => platformEntries(targets, siteIcons, PLATFORM_ICON_SRC), [targets, siteIcons])
+export function PlatformBindingDialog({ styles, active, targets, siteIcons, knownSites, focusId, onClose }) {
+  const entries = React.useMemo(() => bindingEntries(targets, siteIcons, knownSites, styles), [targets, siteIcons, knownSites, styles])
   const [query, setQuery] = React.useState('')
   const [overStyle, setOverStyle] = React.useState('')
   const [overUnbound, setOverUnbound] = React.useState(false)
+  const rowRefs = React.useRef({})
   const ordered = active ? [active, ...styles.filter(row => row.id !== active.id)] : styles
   const ownerOf = id => styles.find(row => (row.platforms ?? []).includes(id))
+  const boundOf = style => (style.platforms ?? []).map(id => entries.find(entry => entry.id === id)).filter(Boolean)
   const unbound = entries.filter(entry => !ownerOf(entry.id))
   const needle = query.trim().toLowerCase()
-  const boundOf = style => entries.filter(entry => (style.platforms ?? []).includes(entry.id))
+  const matches = text => Boolean(needle) && text.toLowerCase().includes(needle)
   const visible = ordered
-    .map(style => ({ style, bound: boundOf(style) }))
-    .filter(({ style, bound }) => !needle || style.name.toLowerCase().includes(needle) || bound.some(entry => entry.name.toLowerCase().includes(needle)))
-  const visibleUnbound = unbound.filter(entry => !needle || entry.name.toLowerCase().includes(needle))
-  const bind = (platformId, style) => {
+    .map(style => ({ style, bound: boundOf(style), selfMatch: matches(style.name) }))
+    .filter(({ bound, selfMatch }) => !needle || selfMatch || bound.some(entry => matches(entry.name)))
+  const visibleUnbound = unbound.filter(entry => !needle || matches(entry.name))
+  React.useEffect(() => {
+    if (!focusId) return undefined
+    rowRefs.current[focusId]?.scrollIntoView?.({ block: 'nearest' })
+    return undefined
+  }, [focusId])
+  const bind = async (platformId, style) => {
     const platform = entries.find(entry => entry.id === platformId)
     const platforms = [...new Set([...(style.platforms ?? []), platformId])]
-    dispatchOps([{ op: 'update_style', id: style.id, platforms, reassign: true }],
-      { label: t('把「{platform}」绑定到《{name}》', { platform: platform?.name ?? platformId, name: style.name }) })
+    const data = await dispatchOps([{ op: 'update_style', id: style.id, platforms, reassign: true }],
+      { label: t('把「{platform}」绑定到《{name}》', { platform: platform?.name ?? platformId, name: style.name }), silent: true })
+    if (data && !data.errors?.length) toast(t('「{platform}」已绑定到《{name}》', { platform: platform?.name ?? platformId, name: style.name }), { undo: true })
   }
-  const unbind = (platformId, style) => {
+  const unbind = async (platformId, style) => {
     const platform = entries.find(entry => entry.id === platformId)
-    dispatchOps([{ op: 'update_style', id: style.id, platforms: (style.platforms ?? []).filter(id => id !== platformId) }],
-      { label: t('解除「{name}」与「{platform}」的绑定', { name: style.name, platform: platform?.name ?? platformId }) })
+    const data = await dispatchOps([{ op: 'update_style', id: style.id, platforms: (style.platforms ?? []).filter(id => id !== platformId) }],
+      { label: t('解除「{name}」与「{platform}」的绑定', { name: style.name, platform: platform?.name ?? platformId }), silent: true })
+    if (data && !data.errors?.length) toast(t('「{platform}」已解除绑定', { platform: platform?.name ?? platformId }), { undo: true })
   }
   const pickFor = (event, platformId) => {
     const owner = ownerOf(platformId)
@@ -542,9 +544,6 @@ export function PlatformBindingDialog({ styles, active, targets, siteIcons, onCl
     if (owner) items.push({ label: t('从《{name}》解除', { name: owner.name }), icon: 'close', danger: true, onSelect: () => unbind(platformId, owner) })
     openMenuAt(event, items, 'start')
   }
-  const pickDefault = event => openMenuAt(event, ordered.map(style => ({
-    label: style.name, icon: style.id === active?.id ? 'check' : 'pen', onSelect: () => dispatchOps([{ op: 'set_style', id: style.id }], { label: t('默认文风改为《{name}》', { name: style.name }), silent: true }),
-  })), 'start')
   const dragStart = (event, platformId) => {
     event.dataTransfer.setData('application/x-writing-desk-platform', platformId)
     event.dataTransfer.effectAllowed = 'move'
@@ -557,14 +556,14 @@ export function PlatformBindingDialog({ styles, active, targets, siteIcons, onCl
     const platformId = event.dataTransfer?.getData('application/x-writing-desk-platform')
     const owner = ownerOf(platformId)
     if (!platformId || owner?.id === style.id) return
-    bind(platformId, style)
+    void bind(platformId, style)
   }
   const dropOnUnbound = event => {
     event.preventDefault()
     setOverUnbound(false)
     const platformId = event.dataTransfer?.getData('application/x-writing-desk-platform')
     const owner = ownerOf(platformId)
-    if (owner) unbind(platformId, owner)
+    if (owner) void unbind(platformId, owner)
   }
   const setSiteIcon = async (event, entry) => {
     const items = [{ label: t('上传图标'), icon: 'upload', onSelect: async () => {
@@ -580,56 +579,55 @@ export function PlatformBindingDialog({ styles, active, targets, siteIcons, onCl
     if (siteIcons?.[entry.id]) items.push({ label: t('清除图标'), icon: 'close', danger: true, onSelect: () => dispatchOps([{ op: 'set_site_icon', siteId: entry.id, src: '' }], { label: t('清除「{name}」的图标', { name: entry.name }) }) })
     openMenuAt(event, items, 'start')
   }
+  const chip = entry => (
+    <span key={entry.id} className="md-binding-slot">
+      <button type="button" className={`md-binding-chip ${entry.connected ? '' : 'is-offline'} ${matches(entry.name) ? 'is-match' : ''}`}
+        aria-label={platformLabel(entry, targets)} data-tooltip={platformLabel(entry, targets)}
+        draggable onDragStart={event => dragStart(event, entry.id)} onDragEnd={dragEnd} onClick={event => pickFor(event, entry.id)}>
+        <PlatformGlyph entry={entry} size={18} />
+        <span className="md-binding-chip-name">{entry.name}</span>
+        {platformStatus(entry, targets) ? <em className="md-binding-chip-state">{platformStatus(entry, targets)}</em> : null}
+      </button>
+      {entry.kind === 'site' ? (
+        <button type="button" className="md-binding-icon-edit" aria-label={t('更换「{name}」的图标', { name: entry.name })} data-tooltip={t('更换图标')} onClick={event => setSiteIcon(event, entry)}>
+          <Icon name="image" size={9} />
+        </button>
+      ) : null}
+    </span>
+  )
   return (
     <Dialog title={t('平台绑定管理')} onClose={onClose} width={640} className="md-binding-dialog">
-      <p className="md-binding-hint">{t('拖拽平台图标到另一张文风即可改绑；也可以点图标从列表里选。')}</p>
+      <p className="md-binding-hint">{t('拖拽或点平台胶囊即可改绑；改绑只影响之后新写或重写的稿件。')}</p>
       <div className="md-binding-default">
         <div className="md-binding-default-copy">
           <strong>{t('默认文风')}</strong>
-          <small>{t('通用稿、自建站和未绑定平台使用它')}</small>
+          <small>{t('通用稿与未绑定平台使用它；要更换去风格页名字旁点「更换」。')}</small>
         </div>
-        <button type="button" className="md-binding-pick" onClick={pickDefault}>
-          {active?.name ?? t('未设置')}
-          <Icon name="chevD" size={12} />
-        </button>
+        <span className="md-binding-default-name">{active?.name ?? t('未设置')}</span>
       </div>
       <label className="md-binding-search">
         <Icon name="search" size={13} />
         <input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('搜索文风或平台')} aria-label={t('搜索文风或平台')} />
+        {query ? <span className="md-binding-match">{t('{n} 个匹配', { n: visible.length + visibleUnbound.length })}</span> : null}
         {query ? <button type="button" aria-label={t('清除搜索')} onClick={() => setQuery('')}><Icon name="close" size={11} /></button> : null}
       </label>
       <div className="md-binding-list">
-        {visible.map(({ style, bound }) => {
-          return (
-            <section key={style.id} className={`md-binding-row ${overStyle === style.id ? 'is-over' : ''}`} style={toneVars(style)}
-              onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; if (overStyle !== style.id) setOverStyle(style.id) }}
-              onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOverStyle('') }}
-              onDrop={event => dropOnStyle(event, style)}>
-              <header>
-                <span className="md-binding-tone" aria-hidden="true" />
-                <strong>{style.name}</strong>
-                {style.id === active?.id ? <span className="md-binding-default-mark">{t('默认')}</span> : null}
-              </header>
-              {bound.length ? (
-                <div className="md-binding-icons">
-                  {bound.map(entry => (
-                    <span key={entry.id} className="md-binding-slot">
-                      <button type="button" className={`md-binding-icon ${entry.connected ? '' : 'is-offline'}`} aria-label={entry.name} data-tooltip={entry.name}
-                        draggable onDragStart={event => dragStart(event, entry.id)} onDragEnd={dragEnd} onClick={event => pickFor(event, entry.id)}>
-                        <PlatformGlyph entry={entry} size={22} />
-                      </button>
-                      {entry.kind === 'site' ? (
-                        <button type="button" className="md-binding-icon-edit" aria-label={t('更换「{name}」的图标', { name: entry.name })} data-tooltip={t('更换图标')} onClick={event => setSiteIcon(event, entry)}>
-                          <Icon name="image" size={9} />
-                        </button>
-                      ) : null}
-                    </span>
-                  ))}
-                </div>
-              ) : <p className="md-binding-empty">{t('未绑定平台')}</p>}
-            </section>
-          )
-        })}
+        {visible.map(({ style, bound, selfMatch }) => (
+          <section key={style.id} ref={node => { rowRefs.current[style.id] = node }} style={toneVars(style)}
+            className={`md-binding-row ${overStyle === style.id ? 'is-over' : ''} ${focusId === style.id ? 'is-focus' : ''} ${selfMatch ? 'is-match' : ''}`}
+            onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; if (overStyle !== style.id) setOverStyle(style.id) }}
+            onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOverStyle('') }}
+            onDrop={event => dropOnStyle(event, style)}>
+            <header>
+              <span className="md-binding-tone" aria-hidden="true" />
+              <strong>{style.name}</strong>
+              {style.id === active?.id ? <span className="md-binding-default-mark">{t('默认')}</span> : null}
+            </header>
+            {bound.length
+              ? <div className="md-binding-icons">{bound.map(chip)}</div>
+              : <p className="md-binding-empty">{t('未专属平台')}</p>}
+          </section>
+        ))}
         {!visible.length ? <p className="md-binding-empty">{t('没有匹配的文风或平台')}</p> : null}
       </div>
       {styles.length ? (
@@ -639,21 +637,7 @@ export function PlatformBindingDialog({ styles, active, targets, siteIcons, onCl
           onDrop={dropOnUnbound}>
           <h3>{t('未绑定平台')}<span className="md-style-count">{unbound.length}</span></h3>
           {visibleUnbound.length ? (
-            <div className="md-binding-icons">
-              {visibleUnbound.map(entry => (
-                <span key={entry.id} className="md-binding-slot">
-                  <button type="button" className={`md-binding-icon ${entry.connected ? '' : 'is-offline'}`} aria-label={entry.name} data-tooltip={entry.name}
-                    draggable onDragStart={event => dragStart(event, entry.id)} onDragEnd={dragEnd} onClick={event => pickFor(event, entry.id)}>
-                    <PlatformGlyph entry={entry} size={22} />
-                  </button>
-                  {entry.kind === 'site' ? (
-                    <button type="button" className="md-binding-icon-edit" aria-label={t('更换「{name}」的图标', { name: entry.name })} data-tooltip={t('更换图标')} onClick={event => setSiteIcon(event, entry)}>
-                      <Icon name="image" size={9} />
-                    </button>
-                  ) : null}
-                </span>
-              ))}
-            </div>
+            <div className="md-binding-icons">{visibleUnbound.map(chip)}</div>
           ) : query ? <p className="md-binding-empty">{t('没有匹配的文风或平台')}</p> : <p className="md-binding-empty">{t('全部平台都已绑定')}</p>}
         </div>
       ) : <p className="md-binding-empty">{t('还没有文风。先提炼一张，再来分配平台。')}</p>}
@@ -707,7 +691,6 @@ function RulesSourceDialog({ rules: input, onClose }) {
       <MarkdownEditorPane className="md-source-pane" value={source} onChange={setSource} ariaLabel={t('全局写作规则源文件')} placeholder="- **规则名**:规则正文" minHeight={320} />
       <div className="md-form-foot">
         <span className="md-grow" />
-        <button type="button" className="md-btn" onClick={onClose}>{t('取消')}</button>
         <button type="button" className="md-btn is-primary" onClick={submit}>{t('保存')}</button>
       </div>
       </Dialog>
@@ -716,7 +699,7 @@ function RulesSourceDialog({ rules: input, onClose }) {
   )
 }
 
-export function StyleCover({ active, rulesCount, proposedCount, onBindings, onAdd, onLearn, onRules }) {
+export function StyleCover({ active, entries, rulesCount, proposedCount, onBindings, onDistill, onRules, onChange }) {
   const coverRef = React.useRef(null)
   const [inView, setInView] = React.useState(true)
   const [pageVisible, setPageVisible] = React.useState(() => typeof document === 'undefined' ? true : !document.hidden)
@@ -732,6 +715,10 @@ export function StyleCover({ active, rulesCount, proposedCount, onBindings, onAd
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
+  const responsible = (active?.platforms ?? [])
+    .map(id => entries?.find(entry => entry.id === id) ?? { id, name: BRIDGE_ADAPTERS[id] ?? id })
+    .map(entry => entry.name)
+    .join('、')
   return (
     <aside ref={coverRef} aria-label={t('当前写作风格')} style={toneVars(active)} className={`md-style-cover ${inView && pageVisible ? 'is-lit' : ''}`}>
       <span className="md-style-cover-grain" aria-hidden="true" />
@@ -770,7 +757,14 @@ export function StyleCover({ active, rulesCount, proposedCount, onBindings, onAd
               <span className="md-style-now-icon"><StyleGlyph style={active} size={22} /></span>
               <span className="md-style-now-copy">
                 <em className="md-style-now-cat">{t('默认')}</em>
-                <strong>{active.name}</strong>
+                <span className="md-style-now-name">
+                  <strong>{active.name}</strong>
+                  <button type="button" className="md-style-change" onClick={onChange}>{t('更换')}</button>
+                </span>
+                <small className="md-style-now-duty">
+                  {t('通用稿与未绑定平台使用它')}
+                  {responsible ? ` ${t('同时负责：{list}', { list: responsible })}` : ''}
+                </small>
               </span>
             </div>
             {active.samples?.[0]
@@ -795,14 +789,7 @@ export function StyleCover({ active, rulesCount, proposedCount, onBindings, onAd
           <Icon name="link" size={14} />
           {t('平台绑定管理')}
         </button>
-        <div className="md-style-learn-wrap">
-          <span className="md-style-learn-label">{t('提炼自己的腔调')}</span>
-          <div className="md-style-learn">
-            <button type="button" className="md-style-learn-btn is-solid" onClick={() => onAdd('text')}><Icon name="pen" size={13} />{t('贴内容')}</button>
-            <button type="button" className="md-style-learn-btn" onClick={() => onAdd('url')}><Icon name="link" size={13} />{t('贴链接')}</button>
-            <button type="button" className="md-style-learn-btn" onClick={onLearn}><Icon name="sparkles" size={13} />{t('从作品提炼')}</button>
-          </div>
-        </div>
+        <button type="button" className="md-style-learn-btn is-solid" onClick={onDistill}><Icon name="sparkles" size={13} />{t('提炼文风')}</button>
       </div>
       <div className="md-style-cover-foot">
         <span>{t('风格与规则都是能直接改的 md 文件')}</span>
@@ -812,7 +799,7 @@ export function StyleCover({ active, rulesCount, proposedCount, onBindings, onAd
   )
 }
 
-export function StyleCard({ style, active, entries, onUse, onEdit }) {
+export function StyleCard({ style, active, entries, onEdit }) {
   const sample = style.samples?.[0]
   const platforms = (style.platforms ?? []).map(id => entries?.find(entry => entry.id === id) ?? { id, name: BRIDGE_ADAPTERS[id] ?? id, kind: 'platform', icon: '' })
   const open = () => { if (window.getSelection?.()?.toString()) return; onEdit(style) }
@@ -831,17 +818,12 @@ export function StyleCard({ style, active, entries, onUse, onEdit }) {
         <span className="md-style-card-title">
           <strong>{style.name}</strong>
         </span>
-        <button type="button" className="md-style-use" disabled={active}
-          aria-label={active ? t('默认文风是「{name}」', { name: style.name }) : t('设为默认「{name}」', { name: style.name })}
-          onClick={event => { event.stopPropagation(); onUse(style) }}>
-          {active ? <><Icon name="check" size={11} />{t('默认')}</> : <>{t('设为默认')}</>}
-        </button>
+        {active ? <span className="md-style-default-tag">{t('默认')}</span> : null}
       </header>
-      {style.summary ? <p className="md-style-summary">{style.summary}</p> : null}
       <div className="md-style-platforms" aria-label={t('绑定平台')}>
         {platforms.length
-          ? platforms.map(entry => <span key={entry.id} className="md-style-platform" data-tooltip={entry.name} aria-label={entry.name}><PlatformGlyph entry={entry} size={16} /></span>)
-          : <span className="md-style-platform is-empty">{t('未绑定平台')}</span>}
+          ? <span className="md-style-platform-summary" data-tooltip={platforms.map(entry => entry.name).join('、')}>{platforms.map(entry => entry.name).join('、')}</span>
+          : <span className="md-style-platform-summary is-empty">{t('未专属平台')}</span>}
       </div>
       {sample
         ? <p className="md-style-voice">「<span className="md-style-wash">{sample}</span>」</p>
@@ -881,6 +863,7 @@ export function StyleView() {
   const styles = useDesk(s => s.state.styles ?? EMPTY_LIST)
   const activeId = useDesk(s => s.state.activeStyleId)
   const siteIcons = useDesk(s => s.state.siteIcons ?? EMPTY_OBJECT)
+  const knownSites = useDesk(s => s.state.knownSites ?? EMPTY_LIST)
   const skills = useDesk(s => s.state.skills)
   const styleProposals = useDesk(s => s.state.styleProposals ?? EMPTY_PROPOSALS)
   const distill = useDesk(s => s.distill)
@@ -888,13 +871,14 @@ export function StyleView() {
   const [editing, setEditing] = React.useState(null)
   const [rulesOpen, setRulesOpen] = React.useState(false)
   const [bindingsOpen, setBindingsOpen] = React.useState(false)
+  const [bindingFocus, setBindingFocus] = React.useState('')
   const [targets, setTargets] = React.useState(null)
   React.useEffect(() => {
     let live = true
     fetchDispatchTargets().then(next => { if (live) setTargets(next) })
     return () => { live = false }
   }, [])
-  const entries = React.useMemo(() => platformEntries(targets, siteIcons, PLATFORM_ICON_SRC), [targets, siteIcons])
+  const entries = React.useMemo(() => bindingEntries(targets, siteIcons, knownSites, styles), [targets, siteIcons, knownSites, styles])
   const closeDistill = () => setDesk({ distill: null, distillWorkIds: null })
   const openDistill = async (tab) => {
     await refreshState()
@@ -906,7 +890,16 @@ export function StyleView() {
   const rules = userRules.filter(s => s.status !== 'proposed')
   const proposedAll = skills.filter(s => s.status === 'proposed')
 
-  const use = (style) => dispatchOps([{ op: 'set_style', id: style.id }], { label: t('切换到「{name}」', { name: style.name }), silent: true })
+  const setDefault = style => dispatchOps([{ op: 'set_style', id: style.id }], { label: t('默认文风改为《{name}》', { name: style.name }) })
+  const openDefaultMenu = event => openMenuAt(event, styles.map(style => ({
+    label: style.name,
+    icon: style.id === active?.id ? 'check' : 'pen',
+    onSelect: () => setDefault(style),
+  })), 'start')
+  const openBindings = (focusId = '') => {
+    setBindingFocus(focusId)
+    setBindingsOpen(true)
+  }
   const opsForRule = (rule) => rule.sample
     ? [{ op: 'add_skill', name: rule.name, rule: rule.rule, status: 'active', origin: 'manual', observation: rule.observation ?? '', evidence: rule.evidence ?? '', support: rule.support ?? 0 },
        { op: 'delete_skill', id: rule.id }]
@@ -936,7 +929,7 @@ export function StyleView() {
         <span className="md-style-hair" />
       </h2>
       <div className="md-style-grid">
-        {list.map(style => <StyleCard key={style.id} style={style} active={style.id === active?.id} entries={entries} onUse={use} onEdit={openCard} />)}
+        {list.map(style => <StyleCard key={style.id} style={style} active={style.id === active?.id} entries={entries} onEdit={openCard} />)}
       </div>
     </section>
   )
@@ -948,12 +941,13 @@ export function StyleView() {
         <div className="md-style-layout">
           <StyleCover
             active={active}
+            entries={entries}
             rulesCount={rules.length}
             proposedCount={proposedAll.length}
-            onBindings={() => setBindingsOpen(true)}
-            onAdd={tab => openDistill(tab)}
-            onLearn={() => openDistill('works')}
+            onBindings={() => openBindings()}
+            onDistill={() => openDistill('text')}
             onRules={openRules}
+            onChange={openDefaultMenu}
           />
           <div className="md-style-main">
             <StyleProposalBand proposals={styleProposals} styles={styles} onAccept={acceptStyleProposal} onDrop={dropStyleProposal} />
@@ -965,8 +959,8 @@ export function StyleView() {
         </div>
       </div>
       {distill ? <DistillDialog initialTab={distill} initialIds={distillWorkIds} onClose={closeDistill} /> : null}
-      {editing ? <StyleSourceDialog style={editing} targets={targets} siteIcons={siteIcons} onClose={() => setEditing(null)} /> : null}
-      {bindingsOpen ? <PlatformBindingDialog styles={styles} active={active} targets={targets} siteIcons={siteIcons} onClose={() => setBindingsOpen(false)} /> : null}
+      {editing ? <StyleSourceDialog style={editing} targets={targets} siteIcons={siteIcons} knownSites={knownSites} onBindings={id => { setEditing(null); openBindings(id) }} onClose={() => setEditing(null)} /> : null}
+      {bindingsOpen ? <PlatformBindingDialog styles={styles} active={active} targets={targets} siteIcons={siteIcons} knownSites={knownSites} focusId={bindingFocus} onClose={() => setBindingsOpen(false)} /> : null}
       {rulesOpen ? <RulesSourceDialog rules={rules} onClose={() => setRulesOpen(false)} /> : null}
     </div>
   )

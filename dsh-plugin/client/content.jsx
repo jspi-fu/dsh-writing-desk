@@ -1,7 +1,10 @@
 import React from 'react'
-import { hasUnpublishedChange, isArchived, PUBLICATION_LABEL, workHasText, workState, workTitle } from '../src/work.js'
-import { archiveWork, createWork, deleteWork, EMPTY_LIST, openWork, seenRevOf, setDesk, useDesk } from './desk.js'
-import { Dialog, Icon, IconButton, openMenuAt } from './ui.jsx'
+import { draftIds, draftLabel, draftOf, GENERAL_DRAFT, hasUnpublishedChange, isArchived, PUBLICATION_LABEL, workHasText, workLatestRev, workState, workTitle } from '../src/work.js'
+import { archiveWork, deleteWork, EMPTY_LIST, openWork, seenRevOf, setDesk, useDesk } from './desk.js'
+import { startProduce } from './produce.js'
+import { Dialog, Icon } from './ui.jsx'
+import { PLATFORM_ICON_SRC } from './platform-icons.js'
+import { siteInitial } from './platform-targets.js'
 import { plural, t, useLang } from './i18n.js'
 import { fmtFullTime, relativeDay } from './util.js'
 
@@ -27,13 +30,92 @@ function matchesQuery(work, needle) {
   return fields.some(value => String(value ?? '').toLowerCase().includes(needle))
 }
 
-function draftUrlOf(work) {
+function dispatchUrlOf(work, targetId) {
+  const target = work.publication?.targets?.[targetId]
+  if (typeof target?.url === 'string' && target.url) return target.url
   const rows = work.publication?.dispatches ?? []
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const row = rows[index]
-    if (row?.ok && row.url) return row.url
+    if (row?.platform === targetId && row.ok && row.url) return row.url
   }
   return null
+}
+
+function knownTargetsOf(state) {
+  return Array.isArray(state?.knownSites) ? state.knownSites : []
+}
+
+function targetDisplayName(targetId, rows) {
+  return targetId === GENERAL_DRAFT ? t('通用') : t(draftLabel(targetId, rows))
+}
+
+function targetIconOf(targetId, state) {
+  return PLATFORM_ICON_SRC[targetId] ?? (typeof state?.siteIcons?.[targetId] === 'string' ? state.siteIcons[targetId] : '')
+}
+
+function openWorkDraft(workId, draftId) {
+  openWork(workId)
+  setDesk({ workDraft: { workId, draftId } })
+}
+
+function WorkTrailIcon({ id, name, state }) {
+  const icon = targetIconOf(id, state)
+  if (icon) return <img className="md-work-trail-icon" src={icon} alt="" loading="lazy" draggable={false} />
+  return <span className="md-work-trail-icon is-letter" aria-hidden="true">{siteInitial(name)}</span>
+}
+
+function DraftTrail({ work }) {
+  const state = useDesk(s => s.state)
+  const rows = knownTargetsOf(state)
+  return (
+    <span className="md-work-trail">
+      <span className="md-work-trail-label">{t('稿：')}</span>
+      {draftIds(work).map(id => {
+        const name = targetDisplayName(id, rows)
+        return (
+          <button type="button" key={id} className="md-work-trail-target is-draft"
+            onClick={event => { event.stopPropagation(); openWorkDraft(work.id, id) }}
+            onKeyDown={event => event.stopPropagation()}>
+            <WorkTrailIcon id={id} name={name} state={state} />
+            <span>{name}</span>
+          </button>
+        )
+      })}
+    </span>
+  )
+}
+
+function PublishedTrail({ work, detailed = false }) {
+  const state = useDesk(s => s.state)
+  const rows = knownTargetsOf(state)
+  const targetIds = Object.keys(work.publication?.targets ?? {})
+  if (!targetIds.length) return null
+  return (
+    <span className="md-work-trail is-published">
+      <span className="md-work-trail-label">{t('已发：')}</span>
+      {targetIds.map(targetId => {
+        const name = targetDisplayName(targetId, rows)
+        const url = dispatchUrlOf(work, targetId)
+        const body = (
+          <>
+            <WorkTrailIcon id={targetId} name={name} state={state} />
+            <span className="md-dot status-published" aria-hidden="true" />
+            <span>{name}</span>
+            {hasUnpublishedChange(work, targetId) ? <em className="md-work-change">{t('有改动')}</em> : null}
+            {url ? <span className={'md-work-trail-open' + (detailed ? ' md-work-draftbox' : '')}>{detailed ? t('去草稿箱') : null}<Icon name="upRight" size={11} /></span> : null}
+          </>
+        )
+        return url ? (
+          <a key={targetId} className="md-work-trail-target" href={url} target="_blank" rel="noreferrer"
+            onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+            {body}
+          </a>
+        ) : (
+          <span key={targetId} className="md-work-trail-target">{body}</span>
+        )
+      })}
+    </span>
+  )
 }
 
 function useWorks() {
@@ -105,37 +187,27 @@ function WorksSearch({ query }) {
 }
 
 function ArchiveNotes({ work }) {
-  const url = draftUrlOf(work)
-  return (
-    <>
-      {hasUnpublishedChange(work) ? <span className="md-work-change">{t('有改动·未重新发布')}</span> : null}
-      {url ? (
-        <a
-          className="md-work-draftbox"
-          href={url}
-          target="_blank"
-          rel="noreferrer"
-          onClick={event => event.stopPropagation()}
-          onKeyDown={event => event.stopPropagation()}
-        >
-          {t('去草稿箱')}
-          <Icon name="upRight" size={12} />
-        </a>
-      ) : null}
-    </>
-  )
+  return hasUnpublishedChange(work) ? <span className="md-work-change">{t('有改动·未重新发布')}</span> : null
 }
 
 function WorkRow({ work, onDelete }) {
   const poster = coverOfWork(work)
   const title = workTitle(work) || t('（无标题）')
-  const fresh = (work.current?.rev ?? 0) > seenRevOf(work.id)
+  const fresh = workLatestRev(work) > seenRevOf(work.id)
   return (
     <div className={`md-work-row ${fresh ? 'is-fresh' : ''}`}>
-      <button
-        type="button"
+      <div
         className="md-work-row-open"
+        role="button"
+        tabIndex={0}
         onClick={() => openWork(work.id)}
+        onKeyDown={event => {
+          if (event.target !== event.currentTarget) return
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            openWork(work.id)
+          }
+        }}
         data-tooltip={workTooltip(work)}
         aria-label={t('打开作品《{title}》', { title })}
       >
@@ -149,11 +221,15 @@ function WorkRow({ work, onDelete }) {
             <time dateTime={work.updatedAt ?? work.createdAt} data-tooltip={fmtFullTime(work.updatedAt ?? work.createdAt)}>{relativeDay(work.updatedAt ?? work.createdAt)}</time>
             {!workHasText(work) ? <span className="md-work-no-text">{t('还没有正文')}</span> : null}
           </span>
+          <span className="md-work-trails">
+            <DraftTrail work={work} />
+            <PublishedTrail work={work} />
+          </span>
         </span>
-      </button>
+      </div>
       <div className="md-work-row-actions">
-        <IconButton icon="folder" label={t('归档')} onClick={() => archiveWork(work.id)} className="md-work-row-act" />
-        <IconButton icon="trash" label={t('删除')} tone="danger" onClick={() => onDelete(work)} className="md-work-row-act" />
+        <button type="button" className="md-work-row-act" onClick={() => archiveWork(work.id)}>{t('归档')}</button>
+        <button type="button" className="md-work-row-act is-danger" onClick={() => onDelete(work)}>{t('删除')}</button>
       </div>
     </div>
   )
@@ -163,7 +239,7 @@ function WorkCard({ work, index }) {
   const poster = coverOfWork(work)
   const title = workTitle(work) || t('（无标题）')
   const coverText = (work.current?.coverText || '').trim()
-  const fresh = (work.current?.rev ?? 0) > seenRevOf(work.id)
+  const fresh = workLatestRev(work) > seenRevOf(work.id)
   const sources = work.sourceSnapshot ?? []
   const firstSource = sources[0]?.title || t('（无标题）')
   const open = () => openWork(work.id)
@@ -202,6 +278,10 @@ function WorkCard({ work, index }) {
             {t('来自《{title}》', { title: firstSource })}{sources.length > 1 ? ` +${sources.length - 1}` : ''}
           </span>
         ) : null}
+        <span className="md-work-trails">
+          <DraftTrail work={work} />
+          <PublishedTrail work={work} detailed />
+        </span>
         <span className="md-work-card-foot"><ArchiveNotes work={work} /></span>
       </span>
     </div>
@@ -212,7 +292,7 @@ function WorkFeature({ work }) {
   const poster = coverOfWork(work)
   const title = workTitle(work) || t('（无标题）')
   const coverText = (work.current?.coverText || '').trim()
-  const fresh = (work.current?.rev ?? 0) > seenRevOf(work.id)
+  const fresh = workLatestRev(work) > seenRevOf(work.id)
   const sources = work.sourceSnapshot ?? []
   const firstSource = sources[0]?.title || t('（无标题）')
   const open = () => openWork(work.id)
@@ -239,6 +319,10 @@ function WorkFeature({ work }) {
             {t('来自《{title}》', { title: firstSource })}{sources.length > 1 ? ` +${sources.length - 1}` : ''}
           </span>
         ) : null}
+        <span className="md-work-trails">
+          <DraftTrail work={work} />
+          <PublishedTrail work={work} detailed />
+        </span>
         <span className="md-work-feature-foot">
           <StateBadge work={work} />
           <time dateTime={work.updatedAt ?? work.createdAt} data-tooltip={fmtFullTime(work.updatedAt ?? work.createdAt)}>{relativeDay(work.updatedAt ?? work.createdAt)}</time>
@@ -290,8 +374,7 @@ function NoResults() {
 
 function EmptyUnpublished() {
   const write = async () => {
-    const id = await createWork({})
-    if (id) openWork(id)
+    await startProduce({})
   }
   return (
     <div className="md-works-empty">
@@ -318,10 +401,12 @@ function EmptyArchive() {
   )
 }
 
-export function DeleteWorkDialog({ work, title = workTitle(work), onClose }) {
+export function DeleteWorkDialog({ work, onClose }) {
   useLang()
   const [busy, setBusy] = React.useState(false)
   const close = () => { if (!busy) onClose() }
+  const title = workTitle(work) || t('（无标题）')
+  const count = draftIds(work).filter(id => draftOf(work, id)).length
   const remove = async () => {
     setBusy(true)
     if (await deleteWork(work.id)) onClose()
@@ -330,7 +415,7 @@ export function DeleteWorkDialog({ work, title = workTitle(work), onClose }) {
   return (
     <Dialog title={t('删除作品')} onClose={close} width={420}>
       <div className="md-form">
-        <p className="md-muted">{t('删除《{title}》？来源素材会留着，还能再成稿。', { title: title || t('（无标题）') })}</p>
+        <p className="md-muted">{t('删除《{title}》？这部作品有 {n} 份稿件；来源素材会留着，还能再成稿。', { title, n: count })}</p>
         <div className="md-form-foot">
           <span className="md-grow" />
           <button type="button" className="md-btn" onClick={close} disabled={busy}>{t('取消')}</button>

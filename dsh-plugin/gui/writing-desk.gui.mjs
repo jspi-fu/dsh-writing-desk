@@ -110,12 +110,13 @@ guiTest('轨栏“成稿”加号不被吸顶顶栏裁切', async () => {
   await page.mouse.move(4, 4)
 })
 
-guiTest('风格页只有一个文风列表，平台绑定管理与横滑选择器可用', async () => {
+guiTest('风格页只有一个文风列表，编辑弹窗平台只读，绑定管理可用', async () => {
   await page.getByText('风格', { exact: true }).filter({ visible: true }).first().click()
   await page.waitForSelector('.md-style-card', { timeout: 30_000 })
   assert.equal(await page.getByText('新建文风', { exact: true }).count(), 0, '不应再有新建文风按钮')
   assert.equal(await page.getByText('平台文风', { exact: true }).count(), 0, '不应再分平台文风')
   assert.equal(await page.locator('.md-style-section').count(), 1, '文风只留一个列表')
+  assert.equal(await page.getByText('设为默认', { exact: true }).count(), 0, '卡面不再有设为默认')
 
   await page.getByText('平台绑定管理', { exact: true }).click()
   await page.waitForSelector('.md-binding-dialog', { timeout: 15_000 })
@@ -127,43 +128,60 @@ guiTest('风格页只有一个文风列表，平台绑定管理与横滑选择�
 
   await page.locator('.md-style-card').first().click()
   await page.waitForSelector('.md-source-dialog', { timeout: 15_000 })
-  assert.ok(await page.locator('.md-platform-picker .md-platform-option').count() >= 21, '平台选择器列出全部内置平台')
-  assert.ok(await page.locator('.md-picker-arrow').count() >= 6, '图标、颜色与平台选择器都有左右箭头')
-  const arrows = await page.evaluate(() => {
-    const style = selector => {
-      const computed = getComputedStyle(document.querySelector(selector))
-      return {
-        width: computed.width,
-        height: computed.height,
-        borderRadius: computed.borderRadius,
-        backgroundColor: computed.backgroundColor,
-        boxShadow: computed.boxShadow,
-        color: computed.color,
-      }
-    }
-    return {
-      icon: style('.md-icon-picker .md-picker-arrow'),
-      platform: style('.md-platform-picker .md-picker-arrow'),
-    }
-  })
-  assert.deepEqual(arrows.icon, arrows.platform, '图标与绑定平台的左右箭头样式一致')
+  assert.equal(await page.locator('.md-platform-picker').count(), 0, '编辑弹窗不再有横滑平台选择器')
+  assert.ok(await page.locator('.md-source-platforms').count(), '绑定平台改为只读胶囊')
+  assert.ok(await page.locator('.md-style-bind-link').count(), '保留去调整平台绑定的链接')
+  await page.locator('.md-style-bind-link').click()
+  await page.waitForSelector('.md-binding-dialog', { timeout: 15_000 })
+  assert.ok(await page.locator('.md-binding-row.is-focus').count(), '从编辑弹窗跳转时定位到该文风行')
   await page.keyboard.press('Escape')
-  await page.waitForSelector('.md-source-dialog', { state: 'detached', timeout: 15_000 })
+  await page.waitForSelector('.md-binding-dialog', { state: 'detached', timeout: 15_000 })
 })
 
-guiTest('平台绑定管理支持把网站图标拖到另一张文风', async () => {
+guiTest('平台绑定管理把平台胶囊拖到另一张文风，toast 说明去向', async () => {
+  if (await page.locator('.md-dialog-mask.is-confirm').count()) await page.getByText('放弃修改', { exact: true }).click()
   await page.getByText('风格', { exact: true }).filter({ visible: true }).first().click()
   await page.waitForSelector('.md-style-card', { timeout: 30_000 })
   await page.getByText('平台绑定管理', { exact: true }).click()
   await page.waitForSelector('.md-binding-dialog')
-  const source = page.locator('.md-binding-row').first().locator('.md-binding-icon').first()
+  const before = await page.evaluate(async () => {
+    const data = await (await fetch('/writing-desk/state')).json()
+    const styles = data.state.styles.filter(row => !row.sample)
+    return { source: styles[0].id, target: styles[1].id, platform: styles[0].platforms[0], targetName: styles[1].name }
+  })
+  const source = page.locator('.md-binding-row').first().locator('.md-binding-chip').first()
   await source.dragTo(page.locator('.md-binding-row').nth(1))
   await page.waitForTimeout(800)
-  const platforms = await page.evaluate(async () => {
+  const after = await page.evaluate(async (platform) => {
     const data = await (await fetch('/writing-desk/state')).json()
-    return data.state.styles.find(row => row.id === 'preset_rational').platforms
-  })
-  assert.ok(platforms.includes('weixin'), '拖拽后公众号归到理性论证')
-  await page.keyboard.press('Escape')
+    return data.state.styles.map(row => ({ id: row.id, platforms: row.platforms }))
+  }, before.platform)
+  const target = after.find(row => row.id === before.target)
+  const original = after.find(row => row.id === before.source)
+  assert.ok(target.platforms.includes(before.platform), '拖拽后平台归到目标文风')
+  assert.ok(!original.platforms.includes(before.platform), '原文风解绑该平台')
+  const toast = await page.locator('.md-toast').innerText()
+  assert.match(toast, new RegExp(before.targetName))
+  await page.locator('.md-binding-dialog .md-dialog-head .md-icon-btn').click()
   await page.waitForSelector('.md-binding-dialog', { state: 'detached', timeout: 15_000 })
+})
+
+guiTest('右侧栏在 360/390/480/527/900/1280 视口宽度无横向溢出', async () => {
+  await page.getByText('灵感', { exact: true }).filter({ visible: true }).first().click()
+  for (const width of [360, 390, 480, 527, 900, 1280]) {
+    await page.setViewportSize({ width, height: 860 })
+    await page.waitForTimeout(180)
+    const overflow = await page.evaluate(() => {
+      const root = document.querySelector('.md-root')
+      if (!root) return null
+      return {
+        root: root.getBoundingClientRect().width,
+        scroll: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+      }
+    })
+    assert.ok(overflow, `${width}px：侧栏没有挂载`)
+    assert.ok(overflow.scroll <= overflow.viewport + 1, `${width}px：页面横向溢出`)
+  }
+  await page.setViewportSize({ width: 1280, height: 860 })
 })

@@ -21,6 +21,7 @@ import { localizeSamples, samplesNeedLocale } from './seed.js'
 import { createVersionCheck } from './version.js'
 import { normalizeCrops } from '../client/cover-crop.js'
 import { MAX_DISPATCH_TARGETS } from './platforms.js'
+import { rememberKnownSites } from './platform-catalog.js'
 import { GENERAL_DRAFT, currentSnapshot, draftOf, workDoc, workOfId, workTitle } from './work.js'
 
 const ASSETS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets')
@@ -460,7 +461,15 @@ async function route(ctx, store, desk, events, req, res) {
     }
     if (path === 'settings') return json(res, 200, { ...publicSettings(await desk.settings.read()), defaultExportDir: defaultExportDir() })
     if (path === 'bridge/status') return json(res, 200, await bridgeStatus())
-    if (path === 'bridge/targets') return json(res, 200, { targets: await readDispatchTargets() })
+    if (path === 'bridge/targets') {
+      const targets = await readDispatchTargets()
+      if (targets) {
+        const state = await store.read()
+        const remembered = rememberKnownSites(state.knownSites, targets.cms)
+        if (remembered.changed) await store.mutate('', draft => { draft.knownSites = remembered.knownSites }, { undoable: false })
+      }
+      return json(res, 200, { targets })
+    }
     if (path === 'migrate/preview') {
       try {
         const { raw } = await readMediaDesk()

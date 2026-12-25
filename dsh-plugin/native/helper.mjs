@@ -310,6 +310,9 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       ? base64Shards(Buffer.from(task.articleHtml, 'utf8').toString('base64'))
       : null
     const coverCrops = coverCropsOf(task.coverCrops)
+    const tags = Array.isArray(task.tags)
+      ? [...new Set(task.tags.filter(tag => typeof tag === 'string' && tag.trim()).map(tag => tag.trim().slice(0, 48)))].slice(0, 24)
+      : []
     const images = []
     if (isPlainObject(task.images)) {
       for (const [ref, file] of Object.entries(task.images)) {
@@ -333,6 +336,7 @@ export function createCore({ paths = mailboxPaths(), now = Date.now, startedAt =
       ...(articleHtml ? { articleHtml } : {}),
       ...(typeof task.cover === 'string' && task.cover ? { cover: task.cover } : {}),
       ...(typeof task.digest === 'string' && task.digest ? { digest: task.digest } : {}),
+      ...(tags.length ? { tags } : {}),
       ...(coverCrops ? { coverCrops } : {}),
       images,
     }
