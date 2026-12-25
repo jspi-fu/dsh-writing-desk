@@ -3,7 +3,7 @@ import { BRIDGE_ADAPTERS } from '../platforms.js'
 import { draftOf, GENERAL_DRAFT, workOfId } from '../work.js'
 import { invalid } from './shared.js'
 
-const WRITE_FIELDS = ['title', 'coverText', 'article', 'cover', 'images', 'intent', 'review', 'workflow', 'themeId', 'accountName']
+const WRITE_FIELDS = ['title', 'coverText', 'digest', 'article', 'tags', 'cover', 'images', 'intent', 'review', 'workflow', 'themeId', 'accountName']
 const ADAPTERS = Object.entries(BRIDGE_ADAPTERS).map(([id, label]) => `${label}=${id}`).join('、')
 
 export function writeTool(desk) {
@@ -22,7 +22,9 @@ export function writeTool(desk) {
         sourceRev: { type: 'integer', minimum: 0, description: 'create=true 必填；已有平台稿重新基于来源时与 sourceDraftId 成对必填。须匹配来源稿当前 rev。' },
         title: { type: 'string', description: '标题。' },
         coverText: { type: 'string', description: '封面文案。' },
+        digest: { type: 'string', description: '公众号摘要，最多 120 字。' },
         article: { type: 'string', description: 'Markdown 正文。' },
+        tags: { type: 'array', items: { type: 'string' }, description: '发布标签或话题。' },
         cover: { type: 'object', properties: { src: { type: 'string' }, caption: { type: 'string' } }, required: ['src'], description: '封面图与说明。' },
         images: { type: 'array', items: { type: 'object', properties: { src: { type: 'string' }, caption: { type: 'string' }, anchor: { type: 'string' } }, required: ['src'] }, description: '配图清单与正文锚点。' },
         intent: { type: 'object', description: '意图单。' },

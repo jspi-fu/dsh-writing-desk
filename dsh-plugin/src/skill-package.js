@@ -1,4 +1,4 @@
-import { RULE_PROVIDER_NAME } from './skill-names.js'
+import { RULE_PROVIDER_NAME, SKILL_PACKAGE_NAME } from './skill-names.js'
 
 export function parseFrontmatter(text) {
   const source = String(text ?? '')
@@ -110,12 +110,12 @@ export function parseSkillMd(text) {
 export function serializeSkillMd({ name = RULE_PROVIDER_NAME, description = '', rules = [], prose = [] } = {}) {
   const ruleLines = rules.filter(rule => rule.status !== 'proposed').map(ruleToLine)
   const blocks = [
-    `# ${name === RULE_PROVIDER_NAME ? '写作规则' : name}`,
+    `# ${name === RULE_PROVIDER_NAME || name === SKILL_PACKAGE_NAME ? '写作规则' : name}`,
     description,
     ruleLines.join('\n'),
     cleanProse(prose).join('\n'),
   ].filter(block => block.trim())
-  return serializeFrontmatter({ name, description }, blocks.join('\n\n') + '\n')
+  return serializeFrontmatter({ name, description, 'user-invocable': false, 'disable-model-invocation': true }, blocks.join('\n\n') + '\n')
 }
 
 export const LEDGER_VERSION = 1

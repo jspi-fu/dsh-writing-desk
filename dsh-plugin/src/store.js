@@ -6,7 +6,7 @@ import { tr } from './i18n.js'
 import { BRIDGE_ADAPTERS } from './platforms.js'
 import { buildSeed, migrateState } from './seed.js'
 import { ledgerPath, packageDir, skillPath, stylesDir, stylePath } from './skill-paths.js'
-import { RULE_DESCRIPTION } from './skill-names.js'
+import { RULE_DESCRIPTION, SKILL_PACKAGE_NAME } from './skill-names.js'
 import {
   applyLedger, emptyLedger, ledgerFor, parseLedger, parseSkillMd, parseStyleMd,
   ruleKey, serializeLedger, serializeSkillMd, serializeStyleMd,
@@ -170,7 +170,7 @@ export class Store {
     const skills = state.skills ?? []
     const rules = skills.filter(isConfirmed)
     const docs = new Map([
-      [this.skillFile, serializeSkillMd({ description: RULE_DESCRIPTION, rules, prose: state.skillProse ?? [] })],
+      [this.skillFile, serializeSkillMd({ name: SKILL_PACKAGE_NAME, description: RULE_DESCRIPTION, rules, prose: state.skillProse ?? [] })],
       [this.ledgerFile, serializeLedger(ledgerFor(rules))],
     ])
     for (const style of styles.filter(isUserStyle)) {
@@ -189,27 +189,33 @@ export class Store {
     const parsed = raw === undefined ? undefined : JSON.parse(raw.replace(/^\uFEFF/, ''))
     const legacy = raw !== undefined && !Array.isArray(parsed?.items)
     const staleStyles = raw !== undefined && (parsed?.presetVersion !== undefined || (parsed?.styles ?? []).some(row => row?.legacy === true))
+    const skillText = disk.files.get(this.skillFile)
+    const staleSkillMeta = typeof skillText === 'string' && (
+      !/^name:\s*writing-desk-voice\s*$/m.test(skillText)
+      || !/^user-invocable:\s*false\s*$/m.test(skillText)
+      || !/^disable-model-invocation:\s*true\s*$/m.test(skillText)
+    )
     // 先验证迁移能力。格式无法识别时，连初始化 skill 包都不能做。
     const state = raw === undefined ? buildSeed(new Date()) : migrateState(parsed)
     const split = !disk.files.has(this.skillFile) && !disk.stylesPresent &&
       ((state.styles ?? []).some(isUserStyle) || (state.skills ?? []).some(isConfirmed))
     this.reconcileFiles(state, disk)
     await mkdir(this.filesDir, { recursive: true })
-    if (raw === undefined || legacy || split || staleStyles) {
-      await this.persist(state, null, disk, legacy)
+    if (raw === undefined || legacy || split || staleStyles || staleSkillMeta) {
+      await this.persist(state, null, disk, legacy, staleSkillMeta)
     } else {
       this.state = state
       this.disk = disk
     }
   }
 
-  async persist(state, before, disk, legacy = false) {
+  async persist(state, before, disk, legacy = false, forceSkill = false) {
     const next = this.documents(state)
     const previous = before && this.documents(before)
     const changes = new Map()
     for (const path of new Set([...(previous?.keys() ?? []), ...next.keys()])) {
       const text = next.get(path)
-      if (previous ? previous.get(path) === text : path !== this.file && disk.files.has(path)) continue
+      if (previous ? previous.get(path) === text : path !== this.file && disk.files.has(path) && !(forceSkill && path === this.skillFile)) continue
       if (disk.files.get(path) !== text) changes.set(path, text)
     }
     // 文件锁把两个 Host 的「核对 → 替换」串起来；普通编辑器不持锁，因此替换前再核对目标原文。

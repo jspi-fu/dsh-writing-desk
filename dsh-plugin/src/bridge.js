@@ -402,6 +402,9 @@ export async function writePublishTask(task) {
   }
   const cover = text(task.cover, 200)
   const digest = text(task.digest, 120)
+  const tags = Array.isArray(task.tags)
+    ? [...new Set(task.tags.filter(tag => typeof tag === 'string' && tag.trim()).map(tag => tag.trim().slice(0, 48)))].slice(0, 24)
+    : []
   const coverCrops = normalizeCrops(task.coverCrops) ?? undefined
   const payload = {
     kind: 'publish',
@@ -412,6 +415,7 @@ export async function writePublishTask(task) {
     ...(articleHtml ? { articleHtml } : {}),
     ...(cover ? { cover } : {}),
     ...(digest ? { digest } : {}),
+    ...(tags.length ? { tags } : {}),
     ...(cover && coverCrops ? { coverCrops } : {}),
     ...(snapshot ? { snapshot } : {}),
     images: task.images ?? {},

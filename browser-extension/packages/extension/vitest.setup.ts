@@ -65,6 +65,8 @@ const mockAdapterRegistry = {
 
 vi.mock('@wechatsync/core', () => ({
   markdownToHtml: vi.fn((markdown: string) => markdown.replace(/\n/g, '<br>')),
+  WEIXIN_LIMITS: { titleMax: 64, bodyMax: 30000, digestMax: 120, coverTextMax: 40, coverRatios: [2.35, 1] },
+  XIAOHONGSHU_LIMITS: { titleMax: 20, bodyMax: 1000, tagsMax: 10, imagesMin: 1, imagesMax: 18, coverRatios: [0.75] },
   adapterRegistry: {
     setRuntime: vi.fn((runtime: any) => {
       mockAdapterRegistry.runtime = runtime

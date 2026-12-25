@@ -81,6 +81,13 @@ test('SKILL.md 往返：散文读写一致，proposed 不落盘', () => {
   assert.deepEqual(back.rules.map(rule => rule.rule), ['第一句抛出具体数字', '结尾停在一个动作上'])
 })
 
+test('磁盘文风包默认不出现在技能目录', () => {
+  const text = serializeSkillMd({ name: 'writing-desk-voice', description: '描述' })
+  assert.match(text, /^---\nname: writing-desk-voice$/m)
+  assert.match(text, /^user-invocable: false$/m)
+  assert.match(text, /^disable-model-invocation: true$/m)
+})
+
 test('解析旧文件的 SKILL.md：方括号标签与「依据:」丢弃，只留散文', () => {
   const text = `---\nname: writing-desk-voice\ndescription: 旧\n---\n\n## 写作规则\n\n- [硬规则·置信度高] **旧规则**:旧正文 依据:某证据\n`
   const back = parseSkillMd(text)

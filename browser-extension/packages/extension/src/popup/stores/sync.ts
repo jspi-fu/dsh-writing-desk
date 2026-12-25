@@ -18,6 +18,8 @@ interface Article {
   content: string
   summary?: string
   cover?: string
+  digest?: string
+  tags?: string[]
 }
 
 interface SyncResult {
@@ -39,6 +41,8 @@ interface PendingSyncTask {
     markdown?: string
     content?: string
     cover?: string
+    digest?: string
+    tags?: string[]
   }
   syncId: string
   at: number
@@ -121,6 +125,8 @@ function normalizePendingSyncTask(value: unknown): PendingSyncTask | null {
       content: optionalString(rawArticle.content),
       markdown: optionalString(rawArticle.markdown),
       cover: optionalString(rawArticle.cover),
+      digest: optionalString(rawArticle.digest),
+      tags: Array.isArray(rawArticle.tags) ? rawArticle.tags.filter((tag): tag is string => typeof tag === 'string' && tag.length > 0) : undefined,
     },
     syncId,
     at: typeof raw.at === 'number' ? raw.at : Date.now(),
@@ -144,6 +150,8 @@ function pendingTaskState(task: PendingSyncTask): Partial<SyncState> {
       title: task.article.title,
       content: task.article.content || '',
       cover: task.article.cover,
+      digest: task.article.digest,
+      tags: task.article.tags,
     },
     selectedPlatforms: task.platforms,
     results: [],

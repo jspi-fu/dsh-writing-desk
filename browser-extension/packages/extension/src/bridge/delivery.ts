@@ -148,6 +148,7 @@ export class DeliveryPipeline {
       markdown,
       cover: task.cover && images.get(task.cover) ? inlineImageRefs(task.cover, images) : undefined,
       digest: task.digest || undefined,
+      tags: Array.isArray(task.tags) && task.tags.length ? task.tags : undefined,
       coverCrops: task.coverCrops
         ? {
             ...(task.coverCrops.head ? { head: { ...task.coverCrops.head } } : {}),
@@ -169,6 +170,7 @@ export class DeliveryPipeline {
           content: htmlContent,
           ...(article.cover ? { cover: article.cover } : {}),
           ...(article.digest ? { digest: article.digest } : {}),
+          ...(article.tags ? { tags: article.tags } : {}),
           ...(article.coverCrops ? { coverCrops: article.coverCrops } : {}),
         },
       }

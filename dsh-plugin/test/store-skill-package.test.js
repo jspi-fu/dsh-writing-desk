@@ -36,8 +36,29 @@ test('首次启动：seed 只有预设/示例，不产生用户风格或规则�
     assert.ok(state.styles.some(s => s.preset))
     assert.equal(state.skills.length, 0, '首装不再自带示例规则')
     assert.ok(existsSync(skillPath(home)))
-    const { rules } = parseSkillMd(await readFile(skillPath(home), 'utf8'))
+    const skillText = await readFile(skillPath(home), 'utf8')
+    assert.match(skillText, /^user-invocable: false$/m)
+    assert.match(skillText, /^disable-model-invocation: true$/m)
+    const { rules } = parseSkillMd(skillText)
     assert.equal(rules.length, 0, '示例规则不能落盘')
+  } finally {
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
+test('旧 SKILL.md 缺隐藏标记时，启动会补写', async () => {
+  const { base, home, root } = await fixture()
+  try {
+    const first = new Store(root, { home })
+    await first.read()
+    const path = skillPath(home)
+    const old = (await readFile(path, 'utf8')).replace(/^user-invocable: false\n/m, '').replace(/^disable-model-invocation: true\n/m, '')
+    await writeFile(path, old)
+    const second = new Store(root, { home })
+    await second.read()
+    const text = await readFile(path, 'utf8')
+    assert.match(text, /^user-invocable: false$/m)
+    assert.match(text, /^disable-model-invocation: true$/m)
   } finally {
     await rm(base, { recursive: true, force: true })
   }

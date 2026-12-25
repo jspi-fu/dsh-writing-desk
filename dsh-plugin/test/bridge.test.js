@@ -245,10 +245,12 @@ test('发布任务写进 outbox,未知平台被过滤', async () => {
     cover: 'images/cover.jpg',
     coverCrops: { head: { x1: 0.6, y1: 0.5, x2: 0.2, y2: 0.1 }, card: { x1: 0.1, y1: 0.1, x2: 0.9, y2: 0.9 } },
     digest: '这是我认真写的摘要',
+    tags: [' 话题 ', '话题', '第二个'],
   })
   const rawCover = JSON.parse(await readFile(withCover.file, 'utf8'))
   assert.equal(rawCover.cover, 'images/cover.jpg')
   assert.equal(rawCover.digest, '这是我认真写的摘要')
+  assert.deepEqual(rawCover.tags, ['话题', '第二个'])
   assert.deepEqual(rawCover.coverCrops, { head: { x1: 0.2, y1: 0.1, x2: 0.6, y2: 0.5 }, card: { x1: 0.1, y1: 0.1, x2: 0.9, y2: 0.9 } })
   const halfCrops = await writePublishTask({
     itemId: 'it_c1',

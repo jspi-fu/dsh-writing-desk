@@ -4,7 +4,7 @@ import { BRIDGE_ADAPTERS, MAX_DISPATCH_TARGETS, PLATFORMS } from './platforms.js
 import { DEFAULT_STYLE_ID } from './style-presets.js'
 import { isHttpUrl } from './url.js'
 import { resolveProduceInput } from './produce-input.js'
-import { CONTENT_FIELDS, CURRENT_FIELDS, GENERAL_DRAFT, currentSnapshot, draftOf, isUntouchedEmptyWork, makeWork, workOfId, workTitle } from './work.js'
+import { CONTENT_FIELDS, CURRENT_FIELDS, GENERAL_DRAFT, contentValue, currentSnapshot, draftOf, isUntouchedEmptyWork, makeWork, workOfId, workTitle } from './work.js'
 import { normalizeCrops } from '../client/cover-crop.js'
 
 function statusLabel(status) {
@@ -174,6 +174,11 @@ function workCurrentFields(op) {
   const fields = {}
   if (typeof op.title === 'string') fields.title = op.title.slice(0, 200)
   if (typeof op.coverText === 'string') fields.coverText = op.coverText.slice(0, 40)
+  if (typeof op.digest === 'string') fields.digest = op.digest.slice(0, 120)
+  if (op.tags !== undefined) {
+    const tags = coerce('list', op.tags)
+    if (tags !== undefined) fields.tags = [...new Set(tags.map(tag => tag.trim()).filter(Boolean))].slice(0, 24)
+  }
   if (typeof op.themeId === 'string') fields.themeId = op.themeId.slice(0, 40)
   if (typeof op.article === 'string') fields.article = op.article.slice(0, 200000)
   if (op.cover !== undefined) {
@@ -220,7 +225,7 @@ function assertWorkRev(work, op, { required = false } = {}) {
 
 function stampCurrent(work, draftId, fields, now) {
   const current = findDraft(work, draftId)
-  const changed = CONTENT_FIELDS.some(field => Object.hasOwn(fields, field) && JSON.stringify(current[field] ?? null) !== JSON.stringify(fields[field] ?? null))
+  const changed = CONTENT_FIELDS.some(field => Object.hasOwn(fields, field) && JSON.stringify(contentValue(field, current[field])) !== JSON.stringify(contentValue(field, fields[field])))
   const contentRev = (current.contentRev ?? 0) + (changed ? 1 : 0)
   const next = { ...current, ...fields, rev: (current.rev ?? 0) + 1, contentRev }
   if (fields.review) next.review = { ...fields.review, contentRev }

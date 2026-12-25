@@ -16,6 +16,7 @@ export interface PendingSyncTask {
     content?: string
     cover?: string
     digest?: string
+    tags?: string[]
     coverCrops?: CoverCrops
   }
   syncId: string

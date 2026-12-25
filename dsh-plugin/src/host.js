@@ -352,7 +352,10 @@ async function dispatchWorkPackage(store, desk, body, platforms) {
   const images = Object.fromEntries(exported.imageFiles.map(ref => [ref, join(exported.dir, ref)]))
   const coverRef = exported.imageFiles.find(ref => /^images\/cover\./.test(ref))
   const cover = typeof body.cover === 'string' && body.cover && coverRef ? coverRef : undefined
-  const digestText = typeof body.digest === 'string' ? body.digest.trim().slice(0, 120) : ''
+  const digestText = typeof body.digest === 'string'
+    ? body.digest.trim().slice(0, 120)
+    : typeof snapshot.digest === 'string' ? snapshot.digest.trim().slice(0, 120) : ''
+  const tags = Array.isArray(body.tags) ? body.tags : Array.isArray(snapshot.tags) ? snapshot.tags : []
   const coverCrops = normalizeCrops(body.coverCrops) ?? undefined
   const task = await writePublishTask({
     itemId: body.id,
@@ -364,6 +367,7 @@ async function dispatchWorkPackage(store, desk, body, platforms) {
     snapshot,
     ...(cover ? { cover } : {}),
     ...(digestText ? { digest: digestText } : {}),
+    ...(tags.length ? { tags } : {}),
     ...(cover && coverCrops ? { coverCrops } : {}),
   })
   return { operationId: task.operationId, platforms: task.platforms, dir: exported.dir, state: prepared.state, draftId, dispatchSequence: snapshot.dispatchSequence }

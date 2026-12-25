@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTargetSnapshot, mergePlatformRows } from '../src/lib/targets'
+import { buildTargetSnapshot, mergePlatformRows, PLATFORM_LIMITS } from '../src/lib/targets'
 
 describe('buildTargetSnapshot', () => {
   it('keeps DSL platforms and drops CMS rows from the platform list', () => {
@@ -44,6 +44,23 @@ describe('buildTargetSnapshot', () => {
     })
     expect(snapshot.platforms.map(p => p.id)).toEqual(['zhihu'])
     expect(snapshot.cms).toEqual([])
+  })
+
+  it('attaches platform limits and merges partial overrides over fallback', () => {
+    const snapshot = buildTargetSnapshot({
+      platforms: [{ id: 'xiaohongshu', name: '小红书', isAuthenticated: true, limits: { titleMax: 30 } }],
+    })
+    expect(snapshot.platforms[0].limits).toEqual({ ...PLATFORM_LIMITS.xiaohongshu, titleMax: 30 })
+  })
+
+  it('keeps sanitized site limits without inventing platform limits', () => {
+    const snapshot = buildTargetSnapshot({
+      cmsAccounts: [{
+        id: 'cms_blog', type: 'wordpress', name: '博客', connectionStatus: 'verified',
+        limits: { titleMax: 80, bodyMax: 5000, bad: 1 },
+      }],
+    })
+    expect(snapshot.cms[0].limits).toEqual({ titleMax: 80, bodyMax: 5000 })
   })
 
   it('dedupes ids and caps the hidden list', () => {

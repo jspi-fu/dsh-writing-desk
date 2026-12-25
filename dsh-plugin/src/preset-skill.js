@@ -19,6 +19,7 @@ function taskDefinition(taskName) {
   const directory = new URL(`../skills/${taskName}/`, import.meta.url)
   const file = new URL('SKILL.md', directory)
   const { data, body } = parseFrontmatter(readFileSync(file, 'utf8'))
+  const context = readFileSync(new URL('../skills/shared/context.md', import.meta.url), 'utf8')
   return {
     name: data.name,
     description: data.description,
@@ -29,7 +30,7 @@ function taskDefinition(taskName) {
     locator: taskName,
     path: fileURLToPath(file),
     resourceBase: { kind: 'directory', path: fileURLToPath(directory) },
-    content: body,
+    content: `${body.trim()}\n\n${context.trim()}`,
   }
 }
 
@@ -49,7 +50,7 @@ function rulesBlock(rules) {
 
 function platformsLine(style, targets) {
   const labels = (style.platforms ?? []).map(id => platformName(BRIDGE_ADAPTERS[id] ?? targets?.cms?.find(site => site.id === id)?.name ?? id))
-  return labels.length ? '绑定平台：' + labels.join('、') : '未绑定平台，使用默认文风'
+  return labels.length ? '适用平台：' + labels.join('、') : '未专属平台'
 }
 
 function rulesBody(state, targets) {
@@ -63,7 +64,7 @@ function rulesBody(state, targets) {
   }
   const fallbackBlock = fallback ? '\n默认文风：' + fallback.name + '\n\n' + platformsLine(fallback, targets) + '\n' : ''
   const styleBlock = styles.length
-    ? '\n## 文风\n\n' + styles.map(style => '### ' + style.name + '\n\n' + platformsLine(style, targets) + '\n\n' + (style.summary || '')).join('\n\n') + '\n\n按当前稿件所属平台，从 writing_desk_read 返回的 style 读取具体文风；未绑定平台与自建站使用默认文风。\n'
+    ? '\n## 文风\n\n' + styles.map(style => '### ' + style.name + '\n\n' + platformsLine(style, targets) + '\n\n' + (style.summary || '')).join('\n\n') + '\n\n按当前稿件从 writing_desk_read 返回的 style 读取目标文风；未专属平台使用默认文风。\n'
     : ''
   const ruleBlock = rules.length ? rulesBlock(rules) : ''
   const proseBlock = prose.length ? '\n## 作者补充\n\n' + prose.join('\n') + '\n' : ''

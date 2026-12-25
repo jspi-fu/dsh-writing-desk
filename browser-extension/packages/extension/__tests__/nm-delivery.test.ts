@@ -176,6 +176,27 @@ describe('Delivery pipeline:任务循环', () => {
   })
 })
 
+describe('Delivery pipeline:发布字段', () => {
+  it('tags 与 digest 进入投递文章，也留在待恢复任务里', async () => {
+    const task = { ...TASK_META, tags: ['话题'], digest: '摘要' }
+    let article: any
+    const { pipeline, staged } = makePipeline((request, callback) => {
+      if (request.method === 'claim') return callback({ ok: true, task })
+      if (request.method === 'content') return callback({ ok: true, data: ARTICLE_B64 })
+      if (request.method === 'receipt') return callback({ ok: true })
+      return callback({ ok: false, error: `unexpected ${request.method}` })
+    }, async received => {
+      article = received
+      return { results: [], syncId: 'sync-x' }
+    })
+    await pipeline.runTask(task)
+    expect(article.tags).toEqual(['话题'])
+    expect(article.digest).toBe('摘要')
+    expect(staged[0].task.article.tags).toEqual(['话题'])
+    expect(staged[0].task.article.digest).toBe('摘要')
+  })
+})
+
 describe('Delivery pipeline:进度转发', () => {
   it('草稿已保存但图片不完整：扩展进度与工作台回执同时保留原因和草稿链接', async () => {
     const task = { ...TASK_META, platforms: ['juejin'] }

@@ -24,6 +24,7 @@ export async function readDispatchTargets() {
       id: row.id,
       name: row.name || BRIDGE_ADAPTERS[row.id],
       authenticated: row.authenticated,
+      ...(row.limits ? { limits: row.limits } : {}),
     }))
 
   return { at: snapshot.at, platforms, cms: snapshot.cms, hidden: snapshot.hidden }

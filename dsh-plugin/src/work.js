@@ -8,7 +8,7 @@ const PUBLICATION_STATES = ['draft', 'published']
 export const PUBLICATION_LABEL = { draft: '草稿', published: '已发布' }
 export const GENERAL_DRAFT = 'general'
 
-export const CONTENT_FIELDS = ['title', 'coverText', 'article', 'cover', 'images', 'intent', 'themeId', 'accountName']
+export const CONTENT_FIELDS = ['title', 'coverText', 'digest', 'article', 'tags', 'cover', 'images', 'intent', 'themeId', 'accountName']
 export const CURRENT_FIELDS = [...CONTENT_FIELDS, 'review', 'workflow']
 
 export function currentSnapshot(value) {
@@ -133,8 +133,15 @@ export function isArchived(work, { autoArchive = true } = {}) {
   return typeof work?.publication?.autoArchived === 'boolean' ? work.publication.autoArchived : autoArchive
 }
 
+export function contentValue(field, value) {
+  if (value !== undefined && value !== null) return value
+  if (field === 'tags') return []
+  if (field === 'digest') return ''
+  return null
+}
+
 function contentView(current) {
-  return JSON.stringify(CONTENT_FIELDS.map(field => current?.[field] ?? null))
+  return JSON.stringify(CONTENT_FIELDS.map(field => contentValue(field, current?.[field])))
 }
 
 export function hasUnpublishedChange(work, targetId) {
