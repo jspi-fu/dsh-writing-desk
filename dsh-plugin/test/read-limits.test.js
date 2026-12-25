@@ -114,3 +114,26 @@ test('write 拒绝自造目标别名，允许当前快照中的站点 ID', async
     assert.equal(row.label, '我的博客')
   })
 })
+
+test('平台稿读取与润色沿用写入时的文风快照，不被改绑影响', async () => {
+  await withDesk(async ({ store, read, write }) => {
+    const workId = await makeWorkWithStyle(store)
+    const general = await write.execute({ workId, rev: 0, title: '通用标题', article: '通用正文' })
+    await write.execute({ workId, draftId: 'xiaohongshu', create: true, sourceRev: general.rev, article: '旧文风正文' })
+    await store.mutate('改绑文风', draft => {
+      const old = draft.styles.find(row => row.platforms?.includes('xiaohongshu'))
+      old.platforms = []
+      applyOps(draft, [{ op: 'add_style', name: '新文风', summary: '新的声音', platforms: ['xiaohongshu'], reassign: true }])
+      return draft
+    })
+    const before = (await read.execute({ workIds: [workId], draftId: 'xiaohongshu' })).works[0]
+    assert.equal(before.style.name, '小红书腔')
+    assert.match(before.style.voice, /短句、具体、不端着/)
+    const written = await write.execute({ workId, draftId: 'xiaohongshu', rev: before.rev, article: '润色后的正文' })
+    const after = (await read.execute({ workIds: [workId], draftId: 'xiaohongshu' })).works[0]
+    assert.equal(after.style.name, '小红书腔')
+    assert.match(after.style.voice, /短句、具体、不端着/)
+    assert.equal(after.existingDraft.text, '润色后的正文')
+    assert.equal(written.rev, after.rev)
+  })
+})

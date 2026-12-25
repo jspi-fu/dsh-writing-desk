@@ -10,7 +10,6 @@ import { parseFrontmatter, parseSkillMd, parseStyleMd, ruleKey, serializeFrontma
 import styleEditorCss from './style-editor.css'
 import { hash } from './util.js'
 import { DEFAULT_STYLE_ID, STYLE_TONES, seedPresets } from '../src/style-presets.js'
-import { BRIDGE_ADAPTERS } from '../src/platforms.js'
 import { RULE_DESCRIPTION } from '../src/skill-names.js'
 import { platformEntries, siteInitial } from './platform-targets.js'
 import { PLATFORM_ICON_SRC } from './platform-icons.js'
@@ -392,7 +391,7 @@ export function StyleSourceDialog({ style, targets, siteIcons, knownSites, onBin
   const onSource = (text) => setSource(text)
   const dirty = source !== initialSource.current || JSON.stringify([name, icon, color]) !== JSON.stringify([style.name || '', style.icon || '', style.color || styleTone(style).id])
   const entries = React.useMemo(() => bindingEntries(targets, siteIcons, knownSites, [style]), [targets, siteIcons, knownSites, style])
-  const platforms = (style.platforms ?? []).map(id => entries.find(entry => entry.id === id) ?? { id, name: BRIDGE_ADAPTERS[id] ?? id, kind: 'platform', icon: '', connected: true })
+  const platforms = (style.platforms ?? []).map(id => entries.find(entry => entry.id === id)).filter(Boolean)
   const write = () => {
     const full = serializeFrontmatter({
       id: style.id,
@@ -716,7 +715,8 @@ export function StyleCover({ active, entries, rulesCount, proposedCount, onBindi
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
   const responsible = (active?.platforms ?? [])
-    .map(id => entries?.find(entry => entry.id === id) ?? { id, name: BRIDGE_ADAPTERS[id] ?? id })
+    .map(id => entries?.find(entry => entry.id === id))
+    .filter(Boolean)
     .map(entry => entry.name)
     .join('、')
   return (
@@ -801,7 +801,7 @@ export function StyleCover({ active, entries, rulesCount, proposedCount, onBindi
 
 export function StyleCard({ style, active, entries, onEdit }) {
   const sample = style.samples?.[0]
-  const platforms = (style.platforms ?? []).map(id => entries?.find(entry => entry.id === id) ?? { id, name: BRIDGE_ADAPTERS[id] ?? id, kind: 'platform', icon: '' })
+  const platforms = (style.platforms ?? []).map(id => entries?.find(entry => entry.id === id)).filter(Boolean)
   const open = () => { if (window.getSelection?.()?.toString()) return; onEdit(style) }
   return (
     <article

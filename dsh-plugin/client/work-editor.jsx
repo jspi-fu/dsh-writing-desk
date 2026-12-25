@@ -144,10 +144,10 @@ function rewriteButtonLabel(picked, rows) {
 }
 
 function RewriteTargetsDialog({ work, targets, state, knownSites, sourceDraftId, onStart, onClose }) {
-  const [picked, setPicked] = React.useState([])
+  const rows = platformTargetRows(targets, state, knownSites).filter(row => row.state !== 'hidden')
+  const [picked, setPicked] = React.useState(() => rows.filter(row => draftOf(work, row.id)).map(row => row.id))
   const [busy, setBusy] = React.useState(false)
   const [newSession, setNewSession] = React.useState(false)
-  const rows = platformTargetRows(targets, state, knownSites).filter(row => row.state !== 'hidden')
   const sessions = draftSessionIds(work, sourceDraftId)
   const toggle = id => setPicked(current => current.includes(id) ? current.filter(row => row !== id) : [...current, id])
   const start = async () => {
@@ -726,6 +726,7 @@ function CoverDialog({ cover, coverText, onUpload, onClose, onCommit }) {
   const [crops, setCrops] = React.useState(() => normalizeCrops(cover?.crops) ?? {})
   const [active, setActive] = React.useState(COVER_RATIOS[0].key)
   const [aspect, setAspect] = React.useState(null)
+  const [size, setSize] = React.useState(() => Number(cover?.w) > 0 && Number(cover?.h) > 0 ? { w: cover.w, h: cover.h } : null)
   const [busy, setBusy] = React.useState(false)
   const canvasRef = React.useRef(null)
   const fileRef = React.useRef(null)
@@ -778,6 +779,7 @@ function CoverDialog({ cover, coverText, onUpload, onClose, onCommit }) {
       setSrc(next)
       setCrops({})
       setAspect(null)
+      setSize(null)
     } finally {
       setBusy(false)
     }
@@ -796,6 +798,8 @@ function CoverDialog({ cover, coverText, onUpload, onClose, onCommit }) {
     src,
     text,
     crops: src ? Object.fromEntries(COVER_RATIOS.map(row => [row.key, frames[row.key]])) : null,
+    w: src ? size?.w ?? 0 : 0,
+    h: src ? size?.h ?? 0 : 0,
   })
 
   if (!src) {
@@ -835,7 +839,10 @@ function CoverDialog({ cover, coverText, onUpload, onClose, onCommit }) {
               <img src={src} alt="" draggable={false} className="md-work-cover-origin"
                 onLoad={event => {
                   const img = event.currentTarget
-                  if (img.naturalWidth > 0 && img.naturalHeight > 0) setAspect(img.naturalWidth / img.naturalHeight)
+                  if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                    setAspect(img.naturalWidth / img.naturalHeight)
+                    setSize({ w: img.naturalWidth, h: img.naturalHeight })
+                  }
                 }} />
               <span className="md-work-cover-dim" style={rectStyle(frames[active])} aria-hidden="true" />
             </span>
@@ -1012,6 +1019,7 @@ function WorkFoot({ draft, limits }) {
   const tagsMax = limits?.tagsMax
   const imagesMin = limits?.imagesMin
   const imagesMax = limits?.imagesMax
+  const coverRatios = Array.isArray(limits?.coverRatios) ? limits.coverRatios.filter(ratio => Number.isFinite(ratio) && ratio > 0) : []
   return (
     <footer className="md-work-editor-foot">
       <div className="md-work-editor-stats">
@@ -1031,6 +1039,7 @@ function WorkFoot({ draft, limits }) {
             {t('图片')} <b>{images}</b>{Number.isFinite(imagesMax) ? '/' + imagesMax : ''}{Number.isFinite(imagesMin) && images < imagesMin ? '（' + t('至少 {min} 张', { min: imagesMin }) + '）' : ''}
           </span>
         ) : null}
+        {coverRatios.length ? <span>{t('封面')} {coverRatios.map(ratio => `${ratio}:1`).join('、')}</span> : null}
       </div>
     </footer>
   )
@@ -1301,7 +1310,7 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
           <ArticleInfo draft={draft} intent={current?.intent} review={current?.review} reviewStale={reviewStale} sourceLabel={sourceLabel}
             onTitle={value => update('title', value)} onCoverOpen={() => setModal('cover')}
             onIntent={() => setModal('intent')} onReview={() => setModal('review')} />
-          {Number.isFinite(limits.tagsMax) ? <WorkTags value={draft.tags} max={limits.tagsMax} onChange={value => update('tags', value)} /> : null}
+          {draftId !== GENERAL_DRAFT ? <WorkTags value={draft.tags} max={Number.isFinite(limits.tagsMax) ? limits.tagsMax : 24} onChange={value => update('tags', value)} /> : null}
           {draftId === 'weixin' ? (
             <label className="md-work-digest">
               <span>{t('摘要')}</span>
@@ -1336,8 +1345,8 @@ function WorkPane({ work, draftId, onDraftChange, busy, setBusy, progress, setPr
         knownSites={state?.knownSites} onCreate={createBlank} onClose={() => setModal(null)} /> : null}
       {modal === 'cover' ? (
         <CoverDialog cover={draft.cover} coverText={draft.coverText} onUpload={uploadCover} onClose={() => setModal(null)}
-          onCommit={({ src, text, crops }) => {
-            update('cover', src ? { src, crops } : null)
+          onCommit={({ src, text, crops, w, h }) => {
+            update('cover', src ? { src, crops, ...(w > 0 && h > 0 ? { w, h } : {}) } : null)
             update('coverText', text)
             setModal(null)
           }} />

@@ -1,6 +1,7 @@
 import { t } from './i18n.js'
 import { textLength } from './util.js'
 import { WEIXIN_LIMITS } from '../src/platforms.js'
+import { COVER_RATIOS } from './cover-crop.js'
 
 import { publishImages } from '../src/image-refs.js'
 export function publishImageKey(fields) {
@@ -113,7 +114,25 @@ export function inspectDraftLimits(draft, limits = {}) {
   if (title.trim() && h1 && h1 === title.trim()) push('hint', 'h1-duplicate',
     t('正文开头的一级标题和文章标题重复,发布后会看到两份'))
 
+  const coverRatios = Array.isArray(limits?.coverRatios) ? limits.coverRatios.filter(ratio => Number.isFinite(ratio) && ratio > 0) : []
+  if (coverRatios.length && draft?.cover?.src) {
+    const missing = coverRatios.filter(ratio => !coverFitsRatio(draft.cover, ratio))
+    if (missing.length) push('hint', 'cover-ratio', t('封面比例不是平台要求的 {ratios}，发布前请换一张合适的封面', { ratios: missing.map(ratioText).join('、') }))
+  }
+
   return items
+}
+
+function coverFitsRatio(cover, ratio) {
+  if (COVER_RATIOS.some(row => row.ratio === ratio && cover?.crops?.[row.key])) return true
+  const width = Number(cover?.w)
+  const height = Number(cover?.h)
+  if (!(width > 0 && height > 0)) return false
+  return Math.abs(width / height - ratio) <= ratio * 0.03
+}
+
+function ratioText(ratio) {
+  return `${ratio}:1`
 }
 
 function draftImageCount(draft) {

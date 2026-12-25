@@ -106,8 +106,8 @@ export function Card({ item: raw, selected = false, compact = false, bare = fals
     event.preventDefault()
     event.stopPropagation()
     openMenuAt(event, [
-      { label: t('放进当前对话'), icon: 'link', onSelect: () => addReferenceToCurrentSession({ itemIds: [raw.id] }) },
-      { label: t('复制素材文本'), icon: 'copy', onSelect: () => copyReferenceForAI({ itemIds: [raw.id] }) },
+      { label: t('复制给 AI'), icon: 'copy', onSelect: () => copyReferenceForAI({ itemIds: [raw.id] }) },
+      { label: t('添加到当前会话'), icon: 'link', onSelect: () => addReferenceToCurrentSession({ itemIds: [raw.id] }) },
     ])
   }
   const open = (event) => {

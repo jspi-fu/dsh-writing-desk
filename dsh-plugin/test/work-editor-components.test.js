@@ -223,8 +223,9 @@ test('按平台改写面板标绑定文风与将重写现有稿，主按钮随�
   tree = h.render(dialog.type, dialog.props)
   const calls = []
   const submitted = h.render(dialog.type, { ...dialog.props, onStart: async ids => calls.push(ids) })
-  await button(submitted, '改写掘金稿').props.onClick()
-  assert.equal(JSON.stringify(calls), JSON.stringify([['juejin']]))
+  await button(submitted, '改写 3 份平台稿').props.onClick()
+  assert.equal(calls.length, 1)
+  assert.deepEqual([...calls[0]].sort(), ['juejin', 'weixin', 'zhihu'])
 })
 
 test('封面无图也能打开弹窗并只保存封面文案', t => {
@@ -279,13 +280,14 @@ test('底栏按平台硬限制显示正文标题话题图片预算', t => {
       cover: { src: '/writing-desk/files/cover.png' },
       images: [{ src: '/writing-desk/files/one.png' }],
     },
-    limits: { titleMax: 20, bodyMax: 1000, tagsMax: 10, imagesMin: 1, imagesMax: 18 },
+    limits: { titleMax: 20, bodyMax: 1000, tagsMax: 10, imagesMin: 1, imagesMax: 18, coverRatios: [2.35, 1] },
   })
   const text = textOf(tree)
   assert.match(text, new RegExp('正文 2/1000'))
   assert.match(text, new RegExp('标题 2/20'))
   assert.match(text, new RegExp('话题 2/10'))
   assert.match(text, new RegExp('图片 2/18'))
+  assert.match(text, new RegExp('封面 2.35:1、1:1'))
 })
 
 test('审读固定入口与空态、意图弹窗都有会话动作', t => {
@@ -508,7 +510,7 @@ test('文风编辑弹窗的平台区只读，并跳去绑定管理定位本行',
   }
   const calls = []
   const tree = h.render(h.StyleSourceDialog, {
-    style, targets: null, siteIcons: {}, knownSites: [], onBindings: id => calls.push(id), onClose() {},
+    style, targets: { platforms: [{ id: 'weixin', name: '公众号', authenticated: true }], cms: [] }, siteIcons: {}, knownSites: [], onBindings: id => calls.push(id), onClose() {},
   })
   assert.ok(find(tree, row => row.type?.name === 'PlatformPill' && row.props.entry.name === '公众号'))
   assert.equal(find(tree, row => row.props?.role === 'checkbox'), null)

@@ -112,3 +112,17 @@ test('图片上限按真实封面、配图与正文图合计', () => {
   assert.equal(items.find(item => item.key === 'images-max').level, 'hint')
   assert.equal(items.find(item => item.key === 'images-max').text.includes('4'), true)
 })
+
+test('封面比例按平台 limits 检查，已有合适取景或图片比例通过', () => {
+  const draft = { title: '标题', article: '正文', cover: { src: 'writing-desk/files/cover.png', w: 1080, h: 1080 } }
+  const bad = inspectDraftLimits(draft, { coverRatios: [0.75] })
+  const hit = bad.find(item => item.key === 'cover-ratio')
+  assert.equal(hit.level, 'hint')
+  assert.match(hit.text, /0.75:1/)
+
+  const ok = inspectDraftLimits({ ...draft, cover: { ...draft.cover, w: 750, h: 1000 } }, { coverRatios: [0.75] })
+  assert.equal(ok.some(item => item.key === 'cover-ratio'), false)
+
+  const cropped = inspectDraftLimits({ ...draft, cover: { src: draft.cover.src, crops: { head: {}, card: {} } } }, { coverRatios: [2.35, 1] })
+  assert.equal(cropped.some(item => item.key === 'cover-ratio'), false)
+})

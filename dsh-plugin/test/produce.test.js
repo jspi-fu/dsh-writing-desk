@@ -58,9 +58,9 @@ test('无目标线索时只展开紧凑目标选择，选项带平台中文名�
     { id: 'xiaohongshu', name: '小红书', authenticated: true },
   ], cms: [], hidden: [] } })
   const options = produceTargetOptions()
-  assert.deepEqual(options[0], { id: 'weixin', label: '公众号', styleName: '深度叙事', general: false })
+  assert.deepEqual(options[0], { id: 'weixin', label: '公众号', styleName: '深度叙事', bound: true, general: false })
   assert.ok(options.some(row => row.id === 'xiaohongshu' && row.label === '小红书' && row.styleName === '图片笔记'))
-  assert.deepEqual(options.at(-1), { id: 'general', label: '通用稿', styleName: '深度叙事', general: true })
+  assert.deepEqual(options.at(-1), { id: 'general', label: '通用稿', styleName: '深度叙事', bound: false, general: true })
   setDesk({ produceTarget: 'xiaohongshu' })
   assert.equal(await startProduce({ itemIds: ['seed_1'] }), false)
   assert.deepEqual(getDesk().produce.input, { itemIds: ['seed_1'] })
@@ -86,6 +86,7 @@ test('成稿新建作品、为空平台稿带来源指针，并把引用签与�
   assert.match(gestures[0], /\/writing-desk-craft/)
   assert.match(gestures.at(-1), /深度叙事/)
   assert.match(gestures.at(-1), /draftId=weixin/)
+  assert.match(gestures.at(-1), /来源版本 contentRev=0/)
   assert.match(gestures.at(-1), /不要覆盖通用稿/)
   assert.deepEqual(sent, [])
   assert.deepEqual(getDesk().lastProduce, { workId: work.id, draftId: 'weixin', draftIds: ['weixin'] })
@@ -175,10 +176,12 @@ test('所有成稿入口都走 startProduce，不再各自 createWork', () => {
 
 test('带改写意图时预填改写请求句，而不是从零写一篇', async () => {
   const workId = applyOps(state, [{ op: 'create_work', itemIds: ['seed_1'] }]).receipts[0].target
+  applyOps(state, [{ op: 'write_work', id: workId, rev: 0, article: '通用正文' }])
   setDesk({ state })
   const { gestures } = dock()
   assert.ok(await startProduce({ workId, targets: ['weixin'], sourceDraftId: 'general', intent: 'platform' }))
   assert.match(gestures.at(-1), /请按平台改写/)
   assert.match(gestures.at(-1), /把来源「通用稿」改写为公众号/)
   assert.match(gestures.at(-1), /draftId=weixin/)
+  assert.match(gestures.at(-1), /来源版本 contentRev=1/)
 })

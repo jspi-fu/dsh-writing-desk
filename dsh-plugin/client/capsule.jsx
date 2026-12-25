@@ -101,8 +101,8 @@ export function CapsuleCard({ capsule, members, selected = false, compact = fals
     event.preventDefault()
     event.stopPropagation()
     openMenuAt(event, [
-      { label: t('放进当前对话'), icon: 'link', onSelect: () => addReferenceToCurrentSession({ capsuleIds: [capsule.id] }) },
-      { label: t('复制素材文本'), icon: 'copy', onSelect: () => copyReferenceForAI({ capsuleIds: [capsule.id] }) },
+      { label: t('复制给 AI'), icon: 'copy', onSelect: () => copyReferenceForAI({ capsuleIds: [capsule.id] }) },
+      { label: t('添加到当前会话'), icon: 'link', onSelect: () => addReferenceToCurrentSession({ capsuleIds: [capsule.id] }) },
       { label: t('添加灵感'), icon: 'plus', onSelect: () => setDesk({ capsuleAdd: capsule.id }) },
     ])
   }

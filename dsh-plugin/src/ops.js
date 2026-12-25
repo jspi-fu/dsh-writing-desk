@@ -6,7 +6,7 @@ import { DEFAULT_STYLE_ID } from './style-presets.js'
 import { isHttpUrl } from './url.js'
 import { resolveProduceInput } from './produce-input.js'
 import { styleForPlatform } from './style.js'
-import { CONTENT_FIELDS, CURRENT_FIELDS, GENERAL_DRAFT, contentValue, currentSnapshot, draftOf, isUntouchedEmptyWork, makeWork, workHasText, workOfId, workTitle } from './work.js'
+import { CONTENT_FIELDS, CURRENT_FIELDS, GENERAL_DRAFT, contentValue, currentSnapshot, draftOf, isUntouchedEmptyWork, makeWork, workOfId, workTitle } from './work.js'
 import { normalizeCrops } from '../client/cover-crop.js'
 
 function statusLabel(status) {
@@ -271,7 +271,6 @@ function writeCurrent(state, op, now, receipt, { throwOnEmpty = false, recordSty
     return null
   }
   assertWorkRev(work, op)
-  const hadText = workHasText(work)
   const writesContent = CONTENT_FIELDS.some(field => Object.hasOwn(fields, field))
   let source
   const hasSourceDraftId = op.sourceDraftId !== undefined
@@ -287,18 +286,17 @@ function writeCurrent(state, op, now, receipt, { throwOnEmpty = false, recordSty
   }
   stampCurrent(work, draftId, fields, now)
   if (recordStyle && draftId !== GENERAL_DRAFT && writesContent) {
-    const style = styleForPlatform(state, draftId)
-    if (style) work.variants[draftId].style = { id: style.id, name: style.name }
+    const hasStyle = work.variants[draftId].style
+    if (!hasStyle || op.sourceDraftId !== undefined) {
+      const style = styleForPlatform(state, draftId)
+      if (style) work.variants[draftId].style = { id: style.id, name: style.name }
+    }
   }
   if (source) work.variants[draftId].source = { draftId: op.sourceDraftId || GENERAL_DRAFT, contentRev: source.contentRev ?? 0 }
-  const scheduleConsumed = !hadText && workHasText(work)
-    ? consumeSchedule(state, work.sourceItemIds ?? [], work.sourceCapsuleIds ?? [], now)
-    : 0
-  const text = receipt(short(workTitle(work))) + (scheduleConsumed ? tr('；已消费 {n} 条排期', { n: scheduleConsumed }) : '')
-  return { text, target: work.id, kind: 'work', draftId, scheduleConsumed }
+  return { text: receipt(short(workTitle(work))), target: work.id, kind: 'work', draftId, scheduleConsumed: 0 }
 }
 
-function consumeSchedule(state, sourceIds, capsuleIds, now) {
+function consumeSchedule(state, sourceIds, capsuleIds, now, platform = '') {
   const ids = new Set(sourceIds)
   for (const capsuleId of capsuleIds ?? []) {
     const capsule = (state.capsules ?? []).find(row => row.id === capsuleId)
@@ -306,8 +304,8 @@ function consumeSchedule(state, sourceIds, capsuleIds, now) {
   }
   let consumed = 0
   for (const id of ids) {
-    const row = state.items.find(item => item.id === id)
-    if (row?.scheduledAt) {
+    const row = (state.items ?? []).find(item => item.id === id)
+    if (row?.scheduledAt && (!row.platform || row.platform === platform)) {
       reduce(state, { type: 'unschedule', id, at: now })
       consumed += 1
     }
@@ -513,6 +511,7 @@ const handlers = {
     if (entry.ok) {
       stampPublished(work, now, context.autoArchive)
       recordPublishedTarget(work, platform, op.snapshot, dispatch, now)
+      consumeSchedule(state, work.sourceItemIds ?? [], work.sourceCapsuleIds ?? [], now, platform)
     }
     work.updatedAt = now
     return null

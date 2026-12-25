@@ -5,8 +5,8 @@ import { createWork, createWorkVariant, getDesk, setDesk, toast } from './desk.j
 import { openProduceSession, produceRequestText, targetStyleName } from './session-link.js'
 import { t } from './i18n.js'
 
-const PRIMARY_TARGETS = ['weixin', 'xiaohongshu', 'zhihu']
 const CHINESE_TARGETS = Object.fromEntries(Object.entries(BRIDGE_ADAPTERS).map(([id, name]) => [name, id]))
+const TARGET_ORDER = Object.keys(BRIDGE_ADAPTERS)
 
 export function normalizeProduceTargets(targets) {
   const list = Array.isArray(targets) ? targets : typeof targets === 'string' ? [targets] : []
@@ -24,10 +24,10 @@ export function produceTargetOptions() {
     siteIcons: state.siteIcons ?? {},
     knownSites: state.knownSites,
   }).filter(row => row.canWrite && row.state !== 'stale' && row.state !== 'missing')
-  const order = row => PRIMARY_TARGETS.includes(row.id) ? PRIMARY_TARGETS.indexOf(row.id) : PRIMARY_TARGETS.length
+  const order = row => TARGET_ORDER.includes(row.id) ? TARGET_ORDER.indexOf(row.id) : TARGET_ORDER.length
   const rows = [
-    ...catalog.map(row => ({ id: row.id, label: row.name, styleName: row.styleName || targetStyleName(row.id), general: false })).sort((a, b) => order(a) - order(b)),
-    { id: GENERAL_DRAFT, label: t('通用稿'), styleName: targetStyleName(GENERAL_DRAFT), general: true },
+    ...catalog.map(row => ({ id: row.id, label: row.name, styleName: row.styleName || targetStyleName(row.id), bound: Boolean(row.styleId), general: false })).sort((a, b) => order(a) - order(b)),
+    { id: GENERAL_DRAFT, label: t('通用稿'), styleName: targetStyleName(GENERAL_DRAFT), bound: false, general: true },
   ]
   const seen = new Set()
   return rows.filter(row => row.id && !seen.has(row.id) && (seen.add(row.id), true))
@@ -82,8 +82,8 @@ export async function startProduce(input = {}) {
     toast(t('没有可引用的稿件'), { error: true })
     return false
   }
-  setDesk({ produceTarget: draftIds[0], lastProduce: { workId, draftId: draftIds[0], draftIds } })
-  const request = produceRequestText(draftIds, sourceDraftId, input.intent ?? '')
+  setDesk({ produceTarget: draftIds[0], produceTargets: draftIds, lastProduce: { workId, draftId: draftIds[0], draftIds } })
+  const request = produceRequestText(draftIds, sourceDraftId, input.intent ?? '', draftOf(work, sourceDraftId)?.contentRev ?? 0)
   const sessionId = input.newSession ? null : input.sessionId || draftSessionIds(work, sourceDraftId).at(-1) || null
   return openProduceSession(workId, draftIds, {
     request,

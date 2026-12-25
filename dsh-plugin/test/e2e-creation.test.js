@@ -140,7 +140,7 @@ test('端到端:从取素材、加载 skill 到规则沉淀回流,全程同一�
   }
 })
 
-test('writing_desk_write 首次正文消费一次排期并返回 scheduleConsumed', async () => {
+test('writing_desk_write 写正文不消费排期，成功投递后才消费', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'wfd-e2e-schedule-'))
   try {
     const store = new Store(dir)
@@ -153,9 +153,11 @@ test('writing_desk_write 首次正文消费一次排期并返回 scheduleConsume
     assert.ok((await store.read()).items.find(row => row.id === 'seed_2').scheduledAt, '建稿保留示例排期')
 
     const first = await write.execute({ workId, rev: 0, article: '# 第一篇\n\n正文' })
-    assert.equal(first.scheduleConsumed, 1)
-    assert.match(first.receipt, /已消费 1 条排期/)
-    assert.equal((await store.read()).items.find(row => row.id === 'seed_2').scheduledAt, null)
+    assert.equal(first.scheduleConsumed, 0)
+    assert.doesNotMatch(first.receipt, /已消费/)
+    assert.ok((await store.read()).items.find(row => row.id === 'seed_2').scheduledAt, '写正文不消费排期')
+    await store.mutate('成功投递', draft => applyOps(draft, [{ op: 'record_work_dispatch', id: workId, dispatch: { platform: 'weixin', ok: true } }]))
+    assert.equal((await store.read()).items.find(row => row.id === 'seed_2').scheduledAt, null, '成功投递后才消费排期')
 
     const second = await write.execute({ workId, rev: first.rev, article: '# 第二篇\n\n正文' })
     assert.equal(second.scheduleConsumed, 0)
@@ -170,7 +172,7 @@ test('writing_desk_write 首次正文消费一次排期并返回 scheduleConsume
   }
 })
 
-test('writing_desk_write create=true 原子建平台稿并写回，首次正文消费排期', async () => {
+test('writing_desk_write create=true 原子建平台稿并写回，写正文不消费排期', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'wfd-e2e-create-'))
   try {
     const store = new Store(dir)
@@ -181,12 +183,12 @@ test('writing_desk_write create=true 原子建平台稿并写回，首次正文�
     const workId = created.receipts[0].target
     const result = await write.execute({ workId, draftId: 'weixin', create: true, sourceRev: 0, article: '平台第一篇' })
     assert.equal(result.created, true)
-    assert.equal(result.scheduleConsumed, 1)
+    assert.equal(result.scheduleConsumed, 0)
     const state = await store.read()
     const work = state.works.find(row => row.id === workId)
     assert.equal(work.current.article, '', '通用稿没有被平台稿的正文写入')
     assert.equal(work.variants.weixin.current.article, '平台第一篇')
-    assert.ok(!state.items.find(row => row.id === 'seed_2').scheduledAt, '首次正文才消费排期')
+    assert.ok(state.items.find(row => row.id === 'seed_2').scheduledAt, '写正文不消费排期')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

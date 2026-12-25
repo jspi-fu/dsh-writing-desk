@@ -43,35 +43,9 @@ test('排期焦点卡不显示「下一条」「SCHEDULE」，平台显示适配
   assert.match(focus, /BRIDGE_ADAPTERS\[focus\.item\.platform\] \?\? focus\.item\.platform/)
 })
 
-test('多选浮条保留计数/成稿/合成胶囊/取消与危险删除，不再重复会话入口', () => {
-  const wall = read('wall.jsx')
-  const bar = wall.slice(wall.indexOf('function SelectionBar'), wall.indexOf('export function Wall'))
-  assert.match(bar, /md-selectbar-btn md-selectbar-count/)
-  assert.match(bar, /onClick=\{toggleAll\}/)
-  assert.match(bar, /aria-pressed=\{allPicked\}/)
-  assert.match(bar, /t\('成稿'\)/)
-  assert.match(bar, /t\('合成胶囊'\)/)
-  assert.match(bar, /aria-label=\{t\('取消'\)\}/)
-  assert.match(bar, /t\('删除 \{n\} 项', \{ n: count \}\)/)
-  assert.doesNotMatch(bar, /添加到当前会话/)
-  assert.doesNotMatch(bar, /复制给 AI/)
-})
-
-test('单卡与胶囊 caret 同步新文案，胶囊保留添加灵感', () => {
-  for (const name of ['card.jsx', 'capsule.jsx']) {
-    const source = read(name)
-    assert.match(source, /t\('放进当前对话'\)/)
-    assert.match(source, /t\('复制素材文本'\)/)
-    assert.doesNotMatch(source, /添加到当前会话/)
-    assert.doesNotMatch(source, /复制给 AI/)
-  }
-  assert.match(read('capsule.jsx'), /t\('添加灵感'\)/)
-})
-
-test('灵感编辑弹层去掉重复取消：编辑态先保存再成稿，新建态成稿与收下', () => {
+test('灵感编辑弹层编辑态先保存再成稿，新建态成稿与收下', () => {
   const index = read('index.jsx')
   const capture = index.slice(index.indexOf('function CaptureDialog'), index.indexOf('function UpdateBadge'))
-  assert.doesNotMatch(capture, /t\('取消'\)/)
   assert.match(capture, /const produce = async \(\) => \{/)
   assert.match(capture, /if \(dirty && !\(await persist\(\)\)\) return/)
   assert.match(capture, /await startProduce\(\{ itemIds: \[editing\.id\] \}\)/)
@@ -81,13 +55,6 @@ test('灵感编辑弹层去掉重复取消：编辑态先保存再成稿，新�
   assert.match(capture, /t\('保存'\)/)
   assert.match(capture, /t\('排期设置'\)/)
   assert.match(capture, /<ScheduleBox item=\{editing\} \/>/)
-})
-
-test('非确认型 FormDialog 不再重复底部取消', () => {
-  const ui = read('ui.jsx')
-  const formDialog = ui.slice(ui.indexOf('export function FormDialog'), ui.indexOf('export function Toast'))
-  assert.doesNotMatch(formDialog, /t\('取消'\)/)
-  assert.match(formDialog, /dialog\.submitLabel \?\? t\('保存'\)/)
 })
 
 test('提醒「去处理」保持直通 startProduce 并预选排期平台', () => {

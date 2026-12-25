@@ -238,11 +238,11 @@ test('hasUnpublishedChange 逐目标比较，新平台稿不算改动', () => {
   assert.equal(hasUnpublishedChange(third.work, 'weixin'), true, '已发布目标换了指定稿件也要重新发布')
 })
 
-test('create_work 不消费排期，作品首次出现正文才消费一次', () => {
+test('排期只在成功发布到匹配平台后消费', () => {
   const item = (id, overrides = {}) => ({ id, kind: 'note', title: id, body: '', tags: [], status: 'idea', personaIds: [], createdAt: NOW, scheduledAt: null, ...overrides })
   const state = {
-    items: [item('it_1'), item('it_2', { scheduledAt: '2026-12-20T10:00:00.000Z', status: 'outline' })],
-    capsules: [{ id: 'cap_1', name: '堆', itemIds: ['it_1', 'it_2'] }],
+    items: [item('it_1'), item('it_2', { scheduledAt: '2026-12-20T10:00:00.000Z', status: 'outline' }), item('it_3', { scheduledAt: '2026-12-20T10:00:00.000Z', status: 'outline', platform: 'zhihu' })],
+    capsules: [{ id: 'cap_1', name: '堆', itemIds: ['it_1', 'it_2', 'it_3'] }],
     works: [],
     styles: [],
     activeStyleId: null,
@@ -256,15 +256,16 @@ test('create_work 不消费排期，作品首次出现正文才消费一次', ()
 
   const workId = first.receipts[0].target
   const wrote = run(state, { op: 'write_work', id: workId, rev: 0, article: '第一版正文' })
-  assert.match(wrote.receipts[0].text, /已消费 1 条排期/)
-  assert.equal(wrote.receipts[0].scheduleConsumed, 1)
-  assert.equal(state.items.find(row => row.id === 'it_2').scheduledAt, null)
-  const again = run(state, { op: 'write_work', id: workId, rev: 1, article: '第二版正文' })
-  assert.doesNotMatch(again.receipts[0].text, /已消费/)
-  assert.equal(again.receipts[0].scheduleConsumed, 0)
-  run(state, { op: 'schedule_item', id: 'it_1', scheduledAt: '2026-12-21T10:00:00.000Z' })
-  run(state, { op: 'update_work', id: workId, rev: 2, article: '第三版正文' })
-  assert.equal(state.items.find(row => row.id === 'it_1').scheduledAt, '2026-12-21T10:00:00.000Z', '先有正文后加排期不误吃')
+  assert.equal(wrote.receipts[0].scheduleConsumed, 0)
+  assert.equal(state.items.find(row => row.id === 'it_2').scheduledAt, '2026-12-20T10:00:00.000Z', '写正文不吃排期')
+  run(state, { op: 'record_work_dispatch', id: workId, dispatch: { platform: 'weixin', ok: false, error: '断开' } })
+  assert.equal(state.items.find(row => row.id === 'it_2').scheduledAt, '2026-12-20T10:00:00.000Z', '失败不消费')
+  run(state, { op: 'record_work_dispatch', id: workId, dispatch: { platform: 'weixin', ok: true } })
+  assert.equal(state.items.find(row => row.id === 'it_1').scheduledAt, null, '未指定平台在任一目标成功时消费')
+  assert.equal(state.items.find(row => row.id === 'it_2').scheduledAt, null, '指定平台在对应平台成功时消费')
+  assert.equal(state.items.find(row => row.id === 'it_3').scheduledAt, '2026-12-20T10:00:00.000Z', '其他平台排期保留')
+  run(state, { op: 'record_work_dispatch', id: workId, dispatch: { platform: 'zhihu', ok: true } })
+  assert.equal(state.items.find(row => row.id === 'it_3').scheduledAt, null, '对应平台成功后再消费')
 })
 
 test('会话按稿关联，并对遗留作品级会话去重汇总', () => {

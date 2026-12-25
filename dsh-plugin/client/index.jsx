@@ -432,6 +432,7 @@ function CaptureDialog() {
         <div className="md-form-foot">
           {editing ? <button type="button" className="md-btn is-danger" disabled={busy} onClick={remove}><Icon name="trash" size={13} />{t('删除这条灵感')}</button> : null}
           <span className="md-grow" />
+          <button type="button" className="md-btn" onClick={close}>{t('取消')}</button>
           <button type="button" className="md-btn" disabled={busy || !!conflict || !produceReady} onClick={produce}>{t('成稿')}</button>
           <button type="submit" className="md-btn is-primary" disabled={busy || !!conflict || (tab === 'file' && !editing && !rows.length)}>
             {busy ? t('保存中…') : editing ? t('保存') : t('收下')}
@@ -456,12 +457,15 @@ function UpdateBadge() {
 
 function ProducePicker() {
   const pending = useDesk(s => s.produce)
-  const last = useDesk(s => s.produceTarget)
+  const remembered = useDesk(s => (s.produceTargets?.length ? s.produceTargets : s.produceTarget ? [s.produceTarget] : []))
   const options = produceTargetOptions()
   const initial = React.useMemo(() => {
-    const wanted = options.some(row => row.id === last) ? last : options.find(row => !row.general)?.id
-    return wanted ? [wanted] : []
-  }, [last, options.map(row => row.id).join('|')])
+    const rememberedIds = remembered.filter(id => options.some(row => row.id === id))
+    if (rememberedIds.length) return [...new Set(rememberedIds)]
+    const bound = options.filter(row => !row.general && row.bound).map(row => row.id)
+    const fallback = options.find(row => !row.general)?.id
+    return bound.length ? bound : fallback ? [fallback] : []
+  }, [remembered.join('|'), options.map(row => `${row.id}:${row.bound ? '1' : '0'}`).join('|')])
   const [picked, setPicked] = React.useState(initial)
   React.useEffect(() => { if (pending) setPicked(initial) }, [pending, initial.join('|')])
   if (!pending) return null

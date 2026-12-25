@@ -56,7 +56,7 @@ export function dshHome(env = process.env) {
   return env.DSH_HOME || join(homedir(), '.dsh')
 }
 
-const isUserStyle = style => !style.sample
+const isFileBackedStyle = style => !style.sample
 const isConfirmed = rule => !rule.sample && (rule.status === 'active' || rule.status === 'exported')
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
@@ -166,7 +166,7 @@ export class Store {
       const stored = diskStyles(disk, this.stylesDirectory)
       const storedById = new Map(stored.map(style => [style.id, style]))
       for (const style of state.styles ?? []) {
-        if (!isUserStyle(style)) continue
+        if (!isFileBackedStyle(style)) continue
         const diskStyle = storedById.get(style.id)
         if (!diskStyle) continue
         const platform = (style.platforms ?? []).find(id => !(diskStyle.platforms ?? []).includes(id))
@@ -179,8 +179,8 @@ export class Store {
         }
       }
       const present = new Set(stored.map(style => style.id))
-      const pending = (state.styles ?? []).filter(style => isUserStyle(style) && !present.has(style.id))
-      state.styles = [...(state.styles ?? []).filter(style => !isUserStyle(style)), ...stored, ...pending]
+      const pending = (state.styles ?? []).filter(style => isFileBackedStyle(style) && !present.has(style.id))
+      state.styles = [...(state.styles ?? []).filter(style => !isFileBackedStyle(style)), ...stored, ...pending]
     }
     assertStylePlatforms(state.styles)
   }
@@ -194,11 +194,11 @@ export class Store {
       [this.skillFile, serializeSkillMd({ name: SKILL_PACKAGE_NAME, description: RULE_DESCRIPTION, rules, prose: state.skillProse ?? [] })],
       [this.ledgerFile, serializeLedger(ledgerFor(rules))],
     ])
-    for (const style of styles.filter(isUserStyle)) {
+    for (const style of styles.filter(isFileBackedStyle)) {
       if (!style.id || /[/\\:\0]/.test(style.id)) throw new Error('风格 ID 不能用作文件名')
       docs.set(stylePath(this.home, style.id), serializeStyleMd(style))
     }
-    docs.set(this.file, JSON.stringify({ ...state, styles: styles.filter(style => !isUserStyle(style)),
+    docs.set(this.file, JSON.stringify({ ...state, styles: styles.filter(style => !isFileBackedStyle(style)),
       skills: skills.filter(rule => rule.sample || rule.status === 'proposed') }))
     return docs
   }
@@ -218,9 +218,9 @@ export class Store {
     )
     // 先验证迁移能力。格式无法识别时，连初始化 skill 包都不能做。
     const state = raw === undefined ? buildSeed(new Date()) : migrateState(parsed)
-    const migrating = raw !== undefined && (state.styles ?? []).some(isUserStyle)
+    const migrating = raw !== undefined && (state.styles ?? []).some(isFileBackedStyle)
     const split = !disk.files.has(this.skillFile) && !disk.stylesPresent &&
-      ((state.styles ?? []).some(isUserStyle) || (state.skills ?? []).some(isConfirmed))
+      ((state.styles ?? []).some(isFileBackedStyle) || (state.skills ?? []).some(isConfirmed))
     this.reconcileFiles(state, disk)
     await mkdir(this.filesDir, { recursive: true })
     if (raw === undefined || legacy || split || staleStyles || migrating || staleSkillMeta) {

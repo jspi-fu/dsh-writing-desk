@@ -13,7 +13,7 @@ let snapshot = {
   wallQuery: '', wallSort: 'new', wallTagsOpen: false, capsuleAdd: null,
   capsuleId: null, tagFilter: null, selection: null, menu: null,
   settings: null, settingsOpen: false, toast: null, capture: null, dialog: null,
-  distill: null, distillWorkIds: null, produce: null, produceTarget: null, lastProduce: null, dispatchTargets: null,
+  distill: null, distillWorkIds: null, produce: null, produceTarget: null, produceTargets: [], lastProduce: null, dispatchTargets: null,
 }
 export const EMPTY_LIST = []
 const listeners = new Set()

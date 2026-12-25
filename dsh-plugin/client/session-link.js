@@ -112,36 +112,36 @@ function styleNameOf(draftId) {
   return targetStyleName(draftId) || t('默认文风')
 }
 
-function produceLine(draftId) {
+function produceLine(draftId, sourceRev) {
   const label = draftLabelText(draftId)
   const style = styleNameOf(draftId)
   return draftId === GENERAL_DRAFT
-    ? t('用《{style}》文风写一篇通用稿，写回「通用稿」（draftId=general）。', { style })
-    : t('用《{style}》文风写一篇{label}，写回「{label}」（draftId={id}），不要覆盖通用稿。', { style, label, id: draftId })
+    ? t('用《{style}》文风写一篇通用稿，写回「通用稿」（draftId=general，来源版本 contentRev={rev}）。', { style, rev: sourceRev })
+    : t('用《{style}》文风写一篇{label}，写回「{label}」（draftId={id}，来源版本 contentRev={rev}），不要覆盖通用稿。', { style, label, id: draftId, rev: sourceRev })
 }
 
-export function produceRequestText(draftIds, sourceDraftId = GENERAL_DRAFT, intent = '') {
+export function produceRequestText(draftIds, sourceDraftId = GENERAL_DRAFT, intent = '', sourceRev = 0) {
   const ids = normalizeDraftIds(draftIds)
   if (!ids.length) return ''
-  if (intent) return rewriteRequestText(ids, sourceDraftId, intent)
-  const lines = ids.map(produceLine)
+  if (intent) return rewriteRequestText(ids, sourceDraftId, intent, sourceRev)
+  const lines = ids.map(draftId => produceLine(draftId, sourceRev))
   return ids.length > 1
     ? t('请按以下目标成稿，每个目标各写一份，不要互相覆盖：\n{lines}', { lines: lines.join('\n') })
     : lines[0]
 }
 
-function rewriteLine(targetDraftId, sourceDraftId, intent) {
+function rewriteLine(targetDraftId, sourceDraftId, intent, sourceRev) {
   const label = draftLabelText(targetDraftId)
   const source = draftLabelText(sourceDraftId)
   const style = styleNameOf(targetDraftId)
-  const vars = { label, source, style, id: targetDraftId }
-  if (intent === 'source') return t('来源「{source}」已更新，请按最新来源重新改写为{label}，写回「{label}」（draftId={id}）；不要覆盖通用稿。', vars)
-  if (intent === 'voice') return t('平台文风已改为《{style}》，请按新文风把来源改写为{label}，写回「{label}」（draftId={id}）；不要覆盖通用稿。', vars)
-  return t('请按平台改写：用《{style}》文风把来源「{source}」改写为{label}，写回「{label}」（draftId={id}）；不要覆盖通用稿。', vars)
+  const vars = { label, source, style, id: targetDraftId, rev: sourceRev }
+  if (intent === 'source') return t('来源「{source}」已更新，请按最新来源重新改写为{label}，写回「{label}」（draftId={id}，来源版本 contentRev={rev}）；不要覆盖通用稿。', vars)
+  if (intent === 'voice') return t('平台文风已改为《{style}》，请按新文风把来源改写为{label}，写回「{label}」（draftId={id}，来源版本 contentRev={rev}）；不要覆盖通用稿。', vars)
+  return t('请按平台改写：用《{style}》文风把来源「{source}」改写为{label}，写回「{label}」（draftId={id}，来源版本 contentRev={rev}）；不要覆盖通用稿。', vars)
 }
 
-function rewriteRequestText(targetDraftIds, sourceDraftId, intent) {
-  const lines = targetDraftIds.map(draftId => rewriteLine(draftId, sourceDraftId, intent))
+function rewriteRequestText(targetDraftIds, sourceDraftId, intent, sourceRev = 0) {
+  const lines = targetDraftIds.map(draftId => rewriteLine(draftId, sourceDraftId, intent, sourceRev))
   return targetDraftIds.length > 1
     ? t('请按以下目标改写，每个目标各写一份，不要互相覆盖：\n{lines}', { lines: lines.join('\n') })
     : lines[0]
@@ -504,12 +504,13 @@ export function openRewriteSession(workId, targetDraftIds, sourceDraftId = GENER
   const draft = workDraftPayload(workId, ids)
   const source = workRefLine(workId, sourceDraftId)
   if (!draft || !draft.payload.length || !source) return failure(t('没有可引用的稿件'))
+  const sourceRev = Number.isInteger(options.sourceRev) ? options.sourceRev : (draftOf(draft.work, sourceDraftId)?.contentRev ?? 0)
   const payload = [...draft.payload, {
     text: `${t('改写来源')}: ${source}`,
     summary: { label: t('改写来源'), title: draftLabelText(sourceDraftId), detail: sourceDraftId },
   }]
   const sentence = String(options.request ?? '').trim()
-    || (options.intent ? rewriteRequestText(draft.present, sourceDraftId, options.intent) : '')
+    || (options.intent ? rewriteRequestText(draft.present, sourceDraftId, options.intent, sourceRev) : '')
   return startHandoff({
     gesture: '/writing-desk-rewrite',
     payload,

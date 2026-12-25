@@ -8,7 +8,10 @@ import { limitsForTarget } from '../platforms.js'
 function summarizeWork(work, draftId, page, state, targets) {
   const current = draftOf(work, draftId)
   const status = draftStatus(work, draftId)
-  const style = styleForPlatform(state, draftId)
+  const snapshot = draftId === GENERAL_DRAFT ? null : work.variants?.[draftId]?.style
+  const style = snapshot?.id
+    ? (state.styles ?? []).find(row => row.id === snapshot.id) ?? { id: snapshot.id, name: snapshot.name ?? '', platforms: [] }
+    : styleForPlatform(state, draftId)
   const variantSource = draftId === GENERAL_DRAFT ? null : work.variants?.[draftId]?.source
   const drafts = draftIds(work).map(id => ({
     draftId: id,
