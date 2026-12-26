@@ -229,6 +229,10 @@ test('文风卡平台胶囊单行、默认按钮悬停显形', () => {
   assert.ok(css.includes('height: 18px;'), '平台胶囊与名称同行等高')
   assert.ok(css.includes('.md-style-card:hover .md-style-use,'), '默认按钮悬停显形')
   assert.ok(css.includes('.md-style-card:focus-within .md-style-use'), '默认按钮聚焦显形')
+  assert.ok(style.includes('className="md-style-card-tail"'), '平台胶囊与切换按钮共用尾部')
+  assert.match(css, /\.md-style-use \{[^}]*position: absolute;/, '切换按钮叠在平台胶囊位置')
+  assert.match(css, /\.md-style-use \{[^}]*min-width: 100%;/, '切换按钮覆盖整组平台胶囊')
+  assert.match(css, /\.md-style-ripple-field \{[^}]*inset: 0 0 42% 0;/, 'Hero 纹理覆盖名称行')
   assert.ok(css.includes('opacity: 0;'), '默认按钮默认隐藏')
 })
 

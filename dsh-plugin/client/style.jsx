@@ -807,16 +807,21 @@ export function StyleCard({ style, active, entries, onEdit, onUse }) {
         <span className="md-style-card-title">
           <strong>{style.name}</strong>
         </span>
-        {platforms.length ? (
-          <span className="md-style-platforms" role="group" aria-label={platformNames} data-tooltip={platformNames}>
-            {shownPlatforms.map(entry => <PlatformGlyph key={entry.id} entry={entry} size={11} label={entry.name} />)}
-            {hiddenPlatforms ? <span className="md-style-platform-more" aria-hidden="true">…</span> : null}
+        {active ? <span className="md-style-default-tag">{t('默认')}</span> : null}
+        {platforms.length || !active ? (
+          <span className="md-style-card-tail">
+            {platforms.length ? (
+              <span className="md-style-platforms" role="group" aria-label={platformNames} data-tooltip={platformNames}>
+                {shownPlatforms.map(entry => <PlatformGlyph key={entry.id} entry={entry} size={11} label={entry.name} />)}
+                {hiddenPlatforms ? <span className="md-style-platform-more" aria-hidden="true">…</span> : null}
+              </span>
+            ) : null}
+            {active ? null : (
+              <button type="button" className="md-style-use" aria-label={t('设为默认「{name}」', { name: style.name })}
+                onClick={event => { event.stopPropagation(); onUse?.(style) }}>{t('设为默认')}</button>
+            )}
           </span>
         ) : null}
-        {active
-          ? <span className="md-style-default-tag">{t('默认')}</span>
-          : <button type="button" className="md-style-use" aria-label={t('设为默认「{name}」', { name: style.name })}
-              onClick={event => { event.stopPropagation(); onUse?.(style) }}>{t('设为默认')}</button>}
       </header>
       {sample
         ? <p className="md-style-voice">「<span className="md-style-wash">{sample}</span>」</p>
