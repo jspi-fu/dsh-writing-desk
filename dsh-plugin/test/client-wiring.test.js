@@ -220,6 +220,18 @@ test('作品页未发布行用图标归档删除，线索用平台图标与可�
   assert.match(styles, /\.md-work-trail-change/, '有改动以小角点提示')
 })
 
+test('文风卡平台胶囊单行、默认按钮悬停显形', () => {
+  const style = readFileSync(new URL('./style.jsx', DIR), 'utf8')
+  assert.ok(style.includes('platforms.slice(0, 5)'), '平台胶囊最多五个')
+  assert.ok(style.includes('className="md-style-platform-more"'), '超出五个显示省略号')
+  assert.ok(style.includes('onUse={setDefault}'), '非默认卡点击按钮走 setDefault')
+  const css = readFileSync(new URL('./style-editor.css', DIR), 'utf8')
+  assert.ok(css.includes('height: 18px;'), '平台胶囊与名称同行等高')
+  assert.ok(css.includes('.md-style-card:hover .md-style-use,'), '默认按钮悬停显形')
+  assert.ok(css.includes('.md-style-card:focus-within .md-style-use'), '默认按钮聚焦显形')
+  assert.ok(css.includes('opacity: 0;'), '默认按钮默认隐藏')
+})
+
 test('发布弹窗按稿件分组、缺稿写平台稿并按作品暂存勾选', () => {
   const editor = readFileSync(new URL('./work-editor.jsx', DIR), 'utf8')
   assert.match(editor, /inspectDraftLimits\(snapshot, limitsForTarget\(targetId, targets\)\)/, '体检用共享平台限制')

@@ -600,7 +600,7 @@ export function PlatformBindingDialog({ styles, active, targets, siteIcons, know
       <div className="md-binding-default">
         <div className="md-binding-default-copy">
           <strong>{t('默认文风')}</strong>
-          <small>{t('通用稿与未绑定平台使用它；要更换去风格页名字旁点「更换」。')}</small>
+          <small>{t('通用稿与未绑定平台使用它；要更换，在文风卡上点「设为默认」。')}</small>
         </div>
         <span className="md-binding-default-name">{active?.name ?? t('未设置')}</span>
       </div>
@@ -698,7 +698,7 @@ function RulesSourceDialog({ rules: input, onClose }) {
   )
 }
 
-export function StyleCover({ active, entries, rulesCount, proposedCount, onBindings, onDistill, onRules, onChange }) {
+export function StyleCover({ active, rulesCount, proposedCount, onBindings, onDistill, onRules }) {
   const coverRef = React.useRef(null)
   const [inView, setInView] = React.useState(true)
   const [pageVisible, setPageVisible] = React.useState(() => typeof document === 'undefined' ? true : !document.hidden)
@@ -714,9 +714,6 @@ export function StyleCover({ active, entries, rulesCount, proposedCount, onBindi
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
-  const responsible = (active?.platforms ?? [])
-    .map(id => entries?.find(entry => entry.id === id))
-    .filter(Boolean)
   return (
     <aside ref={coverRef} aria-label={t('当前写作风格')} style={toneVars(active)} className={`md-style-cover ${inView && pageVisible ? 'is-lit' : ''}`}>
       <span className="md-style-cover-grain" aria-hidden="true" />
@@ -736,7 +733,6 @@ export function StyleCover({ active, entries, rulesCount, proposedCount, onBindi
         </svg>
       </span>
       <div className="md-style-cover-top">
-        <span className="md-style-kicker"><i aria-hidden="true" />{t('默认文风')}</span>
         <div className="md-style-cover-controls">
           <button type="button" className="md-style-cover-rule" onClick={onRules}>
             <Icon name="book-open" size={13} />
@@ -754,24 +750,12 @@ export function StyleCover({ active, entries, rulesCount, proposedCount, onBindi
             <div className="md-style-now">
               <span className="md-style-now-icon"><StyleGlyph style={active} size={22} /></span>
               <span className="md-style-now-copy">
-                <em className="md-style-now-cat">{t('默认')}</em>
-                <span className="md-style-now-name">
-                  <strong>{active.name}</strong>
-                  <button type="button" className="md-style-change" onClick={onChange}>{t('更换')}</button>
-                </span>
-                <small className="md-style-now-duty">
-                  {t('通用稿与未绑定平台使用它')}
-                </small>
-                {responsible.length ? (
-                  <span className="md-style-now-platforms" role="group" aria-label={t('同时负责的平台')}>
-                    {responsible.map(entry => <PlatformGlyph key={entry.id} entry={entry} size={17} label={entry.name} />)}
-                  </span>
-                ) : null}
+                <strong>{active.name}</strong>
+                {active.summary || active.samples?.[0]
+                  ? <p className="md-style-now-desc">{active.summary || active.samples[0]}</p>
+                  : null}
               </span>
             </div>
-            {active.samples?.[0]
-              ? <p className="md-style-quote"><span className="md-style-mark">{active.samples[0]}</span></p>
-              : active.summary ? <p className="md-style-quote md-style-quote-muted">{active.summary}</p> : null}
           </>
         ) : (
           <>
@@ -801,9 +785,12 @@ export function StyleCover({ active, entries, rulesCount, proposedCount, onBindi
   )
 }
 
-export function StyleCard({ style, active, entries, onEdit }) {
+export function StyleCard({ style, active, entries, onEdit, onUse }) {
   const sample = style.samples?.[0]
   const platforms = (style.platforms ?? []).map(id => entries?.find(entry => entry.id === id)).filter(Boolean)
+  const shownPlatforms = platforms.slice(0, 5)
+  const hiddenPlatforms = platforms.length - shownPlatforms.length
+  const platformNames = platforms.map(entry => entry.name).join('、')
   const open = () => { if (window.getSelection?.()?.toString()) return; onEdit(style) }
   return (
     <article
@@ -820,13 +807,17 @@ export function StyleCard({ style, active, entries, onEdit }) {
         <span className="md-style-card-title">
           <strong>{style.name}</strong>
         </span>
-        {active ? <span className="md-style-default-tag">{t('默认')}</span> : null}
+        {platforms.length ? (
+          <span className="md-style-platforms" role="group" aria-label={platformNames} data-tooltip={platformNames}>
+            {shownPlatforms.map(entry => <PlatformGlyph key={entry.id} entry={entry} size={11} label={entry.name} />)}
+            {hiddenPlatforms ? <span className="md-style-platform-more" aria-hidden="true">…</span> : null}
+          </span>
+        ) : null}
+        {active
+          ? <span className="md-style-default-tag">{t('默认')}</span>
+          : <button type="button" className="md-style-use" aria-label={t('设为默认「{name}」', { name: style.name })}
+              onClick={event => { event.stopPropagation(); onUse?.(style) }}>{t('设为默认')}</button>}
       </header>
-      <div className="md-style-platforms" role="group" aria-label={t('绑定平台')}>
-        {platforms.length
-          ? platforms.map(entry => <PlatformGlyph key={entry.id} entry={entry} size={17} label={entry.name} />)
-          : <span className="md-style-platform-empty">{t('未专属平台')}</span>}
-      </div>
       {sample
         ? <p className="md-style-voice">「<span className="md-style-wash">{sample}</span>」</p>
         : <p className="md-style-voice is-muted">{t('还没有试音句，进去写点什么，它就长出来了。')}</p>}
@@ -893,11 +884,6 @@ export function StyleView() {
   const proposedAll = skills.filter(s => s.status === 'proposed')
 
   const setDefault = style => dispatchOps([{ op: 'set_style', id: style.id }], { label: t('默认文风改为《{name}》', { name: style.name }) })
-  const openDefaultMenu = event => openMenuAt(event, styles.map(style => ({
-    label: style.name,
-    icon: style.id === active?.id ? 'check' : 'pen',
-    onSelect: () => setDefault(style),
-  })), 'start')
   const openBindings = (focusId = '') => {
     setBindingFocus(focusId)
     setBindingsOpen(true)
@@ -931,7 +917,7 @@ export function StyleView() {
         <span className="md-style-hair" />
       </h2>
       <div className="md-style-grid">
-        {list.map(style => <StyleCard key={style.id} style={style} active={style.id === active?.id} entries={entries} onEdit={openCard} />)}
+        {list.map(style => <StyleCard key={style.id} style={style} active={style.id === active?.id} entries={entries} onEdit={openCard} onUse={setDefault} />)}
       </div>
     </section>
   )
@@ -943,13 +929,11 @@ export function StyleView() {
         <div className="md-style-layout">
           <StyleCover
             active={active}
-            entries={entries}
             rulesCount={rules.length}
             proposedCount={proposedAll.length}
             onBindings={() => openBindings()}
             onDistill={() => openDistill('text')}
             onRules={openRules}
-            onChange={openDefaultMenu}
           />
           <div className="md-style-main">
             <StyleProposalBand proposals={styleProposals} styles={styles} onAccept={acceptStyleProposal} onDrop={dropStyleProposal} />

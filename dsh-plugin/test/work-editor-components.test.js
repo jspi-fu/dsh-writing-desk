@@ -461,7 +461,31 @@ test('风格候选接受和不要按钮走真实操作，默认不切换当前�
   assert.equal(h.getDesk().state.styles.length, 1)
 })
 
-test('文风卡用平台图标保留摘要与试音句，默认卡不再提供设为默认按钮', t => {
+test('StyleView 的设为默认走 set_style 操作', async t => {
+  const h = harness(t)
+  const state = {
+    items: [], works: [], skills: [],
+    styles: [
+      { id: 'active', name: '生效', platforms: [], samples: [] },
+      { id: 'other', name: '待切换', platforms: [], samples: [] },
+    ],
+    activeStyleId: 'active', styleProposals: {},
+  }
+  h.setDesk({ state })
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    const ops = JSON.parse(options.body).ops
+    calls.push(ops)
+    return Response.json({ ...applyOps(state, ops), state })
+  })
+  const tree = h.render(h.StyleView)
+  const card = find(tree, row => row.type?.name === 'StyleCard' && row.props?.style?.id === 'other')
+  assert.ok(card)
+  await card.props.onUse(card.props.style)
+  assert.deepEqual(calls, [[{ op: 'set_style', id: 'other' }]])
+})
+
+test('文风卡在名字行内联平台胶囊，默认卡只带默认标记', t => {
   const h = harness(t)
   const style = {
     id: 'preset_deep_story', name: '深度叙事', summary: '不该出现在卡面的摘要', platforms: ['weixin', 'zhihu'],
@@ -480,7 +504,7 @@ test('文风卡用平台图标保留摘要与试音句，默认卡不再提供�
   const group = find(tree, row => row.props?.className === 'md-style-platforms')
   assert.ok(group)
   assert.equal(group.props.role, 'group')
-  assert.equal(group.props['aria-label'], '绑定平台')
+  assert.equal(group.props['aria-label'], '公众号、知乎')
   const glyphs = React.Children.toArray(group.props.children).filter(child => child?.type?.name === 'PlatformGlyph')
   assert.deepEqual(glyphs.map(glyph => glyph.props.entry.id), ['weixin', 'zhihu'])
   assert.deepEqual(glyphs.map(glyph => glyph.props.label), ['公众号', '知乎'])
@@ -491,30 +515,46 @@ test('文风卡用平台图标保留摘要与试音句，默认卡不再提供�
   assert.equal(textOf(glyph), '公')
 })
 
-test('Hero 只有一枚更换入口，写明默认文风职责与负责平台', t => {
+test('文风卡平台胶囊最多五个，非默认卡悬浮按钮可切换默认', t => {
   const h = harness(t)
-  const active = { id: 'preset_deep_story', name: '深度叙事', platforms: ['weixin', 'zhihu'], samples: ['先讲一个具体的场景。'] }
-  const entries = [
-    { id: 'weixin', name: '公众号', kind: 'platform', icon: '', connected: true },
-    { id: 'zhihu', name: '知乎', kind: 'platform', icon: '', connected: true },
-  ]
+  const ids = ['weixin', 'zhihu', 'sspai', 'yuque', 'juejin', 'csdn', 'github']
+  const style = {
+    id: 'preset_many', name: '多平台文风', platforms: ids,
+    samples: ['试音句。'], preset: true,
+  }
+  const entries = ids.map((id, index) => ({ id, name: '平台' + (index + 1), kind: 'platform', icon: '' }))
+  const used = []
+  let edited = 0
+  const tree = h.render(h.StyleCard, {
+    style, active: false, entries, onEdit() { edited += 1 }, onUse(row) { used.push(row) },
+  }, 'StyleCard-inactive')
+  const group = find(tree, row => row.props?.className === 'md-style-platforms')
+  assert.ok(group)
+  const glyphs = React.Children.toArray(group.props.children).filter(child => child?.type?.name === 'PlatformGlyph')
+  assert.equal(glyphs.length, 5)
+  assert.ok(find(tree, row => row.props?.className === 'md-style-platform-more'))
+  const use = find(tree, row => row.type === 'button' && row.props?.['aria-label'] === '设为默认「多平台文风」')
+  assert.ok(use)
+  assert.equal(textOf(use), '设为默认')
+  let stopped = 0
+  use.props.onClick({ stopPropagation() { stopped += 1 } })
+  assert.equal(stopped, 1)
+  assert.deepEqual(used.map(row => row.id), ['preset_many'])
+  assert.equal(edited, 0)
+})
+
+test('Hero 只展示当前文风的图标、名称与描述', t => {
+  const h = harness(t)
+  const active = { id: 'preset_deep_story', name: '深度叙事', summary: '一段文风描述。', samples: ['试音句。'], platforms: ['weixin', 'zhihu'] }
   const tree = h.render(h.StyleCover, {
-    active, entries, rulesCount: 0, proposedCount: 0,
-    onBindings() {}, onDistill() {}, onRules() {}, onChange() {},
+    active, rulesCount: 0, proposedCount: 0,
+    onBindings() {}, onDistill() {}, onRules() {},
   })
   const text = textOf(tree)
-  assert.equal((text.match(/更换/g) ?? []).length, 1)
-  assert.match(text, /通用稿与未绑定平台使用它/)
-  assert.doesNotMatch(text, /同时负责|公众号|知乎/, '负责平台只显示图标')
-  const group = find(tree, row => row.props?.className === 'md-style-now-platforms')
-  assert.ok(group)
-  assert.equal(group.props.role, 'group')
-  assert.equal(group.props['aria-label'], '同时负责的平台')
-  const glyphs = React.Children.toArray(group.props.children).filter(child => child?.type?.name === 'PlatformGlyph')
-  assert.deepEqual(glyphs.map(glyph => glyph.props.entry.id), ['weixin', 'zhihu'])
-  assert.deepEqual(glyphs.map(glyph => glyph.props.label), ['公众号', '知乎'])
-  const glyph = h.render(glyphs[0].type, glyphs[0].props)
-  assert.equal(glyph.props['data-tooltip'], '公众号')
+  assert.match(text, /深度叙事/)
+  assert.match(text, /一段文风描述。/)
+  assert.doesNotMatch(text, /默认|更换|通用稿与未绑定平台|同时负责|公众号|知乎|试音句/)
+  assert.equal(find(tree, row => row.props?.className === 'md-style-now-platforms'), null)
   assert.ok(button(tree, '提炼文风'))
   assert.equal(button(tree, '贴内容'), null)
   assert.equal(button(tree, '贴链接'), null)
