@@ -2,7 +2,7 @@ import React from 'react'
 import { draftIds, draftLabel, draftOf, GENERAL_DRAFT, hasUnpublishedChange, isArchived, PUBLICATION_LABEL, workHasText, workLatestRev, workState, workTitle } from '../src/work.js'
 import { archiveWork, deleteWork, EMPTY_LIST, openWork, seenRevOf, setDesk, useDesk } from './desk.js'
 import { startProduce } from './produce.js'
-import { Dialog, Icon } from './ui.jsx'
+import { Dialog, Icon, IconButton } from './ui.jsx'
 import { PLATFORM_ICON_SRC } from './platform-icons.js'
 import { siteInitial } from './platform-targets.js'
 import { plural, t, useLang } from './i18n.js'
@@ -59,8 +59,9 @@ function openWorkDraft(workId, draftId) {
 }
 
 function WorkTrailIcon({ id, name, state }) {
+  if (id === GENERAL_DRAFT) return <span className="md-work-trail-icon is-general" aria-hidden="true"><Icon name="file-text" size={13} /></span>
   const icon = targetIconOf(id, state)
-  if (icon) return <img className="md-work-trail-icon" src={icon} alt="" loading="lazy" draggable={false} />
+  if (icon) return <img className="md-work-trail-icon is-logo" src={icon} alt="" loading="lazy" draggable={false} />
   return <span className="md-work-trail-icon is-letter" aria-hidden="true">{siteInitial(name)}</span>
 }
 
@@ -68,16 +69,16 @@ function DraftTrail({ work }) {
   const state = useDesk(s => s.state)
   const rows = knownTargetsOf(state)
   return (
-    <span className="md-work-trail">
-      <span className="md-work-trail-label">{t('稿：')}</span>
+    <span className="md-work-trail is-draft-list" role="group" aria-label={t('稿件')}>
       {draftIds(work).map(id => {
         const name = targetDisplayName(id, rows)
+        const label = t('打开稿件：{name}', { name })
         return (
           <button type="button" key={id} className="md-work-trail-target is-draft"
+            aria-label={label} data-tooltip={label}
             onClick={event => { event.stopPropagation(); openWorkDraft(work.id, id) }}
             onKeyDown={event => event.stopPropagation()}>
             <WorkTrailIcon id={id} name={name} state={state} />
-            <span>{name}</span>
           </button>
         )
       })}
@@ -85,33 +86,34 @@ function DraftTrail({ work }) {
   )
 }
 
-function PublishedTrail({ work, detailed = false }) {
+function PublishedTrail({ work }) {
   const state = useDesk(s => s.state)
   const rows = knownTargetsOf(state)
   const targetIds = Object.keys(work.publication?.targets ?? {})
   if (!targetIds.length) return null
   return (
-    <span className="md-work-trail is-published">
-      <span className="md-work-trail-label">{t('已发：')}</span>
+    <span className="md-work-trail is-published" role="group" aria-label={t('已发布')}>
       {targetIds.map(targetId => {
         const name = targetDisplayName(targetId, rows)
         const url = dispatchUrlOf(work, targetId)
+        const changed = hasUnpublishedChange(work, targetId)
+        const label = t('打开 {name} 的已发布稿', { name }) + (changed ? ` · ${t('有改动')}` : '')
+        const status = `${name} · ${changed ? t('有改动') : t('已发布')}`
         const body = (
           <>
             <WorkTrailIcon id={targetId} name={name} state={state} />
             <span className="md-dot status-published" aria-hidden="true" />
-            <span>{name}</span>
-            {hasUnpublishedChange(work, targetId) ? <em className="md-work-change">{t('有改动')}</em> : null}
-            {url ? <span className={'md-work-trail-open' + (detailed ? ' md-work-draftbox' : '')}>{detailed ? t('去草稿箱') : null}<Icon name="upRight" size={11} /></span> : null}
+            {changed ? <span className="md-work-trail-change" aria-hidden="true" /> : null}
           </>
         )
         return url ? (
           <a key={targetId} className="md-work-trail-target" href={url} target="_blank" rel="noreferrer"
+            aria-label={label} data-tooltip={label}
             onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
             {body}
           </a>
         ) : (
-          <span key={targetId} className="md-work-trail-target">{body}</span>
+          <span key={targetId} className="md-work-trail-target" role="img" aria-label={status} data-tooltip={status}>{body}</span>
         )
       })}
     </span>
@@ -228,8 +230,10 @@ function WorkRow({ work, onDelete }) {
         </span>
       </div>
       <div className="md-work-row-actions">
-        <button type="button" className="md-work-row-act" onClick={() => archiveWork(work.id)}>{t('归档')}</button>
-        <button type="button" className="md-work-row-act is-danger" onClick={() => onDelete(work)}>{t('删除')}</button>
+        <IconButton icon="archive" label={t('归档《{title}》', { title })} tooltip={t('归档')}
+          className="md-work-row-act" size={15} onClick={() => archiveWork(work.id)} />
+        <IconButton icon="trash" tone="danger" label={t('删除《{title}》', { title })} tooltip={t('删除')}
+          className="md-work-row-act" size={15} onClick={() => onDelete(work)} />
       </div>
     </div>
   )
@@ -280,7 +284,7 @@ function WorkCard({ work, index }) {
         ) : null}
         <span className="md-work-trails">
           <DraftTrail work={work} />
-          <PublishedTrail work={work} detailed />
+          <PublishedTrail work={work} />
         </span>
         <span className="md-work-card-foot"><ArchiveNotes work={work} /></span>
       </span>
@@ -321,7 +325,7 @@ function WorkFeature({ work }) {
         ) : null}
         <span className="md-work-trails">
           <DraftTrail work={work} />
-          <PublishedTrail work={work} detailed />
+          <PublishedTrail work={work} />
         </span>
         <span className="md-work-feature-foot">
           <StateBadge work={work} />

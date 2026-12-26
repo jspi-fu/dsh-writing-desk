@@ -165,6 +165,7 @@
 }
 .md-style-change:hover { background: rgba(237, 236, 228, .08); color: #edece4; }
 .md-style-now-duty { display: block; margin-top: 8px; color: rgba(190, 207, 198, .62); font-size: 11.5px; line-height: 17px; }
+.md-style-now-platforms { display: flex; align-items: center; gap: 5px; margin-top: 5px; }
 .md-style-quote {
   display: -webkit-box;
   overflow: hidden;
@@ -447,16 +448,8 @@
 }
 .md-style-voice.is-muted { max-width: 52ch; font-family: var(--dsw-font-family); color: var(--ink2); font-size: 12px; line-height: 18px; }
 
-.md-style-platforms { display: flex; align-items: center; min-height: 18px; min-width: 0; }
-.md-style-platform-summary {
-  overflow: hidden;
-  color: var(--ink2);
-  font-size: 11.5px;
-  line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.md-style-platform-summary.is-empty { color: var(--ink3); }
+.md-style-platforms { display: flex; align-items: center; gap: 4px; min-height: 18px; min-width: 0; }
+.md-style-platform-empty { overflow: hidden; color: var(--ink3); font-size: 11.5px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
 .md-platform-glyph { display: block; object-fit: contain; border-radius: 4px; flex: none; }
 .md-platform-glyph.is-letter {
   display: inline-flex;
@@ -469,25 +462,19 @@
   line-height: 1;
 }
 .md-platform-glyph.is-letter.is-site { background: var(--hover); color: var(--ink2); }
-.md-source-platforms { display: flex; flex-wrap: wrap; gap: 5px; min-height: 26px; }
-.md-source-platform-empty { color: var(--ink3); font-size: 11.5px; line-height: 26px; }
+.md-source-platforms { display: flex; flex-wrap: wrap; gap: 4px; min-height: 28px; }
+.md-source-platform-empty { color: var(--ink3); font-size: 11.5px; line-height: 28px; }
 .md-platform-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  height: 26px;
-  padding: 0 9px 0 5px;
-  border-radius: 999px;
-  corner-shape: round;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   background: var(--card);
   box-shadow: inset 0 0 0 .5px var(--line);
-  color: var(--ink2);
-  font-size: 11.5px;
 }
 .md-platform-chip.is-offline { opacity: .58; }
-.md-platform-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.md-platform-chip-state { color: var(--ink3); font-size: 10px; font-style: normal; white-space: nowrap; }
 .md-style-bind-link { align-self: flex-start; color: var(--ink2); font-size: 11.5px; text-decoration: underline dotted; text-underline-offset: 3px; }
 .md-style-bind-link:hover { color: var(--ink); }
 
@@ -553,29 +540,23 @@
 .md-binding-row header strong { min-width: 0; overflow: hidden; font-size: 13px; line-height: 18px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .md-binding-tone { width: 8px; height: 8px; border-radius: 50%; background: var(--style-tone); flex: none; }
 .md-binding-default-mark { padding: 0 6px; border-radius: 999px; color: var(--ink2); font-size: 10px; line-height: 16px; box-shadow: inset 0 0 0 .5px var(--line); }
-.md-binding-icons { display: flex; flex-wrap: wrap; gap: 5px; }
+.md-binding-icons { display: flex; flex-wrap: wrap; gap: 6px; }
 .md-binding-slot { position: relative; display: inline-flex; }
 .md-binding-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  max-width: 220px;
-  height: 28px;
-  padding: 0 9px 0 5px;
-  border-radius: 999px;
-  corner-shape: round;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   background: var(--card);
   box-shadow: inset 0 0 0 .5px var(--line);
-  color: var(--ink2);
-  font-size: 11.5px;
   transition: background .15s, transform .15s;
 }
 .md-binding-chip:hover { background: var(--hover); transform: translateY(-1px); }
 .md-binding-chip.is-offline { opacity: .5; }
 .md-binding-chip.is-dragging { opacity: .4; }
 .md-binding-chip.is-match { background: color-mix(in srgb, var(--style-tone, #dfe7fb) 42%, var(--card)); box-shadow: inset 0 0 0 1px var(--ink); }
-.md-binding-chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.md-binding-chip-state { color: var(--ink3); font-size: 10px; font-style: normal; white-space: nowrap; }
 .md-binding-row.is-focus { background: color-mix(in srgb, var(--hover) 74%, transparent); outline: 1px dashed var(--line-strong); outline-offset: -2px; }
 .md-binding-row.is-match header strong { color: var(--ink); text-decoration: underline dotted; text-underline-offset: 3px; }
 .md-binding-icon-edit {

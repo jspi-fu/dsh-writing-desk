@@ -461,7 +461,7 @@ test('风格候选接受和不要按钮走真实操作，默认不切换当前�
   assert.equal(h.getDesk().state.styles.length, 1)
 })
 
-test('文风卡只保留名字、平台摘要与试音句，默认卡不再提供设为默认按钮', t => {
+test('文风卡用平台图标保留摘要与试音句，默认卡不再提供设为默认按钮', t => {
   const h = harness(t)
   const style = {
     id: 'preset_deep_story', name: '深度叙事', summary: '不该出现在卡面的摘要', platforms: ['weixin', 'zhihu'],
@@ -475,9 +475,20 @@ test('文风卡只保留名字、平台摘要与试音句，默认卡不再提�
   const text = textOf(tree)
   assert.doesNotMatch(text, /设为默认/)
   assert.match(text, /默认/)
-  assert.match(text, /公众号、知乎/)
-  assert.doesNotMatch(text, /不该出现在卡面的摘要/)
+  assert.doesNotMatch(text, /公众号|知乎|不该出现在卡面的摘要/, '平台名只作可访问名，不上屏')
   assert.match(text, /先讲一个具体的场景。/)
+  const group = find(tree, row => row.props?.className === 'md-style-platforms')
+  assert.ok(group)
+  assert.equal(group.props.role, 'group')
+  assert.equal(group.props['aria-label'], '绑定平台')
+  const glyphs = React.Children.toArray(group.props.children).filter(child => child?.type?.name === 'PlatformGlyph')
+  assert.deepEqual(glyphs.map(glyph => glyph.props.entry.id), ['weixin', 'zhihu'])
+  assert.deepEqual(glyphs.map(glyph => glyph.props.label), ['公众号', '知乎'])
+  const glyph = h.render(glyphs[0].type, glyphs[0].props)
+  assert.equal(glyph.props.role, 'img')
+  assert.equal(glyph.props['aria-label'], '公众号')
+  assert.equal(glyph.props['data-tooltip'], '公众号')
+  assert.equal(textOf(glyph), '公')
 })
 
 test('Hero 只有一枚更换入口，写明默认文风职责与负责平台', t => {
@@ -494,7 +505,16 @@ test('Hero 只有一枚更换入口，写明默认文风职责与负责平台', 
   const text = textOf(tree)
   assert.equal((text.match(/更换/g) ?? []).length, 1)
   assert.match(text, /通用稿与未绑定平台使用它/)
-  assert.match(text, /同时负责：公众号、知乎/)
+  assert.doesNotMatch(text, /同时负责|公众号|知乎/, '负责平台只显示图标')
+  const group = find(tree, row => row.props?.className === 'md-style-now-platforms')
+  assert.ok(group)
+  assert.equal(group.props.role, 'group')
+  assert.equal(group.props['aria-label'], '同时负责的平台')
+  const glyphs = React.Children.toArray(group.props.children).filter(child => child?.type?.name === 'PlatformGlyph')
+  assert.deepEqual(glyphs.map(glyph => glyph.props.entry.id), ['weixin', 'zhihu'])
+  assert.deepEqual(glyphs.map(glyph => glyph.props.label), ['公众号', '知乎'])
+  const glyph = h.render(glyphs[0].type, glyphs[0].props)
+  assert.equal(glyph.props['data-tooltip'], '公众号')
   assert.ok(button(tree, '提炼文风'))
   assert.equal(button(tree, '贴内容'), null)
   assert.equal(button(tree, '贴链接'), null)
@@ -521,7 +541,7 @@ test('文风编辑弹窗的平台区只读，并跳去绑定管理定位本行',
   assert.equal(button(tree, '取消'), null)
 })
 
-test('绑定管理只列当前已连接平台，搜索显示命中数', t => {
+test('绑定管理用平台图标只列当前已连接平台，搜索显示命中数', t => {
   const h = harness(t)
   const style = {
     id: 'preset_deep_story', name: '深度叙事', platforms: ['weixin', 'site_new'], samples: [],
@@ -533,15 +553,18 @@ test('绑定管理只列当前已连接平台，搜索显示命中数', t => {
   }
   const renderDialog = () => h.render(h.PlatformBindingDialog, props)
   let tree = renderDialog()
-  assert.match(textOf(tree), /新站/)
-  assert.doesNotMatch(textOf(tree), /旧站/)
+  assert.doesNotMatch(textOf(tree), /新站|旧站/, '平台名只作工具提示，不作为芯片文字')
   const chip = find(tree, row => row.type === 'button' && row.props?.['aria-label'] === '新站')
   assert.ok(chip)
+  assert.equal(chip.props['data-tooltip'], '新站')
+  assert.equal(textOf(chip), '', '平台芯片只显示图标')
+  assert.equal(find(tree, row => row.props?.['aria-label'] === '旧站'), null, '未连接站点不出芯片')
   chip.props.onClick({ preventDefault() {}, stopPropagation() {}, currentTarget: null, clientX: 0, clientY: 0 })
   assert.ok(h.getDesk().menu.items.some(item => item.label === '从《深度叙事》解除'))
   const input = find(tree, row => row.type === 'input')
   input.props.onChange({ target: { value: '新' } })
   tree = renderDialog()
   assert.match(textOf(tree), /1 个匹配/)
+  assert.doesNotMatch(textOf(tree), /新站/)
   assert.ok(find(tree, row => row.type === 'button' && row.props?.['aria-label'] === '新站'))
 })

@@ -323,11 +323,15 @@ const STYLE_ICON_LABELS = {
   flame: '热烈', star: '星标', image: '图像', video: '视频', utensils: '生活',
 }
 
-function PlatformGlyph({ entry, size = 20 }) {
-  if (entry.icon) return <img className="md-platform-glyph" src={entry.icon} width={size} height={size} alt="" aria-hidden="true" draggable="false" />
+function PlatformGlyph({ entry, size = 20, label }) {
+  if (entry.icon) {
+    return <img className="md-platform-glyph" src={entry.icon} width={size} height={size} alt={label ?? ''}
+      aria-hidden={label ? undefined : 'true'} data-tooltip={label} draggable="false" />
+  }
   return (
     <span className={`md-platform-glyph is-letter ${entry.kind === 'site' ? 'is-site' : ''}`}
-      style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.46)) }} aria-hidden="true">
+      style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.46)) }}
+      role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : 'true'} data-tooltip={label}>
       {siteInitial(entry.name)}
     </span>
   )
@@ -348,12 +352,10 @@ function platformLabel(entry, targets) {
 }
 
 function PlatformPill({ entry, targets }) {
-  const status = platformStatus(entry, targets)
+  const label = platformLabel(entry, targets)
   return (
-    <span className={`md-platform-chip ${entry.connected ? '' : 'is-offline'}`} data-tooltip={platformLabel(entry, targets)}>
-      <PlatformGlyph entry={entry} size={16} />
-      <span className="md-platform-chip-name">{entry.name}</span>
-      {status ? <em className="md-platform-chip-state">{status}</em> : null}
+    <span className={`md-platform-chip ${entry.connected ? '' : 'is-offline'}`} role="img" aria-label={label} data-tooltip={label}>
+      <PlatformGlyph entry={entry} size={18} />
     </span>
   )
 }
@@ -584,8 +586,6 @@ export function PlatformBindingDialog({ styles, active, targets, siteIcons, know
         aria-label={platformLabel(entry, targets)} data-tooltip={platformLabel(entry, targets)}
         draggable onDragStart={event => dragStart(event, entry.id)} onDragEnd={dragEnd} onClick={event => pickFor(event, entry.id)}>
         <PlatformGlyph entry={entry} size={18} />
-        <span className="md-binding-chip-name">{entry.name}</span>
-        {platformStatus(entry, targets) ? <em className="md-binding-chip-state">{platformStatus(entry, targets)}</em> : null}
       </button>
       {entry.kind === 'site' ? (
         <button type="button" className="md-binding-icon-edit" aria-label={t('更换「{name}」的图标', { name: entry.name })} data-tooltip={t('更换图标')} onClick={event => setSiteIcon(event, entry)}>
@@ -596,7 +596,7 @@ export function PlatformBindingDialog({ styles, active, targets, siteIcons, know
   )
   return (
     <Dialog title={t('平台绑定管理')} onClose={onClose} width={640} className="md-binding-dialog">
-      <p className="md-binding-hint">{t('拖拽或点平台胶囊即可改绑；改绑只影响之后新写或重写的稿件。')}</p>
+      <p className="md-binding-hint">{t('拖拽或点击平台图标即可改绑；改绑只影响之后新写或重写的稿件。')}</p>
       <div className="md-binding-default">
         <div className="md-binding-default-copy">
           <strong>{t('默认文风')}</strong>
@@ -717,8 +717,6 @@ export function StyleCover({ active, entries, rulesCount, proposedCount, onBindi
   const responsible = (active?.platforms ?? [])
     .map(id => entries?.find(entry => entry.id === id))
     .filter(Boolean)
-    .map(entry => entry.name)
-    .join('、')
   return (
     <aside ref={coverRef} aria-label={t('当前写作风格')} style={toneVars(active)} className={`md-style-cover ${inView && pageVisible ? 'is-lit' : ''}`}>
       <span className="md-style-cover-grain" aria-hidden="true" />
@@ -763,8 +761,12 @@ export function StyleCover({ active, entries, rulesCount, proposedCount, onBindi
                 </span>
                 <small className="md-style-now-duty">
                   {t('通用稿与未绑定平台使用它')}
-                  {responsible ? ` ${t('同时负责：{list}', { list: responsible })}` : ''}
                 </small>
+                {responsible.length ? (
+                  <span className="md-style-now-platforms" role="group" aria-label={t('同时负责的平台')}>
+                    {responsible.map(entry => <PlatformGlyph key={entry.id} entry={entry} size={17} label={entry.name} />)}
+                  </span>
+                ) : null}
               </span>
             </div>
             {active.samples?.[0]
@@ -820,10 +822,10 @@ export function StyleCard({ style, active, entries, onEdit }) {
         </span>
         {active ? <span className="md-style-default-tag">{t('默认')}</span> : null}
       </header>
-      <div className="md-style-platforms" aria-label={t('绑定平台')}>
+      <div className="md-style-platforms" role="group" aria-label={t('绑定平台')}>
         {platforms.length
-          ? <span className="md-style-platform-summary" data-tooltip={platforms.map(entry => entry.name).join('、')}>{platforms.map(entry => entry.name).join('、')}</span>
-          : <span className="md-style-platform-summary is-empty">{t('未专属平台')}</span>}
+          ? platforms.map(entry => <PlatformGlyph key={entry.id} entry={entry} size={17} label={entry.name} />)
+          : <span className="md-style-platform-empty">{t('未专属平台')}</span>}
       </div>
       {sample
         ? <p className="md-style-voice">「<span className="md-style-wash">{sample}</span>」</p>

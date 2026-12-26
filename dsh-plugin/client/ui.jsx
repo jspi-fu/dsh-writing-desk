@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   Archive, ArrowUp, ArrowUpDown, ArrowUpRight, Baby, Bold, BookOpen, Briefcase, Calendar, ChartLine, Check,
   ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Clock, Code, Copy, Cpu, Film, Filter, Flame,
-  Folder, GitBranch, Heading1, Heading2, Heading3, Image, Italic, Lamp, LayoutDashboard, LayoutGrid,
+  FileText, Folder, GitBranch, Heading1, Heading2, Heading3, Image, Italic, Lamp, LayoutDashboard, LayoutGrid,
   Lightbulb, Link2, List, ListTodo, MapPin, Monitor, Moon, Palette, MoreHorizontal, Newspaper, Pause,
   Pen, Pencil, Plane, Play, Plus, RefreshCw, Save, Search, Settings, Shirt, Shuffle, Smartphone,
   Send, Sparkles, Star, Strikethrough, TextQuote, Trash2, Utensils, Upload, Video, Wrench, X, Zap,
@@ -69,6 +69,7 @@ const LUCIDE = {
   clapperboard: Clapperboard,
   lamp: Lamp,
   'book-open': BookOpen,
+  'file-text': FileText,
   briefcase: Briefcase,
   wrench: Wrench,
   'chart-line': ChartLine,
