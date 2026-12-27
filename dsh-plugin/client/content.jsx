@@ -12,7 +12,7 @@ const byUpdatedDesc = (a, b) => Date.parse(b.updatedAt ?? b.createdAt ?? 0) - Da
 
 function workTooltip(work) {
   const sources = (work.sourceSnapshot ?? []).map(source => source.title || t('（无标题）')).join(' / ')
-  return [workTitle(work), sources ? t('来自《{title}》', { title: sources }) : '', fmtFullTime(work.updatedAt ?? work.createdAt)].filter(Boolean).join('\n')
+  return [workTitle(work), sources ? t('来自《{title}》', { title: sources }) : '', !workHasText(work) ? t('还没有正文') : '', fmtFullTime(work.updatedAt ?? work.createdAt)].filter(Boolean).join('\n')
 }
 
 function coverOfWork(work) {
@@ -213,19 +213,17 @@ function WorkRow({ work, onDelete }) {
         data-tooltip={workTooltip(work)}
         aria-label={t('打开作品《{title}》', { title })}
       >
-        <span className={`md-work-row-art ${poster ? '' : 'is-void'}`}>
-          {poster ? <img src={poster} alt="" loading="lazy" draggable={false} /> : null}
-        </span>
+        {poster ? <span className="md-work-row-art"><img src={poster} alt="" loading="lazy" draggable={false} /></span> : null}
+        {fresh ? <span className="md-work-row-fresh" role="img" aria-label={t('有新写回')} data-tooltip={t('有新写回')} /> : null}
         <span className="md-work-row-copy">
           <strong className="md-work-row-title">{title}</strong>
-          <span className="md-work-row-meta">
+          <span className="md-work-row-aside">
             <StateBadge work={work} />
             <time dateTime={work.updatedAt ?? work.createdAt} data-tooltip={fmtFullTime(work.updatedAt ?? work.createdAt)}>{relativeDay(work.updatedAt ?? work.createdAt)}</time>
-            {!workHasText(work) ? <span className="md-work-no-text">{t('还没有正文')}</span> : null}
-          </span>
-          <span className="md-work-trails">
-            <DraftTrail work={work} />
-            <PublishedTrail work={work} />
+            <span className="md-work-trails">
+              <DraftTrail work={work} />
+              <PublishedTrail work={work} />
+            </span>
           </span>
         </span>
       </div>
