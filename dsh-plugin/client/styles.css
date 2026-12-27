@@ -13,6 +13,7 @@
   --bg: var(--dsw-alias-bg-base);
   --card: var(--dsw-alias-bg-layer-2);
   --accent: var(--dsw-alias-link);
+  --style-tone: #dfe7fb;
   --glass: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 72%, transparent);
   --serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
   --latin-serif: "Iowan Old Style", "Palatino", Georgia, "Songti SC", serif;

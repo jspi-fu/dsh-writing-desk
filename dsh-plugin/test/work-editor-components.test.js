@@ -551,17 +551,21 @@ test('文风卡平台胶囊最多五个，非默认卡悬浮按钮可切换默�
   assert.equal(edited, 0)
 })
 
-test('Hero 只展示当前文风的图标、名称与描述', t => {
+test('Hero 展示当前默认标记、切换入口与当前文风的图标、名称与描述', t => {
   const h = harness(t)
   const active = { id: 'preset_deep_story', name: '深度叙事', summary: '一段文风描述。', samples: ['试音句。'], platforms: ['weixin', 'zhihu'] }
   const tree = h.render(h.StyleCover, {
-    active, rulesCount: 0, proposedCount: 0,
+    active, styles: [active], rulesCount: 0, proposedCount: 0,
     onBindings() {}, onDistill() {}, onRules() {},
   })
   const text = textOf(tree)
   assert.match(text, /深度叙事/)
   assert.match(text, /一段文风描述。/)
-  assert.doesNotMatch(text, /默认|更换|通用稿与未绑定平台|同时负责|公众号|知乎|试音句/)
+  assert.match(text, /当前默认/)
+  assert.doesNotMatch(text, /更换|通用稿与未绑定平台|同时负责|公众号|知乎|试音句/)
+  const switchBtn = find(tree, row => row.type === 'button' && row.props?.['aria-label'] === '切换默认文风')
+  assert.ok(switchBtn, '左上角提供切换默认文风的图标按钮')
+  assert.equal(switchBtn.props['data-tooltip'], '切换默认文风')
   assert.equal(find(tree, row => row.props?.className === 'md-style-now-platforms'), null)
   assert.ok(button(tree, '提炼文风'))
   assert.equal(button(tree, '贴内容'), null)

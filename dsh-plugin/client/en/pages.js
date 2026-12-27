@@ -37,6 +37,8 @@ export const PAGES = {
   '编辑「{name}」': 'Edit “{name}”',
   默认: 'Default',
   设为默认: 'Set default',
+  当前默认: 'Current default',
+  切换默认文风: 'Switch default voice',
   有新写回: 'New write-back',
   '设为默认「{name}」': 'Set “{name}” as default',
   默认文风: 'Default voice',
