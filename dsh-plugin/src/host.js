@@ -499,10 +499,13 @@ async function route(ctx, store, desk, events, req, res) {
   const body = await readJson(req)
   switch (path) {
     case 'data/import': {
-      const data = body?.data ?? body?.state ?? body
-      const valid = data && typeof data === 'object' && DATA_COLLECTIONS.some(key => Array.isArray(data[key]))
+      const payload = body?.data ?? body
+      const data = payload?.data ?? payload
+      const valid = data && typeof data === 'object' && !Array.isArray(data)
+        && (DATA_COLLECTIONS.some(key => Array.isArray(data[key])) || Array.isArray(data.skillProse))
       if (!valid) return json(res, 400, { error: tr('导入文件格式不对，需要本插件导出的 JSON。') })
-      const result = await store.mutate(tr('导入数据'), (draft) => importData(draft, data, { includeSamples: body.includeSamples === true }))
+      const targets = await readDispatchTargets()
+      const result = await store.mutate(tr('导入数据'), (draft) => importData(draft, data, { includeSamples: body.includeSamples === true, targets }))
       return json(res, 200, { ...result, state: await store.read() })
     }
     case 'ops': {

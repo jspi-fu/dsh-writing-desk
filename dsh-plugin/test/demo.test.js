@@ -15,7 +15,7 @@ import { hasUnpublishedChange, workState } from '../src/work.js'
 const NOW = new Date('2026-11-21T18:00:00+08:00')
 const HOUR = 60 * 60 * 1000
 const COLLECTIONS = ['items', 'capsules', 'works']
-const SAMPLE_COLLECTIONS = [...COLLECTIONS, 'people', 'angles', 'skills', 'styles']
+const SAMPLE_COLLECTIONS = [...COLLECTIONS, 'skills', 'styles']
 const CJK = /[一-鿿]/
 const clone = value => structuredClone(value)
 const at = (base, hours) => new Date(base.getTime() + hours * HOUR).toISOString()
@@ -38,9 +38,11 @@ test('buildSeed 首次每类仅一张示例卡、一个胶囊、三件作品与�
   assert.deepEqual(state.items.map(row => row.id), ['seed_1', 'seed_2', 'seed_3', 'seed_4', 'seed_5'])
   assert.deepEqual(state.items.map(row => row.kind), ['note', 'image', 'web', 'image', 'quote'])
   assert.equal(state.items.some(row => row.demo), false, '示例卡不再标记 demo')
-  assert.equal(state.items.some(row => row.angleId || row.personaIds.length), false, '示例卡不挂人设与角度')
+  assert.equal(state.items.some(row => 'angleId' in row || 'personaIds' in row), false, '示例卡不挂角度与读者字段')
   assert.equal(state.items.filter(row => row.scheduledAt).length, 1, '只有一张卡有排期')
-  assert.deepEqual([state.people, state.angles, state.skills], [[], [], []], '人设、角度、规则示例已移除')
+  assert.deepEqual(state.skills, [], '规则示例已移除')
+  assert.equal('people' in state, false, '不再保留读者集合')
+  assert.equal('angles' in state, false, '不再保留角度集合')
   assert.equal(state.styles.length, 6, '平台文风预设保留')
   assert.equal(state.styles.some(row => row.sample), false, '风格预设不是可清示例')
 

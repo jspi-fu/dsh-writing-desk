@@ -18,15 +18,13 @@ function targetName(id) {
 }
 
 const ITEM_FIELDS = {
-  title: 'text', body: 'longtext', kind: 'kind', url: 'url', source: 'text', tags: 'list', status: 'status', angleId: 'id',
-  personaIds: 'list', parentId: 'id', rel: 'text', scheduledAt: 'date', platform: 'target', pinned: 'bool', media: 'media', cover: 'media', score: 'num',
+  title: 'text', body: 'longtext', kind: 'kind', url: 'url', source: 'text', tags: 'list', status: 'status',
+  parentId: 'id', rel: 'text', scheduledAt: 'date', platform: 'target', pinned: 'bool', media: 'media', cover: 'media', score: 'num',
   contentOrigin: 'origin',
   reminder: 'bool', remindedAt: 'date',
   via: 'text',
 }
 const CAPSULE_FIELDS = { name: 'text', itemIds: 'ids' }
-const PERSON_FIELDS = { name: 'text', role: 'text', note: 'text', traits: 'list', tone: 'num' }
-const ANGLE_FIELDS = { name: 'text', hook: 'text', prompt: 'text' }
 const STYLE_FIELDS = { name: 'text', icon: 'text', color: 'text', summary: 'text', tone: 'text', sentences: 'text', opening: 'text', structure: 'text', logic: 'text', story: 'text', flow: 'text', words: 'list', avoid: 'list', samples: 'list', prose: 'list', platforms: 'stylePlatforms' }
 const SKILL_FIELDS = { name: 'text', rule: 'text', status: 'text', origin: 'text', observation: 'text', evidence: 'text', support: 'num' }
 
@@ -392,7 +390,7 @@ const handlers = {
   add_item(state, op, now) {
     const fields = pick(ITEM_FIELDS, op)
     const item = {
-      id: newId('it'), kind: 'note', title: '', body: '', tags: [], status: 'idea', personaIds: [], createdAt: now, ...fields,
+      id: newId('it'), kind: 'note', title: '', body: '', tags: [], status: 'idea', createdAt: now, ...fields,
     }
     if (!item.title && !item.body && !item.media) throw new Error(tr('灵感内容为空'))
     if (!item.title) item.title = short(item.body, 28) || (item.media ? tr(item.kind === 'video' ? '{date}的视频' : '{date}的图片', { date: fmtShort(now) }) : '')
@@ -639,40 +637,6 @@ const handlers = {
     }
     return { text: tr('删除了标签 #{tag}（{n} 条）', { tag, n: changed }), kind: 'tag' }
   },
-  add_person(state, op, now) {
-    const person = { id: newId('p'), name: '', role: tr('目标读者'), note: '', traits: [], tone: Math.floor(Math.random() * 6), createdAt: now, ...pick(PERSON_FIELDS, op) }
-    if (!person.name) throw new Error(tr('人物需要名字'))
-    state.people.push(person)
-    return { text: tr('添加人物「{name}」', { name: person.name }), target: person.id, kind: 'person' }
-  },
-  update_person(state, op) {
-    const person = findById(state.people, op.id)
-    Object.assign(person, pick(PERSON_FIELDS, op))
-    return { text: tr('更新人物「{name}」', { name: person.name }), target: person.id, kind: 'person' }
-  },
-  delete_person(state, op) {
-    const person = findById(state.people, op.id)
-    state.people = state.people.filter(row => row.id !== op.id)
-    for (const item of state.items) item.personaIds = (item.personaIds || []).filter(id => id !== op.id)
-    return { text: tr('删除人物「{name}」', { name: person.name }) }
-  },
-  add_angle(state, op, now) {
-    const angle = { id: newId('a'), name: '', hook: '', prompt: '', createdAt: now, ...pick(ANGLE_FIELDS, op) }
-    if (!angle.name) throw new Error(tr('角度需要名字'))
-    state.angles.push(angle)
-    return { text: tr('添加创作角度「{name}」', { name: angle.name }), target: angle.id, kind: 'angle' }
-  },
-  update_angle(state, op) {
-    const angle = findById(state.angles, op.id)
-    Object.assign(angle, pick(ANGLE_FIELDS, op))
-    return { text: tr('更新创作角度「{name}」', { name: angle.name }), target: angle.id, kind: 'angle' }
-  },
-  delete_angle(state, op) {
-    const angle = findById(state.angles, op.id)
-    state.angles = state.angles.filter(row => row.id !== op.id)
-    for (const item of state.items) if (item.angleId === op.id) item.angleId = null
-    return { text: tr('删除创作角度「{name}」', { name: angle.name }) }
-  },
   add_style(state, op, now) {
     const style = { id: newId('st'), createdAt: now, words: [], avoid: [], samples: [], platforms: [], ...pick(STYLE_FIELDS, op) }
     if (!style.name) throw new Error(tr('风格需要名字'))
@@ -783,8 +747,6 @@ const handlers = {
       throw new Error(tr('移除示例成员后，你的胶囊「{name}」将不足两名成员。请先调整或解散该胶囊；本次未改动任何数据。', { name: blockedCapsule.name }))
     }
     state.items = state.items.filter(row => !row.sample)
-    state.people = state.people.filter(row => !row.sample)
-    state.angles = state.angles.filter(row => !row.sample)
     state.skills = state.skills.filter(row => !row.sample)
     state.styles = (state.styles ?? []).filter(row => !row.sample)
     state.works = (state.works ?? []).filter(row => !row.sample)

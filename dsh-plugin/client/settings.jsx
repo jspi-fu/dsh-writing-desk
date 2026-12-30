@@ -7,7 +7,7 @@ import { TEMPLATES } from './template.js'
 import { AVATAR_URI } from './avatar.js'
 import { absoluteUrl } from './util.js'
 import { createBridgeMonitor } from './bridge-monitor.js'
-import { initialMigrateState, isGroupOn, migrateSelectionPayload, toggleEntry, toggleGroup, toggleIdeasSection } from './migrate-selection.js'
+import { initialMigrateState, isGroupOn, migrateSelectionPayload, toggleEntry, toggleIdeasSection } from './migrate-selection.js'
 
 const LANGUAGES = [
   { value: 'auto', label: () => t('跟随 DeepSeek Harness') },
@@ -15,14 +15,19 @@ const LANGUAGES = [
   { value: 'en', label: () => 'English' },
 ]
 
-const DATA_COLLECTIONS = ['items', 'capsules', 'works', 'people', 'angles', 'skills', 'styles']
+const DATA_COLLECTIONS = ['items', 'capsules', 'works', 'skills', 'styles']
+const isConfirmedRule = rule => !rule?.sample && (rule?.status === 'active' || rule?.status === 'exported')
 
 function buildExport(state, includeSamples) {
   const data = {}
   for (const key of DATA_COLLECTIONS) {
     const rows = Array.isArray(state?.[key]) ? state[key] : []
-    data[key] = (includeSamples ? rows : rows.filter(row => !row?.sample)).map(row => ({ ...row }))
+    const picked = key === 'skills'
+      ? rows.filter(row => isConfirmedRule(row) || (includeSamples && row?.sample === true && (row.status === 'active' || row.status === 'exported')))
+      : includeSamples ? rows : rows.filter(row => !row?.sample)
+    data[key] = picked.map(row => key === 'styles' && Array.isArray(row?.platforms) ? { ...row, platforms: [...row.platforms] } : { ...row })
   }
+  data.skillProse = (Array.isArray(state?.skillProse) ? state.skillProse : []).map(line => String(line))
   return { format: 'dsh-writing-desk', version: 1, exportedAt: new Date().toISOString(), includeSamples, data }
 }
 
@@ -109,9 +114,6 @@ export function MigrationStep({ migration, includeSamples, partial, onChoosePart
     return {
       items: rowsOf('items'),
       schedule: rowsOf('items'),
-      angles: rowsOf('angles'),
-      people: rowsOf('people'),
-      styles: rowsOf('styles'),
     }
   }, [entries, includeSamples])
   const lists = React.useMemo(() => Object.fromEntries(
@@ -122,25 +124,12 @@ export function MigrationStep({ migration, includeSamples, partial, onChoosePart
   const toggleIdeas = () => setState(s => toggleIdeasSection(s, rows, includeSamples))
   const active = {
     ideas: isGroupOn(state, 'items'),
-    taxonomy: isGroupOn(state, 'taxonomy'),
-    styles: isGroupOn(state, 'styles'),
   }
   const itemCount = state.known.items ? state.picked.items.size : Math.max(0, (migration.total ?? 0) - (includeSamples ? 0 : migration.samples ?? 0))
   const mediaCount = state.known.items
     ? lists.items.filter(row => state.picked.items.has(row.key) && row.media).length
     : (migration.media ?? 0)
-  const angleCount = state.known.angles ? state.picked.angles.size : (migration.angles ?? 0)
-  const peopleCount = state.known.people ? state.picked.people.size : (migration.people ?? 0)
-  const styleCount = state.known.styles ? state.picked.styles.size : (migration.styles ?? 0)
-  const activeGroups = [active.ideas && itemCount, active.taxonomy && (angleCount + peopleCount), active.styles && styleCount].filter(Boolean).length
-  const taxonomyRows = [
-    ...lists.angles.map(row => ({ ...row, key: `a-${row.key}`, group: 'angles' })),
-    ...lists.people.map(row => ({ ...row, key: `p-${row.key}`, group: 'people' })),
-  ]
-  const taxonomyPicked = new Set([
-    ...[...state.picked.angles].map(key => `a-${key}`),
-    ...[...state.picked.people].map(key => `p-${key}`),
-  ])
+  const activeGroups = [active.ideas && itemCount].filter(Boolean).length
   const submit = async () => {
     if (!activeGroups || migrating) return
     setMigrating(true)
@@ -164,7 +153,7 @@ export function MigrationStep({ migration, includeSamples, partial, onChoosePart
   }
   if (!partial) return (
     <div className="md-migrate-step">
-      <p className="md-field-hint">{[t('{n} 条灵感 · {m} 个媒体', { n: itemCount, m: mediaCount }), t('{a} 个角度 · {p} 位读者', { a: angleCount, p: peopleCount }), t('{n} 张风格卡', { n: styleCount })].join(' · ')}</p>
+      <p className="md-field-hint">{t('{n} 条灵感 · {m} 个媒体', { n: itemCount, m: mediaCount })}</p>
       <div className="md-form-foot">
         <button type="button" className="md-btn" disabled={migrating} onClick={onBack}>{t('返回')}</button>
         <button type="button" className="md-btn" disabled={!activeGroups || migrating} onClick={onChoosePartial}>{t('只迁移部分…')}</button>
@@ -203,32 +192,6 @@ export function MigrationStep({ migration, includeSamples, partial, onChoosePart
             )
           })}
         </MigrateSection>
-        <MigrateSection
-          id="taxonomy" title={t('角度与读者')}
-          hint={t('{a} 个角度 · {p} 位读者', { a: angleCount, p: peopleCount })}
-          checked={active.taxonomy} known={state.known.angles && state.known.people}
-          onToggleAll={() => setState(s => toggleGroup(s, 'taxonomy', rows, includeSamples))}
-        >
-          {taxonomyRows.map(row => (
-            <label className={`md-migrate-entry ${taxonomyPicked.has(row.key) ? 'is-on' : ''}`} htmlFor={`md-tax-${row.key}`} key={row.key}>
-              <input id={`md-tax-${row.key}`} type="checkbox" checked={taxonomyPicked.has(row.key)} onChange={() => setState(s => toggleEntry(s, row.group, row.key.slice(2)))} />
-              <span><em>{row.group === 'angles' ? t('角度') : t('读者')}</em>{row.name || t('未命名')}</span>
-            </label>
-          ))}
-        </MigrateSection>
-        <MigrateSection
-          id="styles" title={t('风格')}
-          hint={t('{n} 张风格卡', { n: styleCount })}
-          checked={active.styles} known={state.known.styles}
-          onToggleAll={() => setState(s => toggleGroup(s, 'styles', rows, includeSamples))}
-        >
-          {lists.styles.map(row => (
-            <label className={`md-migrate-entry ${state.picked.styles.has(row.key) ? 'is-on' : ''}`} htmlFor={`md-style-${row.key}`} key={row.key}>
-              <input id={`md-style-${row.key}`} type="checkbox" checked={state.picked.styles.has(row.key)} onChange={() => setState(s => toggleEntry(s, 'styles', row.key))} />
-              <span>{row.name || t('未命名')}</span>
-            </label>
-          ))}
-        </MigrateSection>
       </div>
       <div className="md-migrate-meta">
         {includeSamples && migration.samples ? <span>{t('其中 {n} 条是示例数据', { n: migration.samples })}</span> : null}
@@ -250,15 +213,17 @@ export function ImportDialog({ migration, onBack }) {
   const [file, setFile] = React.useState(null)
   const [busy, setBusy] = React.useState(false)
   const fileRef = React.useRef(null)
-  const hasMigration = migration?.found && ['total', 'angles', 'people', 'styles'].some(key => migration[key] > 0)
+  const hasMigration = migration?.found && (migration.total ?? 0) > 0
   const submitLocal = async () => {
     if (!file || busy) return
     setBusy(true)
     try {
       const payload = JSON.parse(await file.text())
       const result = await importData(payload, { includeSamples })
-      const total = Object.values(result).reduce((sum, n) => sum + (Number(n) || 0), 0)
-      toast(total ? t('已导入 {n} 条内容', { n: total }) : t('导入完成，没有新增内容'))
+      const total = Object.values(result.added ?? {}).reduce((sum, n) => sum + (Number(n) || 0), 0) + (Number(result.proseLines) || 0)
+      if (!total) toast(t('导入完成，没有新增内容'))
+      else if (result.platformsRemoved) toast(t('已导入 {n} 条内容，移除 {m} 个冲突的平台绑定', { n: total, m: result.platformsRemoved }))
+      else toast(t('已导入 {n} 条内容', { n: total }))
       onBack()
     } catch (err) {
       report(err)
@@ -268,7 +233,7 @@ export function ImportDialog({ migration, onBack }) {
   }
   return (
     <div className="md-transfer-step">
-      <p className="md-field-hint">{t('导入按 id 合并，重复内容会跳过；设置与本机路径不会被覆盖。')}</p>
+      <p className="md-field-hint">{t('导入按 id 合并，重复内容会跳过；本机已有的内容、默认风格与设置保持不变，冲突的平台绑定会从导入文风卡上移除。')}</p>
       <SampleToggle id="md-import-samples" checked={includeSamples} onChange={setIncludeSamples} />
       {source === null ? (
         <div className="md-transfer-choices">
@@ -314,13 +279,13 @@ function ExportDialog({ onBack }) {
     link.click()
     link.remove()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
-    const total = Object.values(payload.data).reduce((sum, rows) => sum + rows.length, 0)
+    const total = Object.values(payload.data).reduce((sum, rows) => sum + (Array.isArray(rows) ? rows.length : 0), 0)
     toast(t('已导出 {n} 条内容', { n: total }))
     onBack()
   }
   return (
     <div className="md-transfer-step">
-      <p className="md-field-hint">{t('导出本插件的灵感、胶囊、作品、读者、角度、规则与风格；媒体文件不会一并打包。')}</p>
+      <p className="md-field-hint">{t('导出本插件的灵感、胶囊、作品、已确认的写作规则与文风卡；媒体文件不会一并打包。')}</p>
       <SampleToggle id="md-export-samples" checked={includeSamples} onChange={setIncludeSamples} />
       <div className="md-form-foot">
         <button type="button" className="md-btn" onClick={onBack}>{t('取消')}</button>
@@ -330,7 +295,7 @@ function ExportDialog({ onBack }) {
   )
 }
 
-const SAMPLE_COLLECTIONS = ['items', 'capsules', 'works', 'people', 'angles', 'skills', 'styles']
+const SAMPLE_COLLECTIONS = ['items', 'capsules', 'works', 'skills', 'styles']
 
 function countSamples(state) {
   return SAMPLE_COLLECTIONS.reduce((sum, key) => sum + (state?.[key] ?? []).filter(row => row.sample).length, 0)

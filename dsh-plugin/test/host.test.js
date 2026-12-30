@@ -273,7 +273,7 @@ test('文风预设：六张卡结构完整，旧模板清掉，清空示例也�
 test('migrateState: 旧版 writing-desk 的空结构迁移成新版完整结构，不丢字段', () => {
   const legacy = JSON.parse('{"version":1,"cards":[],"boxes":[],"copies":[],"drafts":[],"mergeRecords":[],"upgradeIntents":[],"works":[],"undoHistory":[],"actions":[],"templates":[],"updatedAt":"2026-11-16T03:02:36.957Z"}')
   const migrated = migrateState(legacy)
-  for (const key of ['items', 'people', 'angles', 'skills', 'styles']) {
+  for (const key of ['items', 'skills', 'styles']) {
     assert.ok(Array.isArray(migrated[key]), `迁移后 ${key} 必须是数组`)
   }
   assert.equal(typeof migrated.sampleCleared, 'boolean')

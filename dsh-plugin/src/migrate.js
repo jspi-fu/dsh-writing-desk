@@ -5,7 +5,7 @@ import { isHttpUrl } from './url.js'
 const KIND = { image: 'image', video: 'video', web: 'web', note: 'note', quote: 'note' }
 const PLATFORM_SET = new Set(PLATFORMS)
 const LIMIT_TAGS = 24
-const SELECTION = ['items', 'schedule', 'angles', 'people', 'styles']
+const SELECTION = ['items', 'schedule']
 
 function normalizeSelection(selection) {
   const picked = {}
@@ -20,19 +20,11 @@ const list = value => Array.isArray(value) ? value.filter(row => typeof row === 
 
 export function summarizeMediaDesk(raw) {
   const items = Array.isArray(raw?.items) ? raw.items : []
-  const angles = Array.isArray(raw?.angles) ? raw.angles : []
-  const people = Array.isArray(raw?.people) ? raw.people : []
-  const styles = Array.isArray(raw?.styles) ? raw.styles : []
   const kinds = {}
   for (const item of items) {
     const kind = KIND[item?.kind] ?? 'note'
     kinds[kind] = (kinds[kind] ?? 0) + 1
   }
-  const entry = (row, key, name) => ({
-    key: String(key),
-    name: text(name).slice(0, 160),
-    sample: row?.sample === true,
-  })
   return {
     total: items.length,
     kinds,
@@ -40,74 +32,29 @@ export function summarizeMediaDesk(raw) {
     media: items.filter(item => item?.media?.src).length,
     scheduled: items.filter(item => item?.scheduledAt).length,
     published: items.filter(item => item?.status === 'published').length,
-    angles: angles.length,
-    people: people.length,
-    styles: styles.length,
     entries: {
       items: items.map((row, index) => ({
-        ...entry(row, index, row?.title),
+        key: String(index),
+        name: text(row?.title).slice(0, 160),
+        sample: row?.sample === true,
         media: Boolean(row?.media?.src),
         scheduled: Boolean(row?.scheduledAt),
         published: row?.status === 'published',
       })),
-      angles: angles.map((row, index) => entry(row, index, row?.name)),
-      people: people.map((row, index) => entry(row, index, row?.name)),
-      styles: styles.map((row, index) => entry(row, index, row?.name)),
     },
   }
-}
-
-function mergeByName(existing, incoming, fields) {
-  const byName = new Map(existing.filter(row => typeof row.name === 'string').map(row => [row.name, row]))
-  for (const source of incoming) {
-    const name = text(source?.name).trim()
-    if (!name) continue
-    const target = byName.get(name)
-    if (target) {
-      for (const field of fields) {
-        if ((target[field] === undefined || target[field] === '') && source[field] !== undefined) target[field] = source[field]
-      }
-      continue
-    }
-    const row = { ...source, id: `md-${text(source.id) || name}` }
-    existing.push(row)
-    byName.set(name, row)
-  }
-  return byName
 }
 
 export function migrateMediaDesk(state, raw, { media = new Map(), now = new Date().toISOString(), selection, selectionIds, includeSamples = false } = {}) {
   const picked = normalizeSelection(selection)
   const pickedIds = selectionIds && typeof selectionIds === 'object' ? selectionIds : null
-  const rows = (value, group) => {
-    if (!Array.isArray(value)) return []
-    const allowed = pickedIds && Array.isArray(pickedIds[group]) ? new Set(pickedIds[group].map(String)) : null
-    return value.map((row, index) => ({ row, index })).filter(({ row, index }) =>
-      (includeSamples || row?.sample !== true) && (!allowed || allowed.has(String(index))))
-  }
-  const itemRefs = picked.items ? rows(raw?.items, 'items') : []
-  const items = itemRefs.map(ref => ref.row)
-  const rawPeople = rows(raw?.people, 'people').map(ref => ref.row)
-  const rawAngles = rows(raw?.angles, 'angles').map(ref => ref.row)
-  const rawStyles = rows(raw?.styles, 'styles').map(ref => ref.row)
+  const allowedItems = pickedIds && Array.isArray(pickedIds.items) ? new Set(pickedIds.items.map(String)) : null
+  const itemRefs = picked.items && Array.isArray(raw?.items)
+    ? raw.items.map((row, index) => ({ row, index })).filter(({ row, index }) => (includeSamples || row?.sample !== true) && (!allowedItems || allowedItems.has(String(index))))
+    : []
   const scheduleKeys = pickedIds && Array.isArray(pickedIds.schedule) ? new Set(pickedIds.schedule.map(String)) : null
-  const people = picked.people
-    ? mergeByName(Array.isArray(state.people) ? state.people : (state.people = []), rawPeople, ['role', 'note', 'traits', 'tone'])
-    : new Map((Array.isArray(state.people) ? state.people : []).filter(row => typeof row?.name === 'string').map(row => [row.name, row]))
-  const angles = picked.angles
-    ? mergeByName(Array.isArray(state.angles) ? state.angles : (state.angles = []), rawAngles, ['hook', 'prompt'])
-    : new Map((Array.isArray(state.angles) ? state.angles : []).filter(row => typeof row?.name === 'string').map(row => [row.name, row]))
-  const styles = picked.styles
-    ? mergeByName(Array.isArray(state.styles) ? state.styles : (state.styles = []), rawStyles, ['icon', 'summary', 'tone', 'sentences', 'opening', 'structure', 'words', 'avoid', 'samples'])
-    : new Map((Array.isArray(state.styles) ? state.styles : []).filter(row => typeof row?.name === 'string').map(row => [row.name, row]))
-  const styleId = raw?.activeStyleId
-  if (picked.styles && styleId) {
-    const source = rawStyles.find(row => row?.id === styleId)
-    const target = source && styles.get(text(source.name))
-    if (target && target.id !== state.activeStyleId) state.activeStyleId = target.id
-  }
-  const ids = new Set((Array.isArray(state.items) ? state.items : []).map(row => row?.id))
-  const usedAngles = new Map()
+  if (!Array.isArray(state.items)) state.items = []
+  const ids = new Set(state.items.map(row => row?.id))
   let added = 0
   let skipped = 0
   let missingMedia = 0
@@ -117,18 +64,6 @@ export function migrateMediaDesk(state, raw, { media = new Map(), now = new Date
     const mapped = source?.media?.src ? media.get(source.media.src) : null
     const poster = source?.media?.poster ? media.get(source.media.poster) : null
     if (source?.media?.src && !mapped) missingMedia += 1
-    let angleId = null
-    if (picked.angles && source?.angleId) {
-      if (!usedAngles.has(source.angleId)) {
-        const sourceAngle = rawAngles.find(row => row?.id === source.angleId)
-        usedAngles.set(source.angleId, sourceAngle ? angles.get(text(sourceAngle.name))?.id ?? null : null)
-      }
-      angleId = usedAngles.get(source.angleId)
-    }
-    const personaIds = picked.people ? list(source?.personaIds).map(pid => {
-      const sourcePerson = rawPeople.find(row => row?.id === pid)
-      return sourcePerson ? people.get(text(sourcePerson.name))?.id : null
-    }).filter(Boolean) : []
     const kind = KIND[source?.kind] ?? 'note'
     const withSchedule = picked.schedule && (!scheduleKeys || scheduleKeys.has(String(sourceIndex)))
     state.items.push({
@@ -138,8 +73,6 @@ export function migrateMediaDesk(state, raw, { media = new Map(), now = new Date
       body: text(source?.body).slice(0, 200000),
       tags: [...new Set(list(source?.tags))].slice(0, LIMIT_TAGS),
       status: withSchedule && STATUSES.includes(source?.status) ? source.status : 'idea',
-      angleId,
-      personaIds,
       media: mapped ? { ...mapped, ...(poster?.src ? { poster: poster.src } : {}), ...(Number.isFinite(source.media?.w) ? { w: source.media.w } : {}), ...(Number.isFinite(source.media?.h) ? { h: source.media.h } : {}), ...(text(source.media?.name) ? { name: text(source.media.name).slice(0, 160) } : {}) } : null,
       url: http(source?.url),
       source: text(source?.source).slice(0, 500),

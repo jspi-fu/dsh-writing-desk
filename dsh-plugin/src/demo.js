@@ -28,8 +28,6 @@ export function buildDemo(now, lang = currentLang()) {
     body: '',
     tags: [],
     status: 'idea',
-    angleId: null,
-    personaIds: [],
     parentId: null,
     url: null,
     source: '',
@@ -225,4 +223,3 @@ export function buildDemo(now, lang = currentLang()) {
 
   return { items, capsules, works }
 }
-

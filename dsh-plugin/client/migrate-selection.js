@@ -2,11 +2,9 @@
 export const MIGRATE_GROUPS = {
   items: ['items'],
   schedule: ['schedule'],
-  taxonomy: ['angles', 'people'],
-  styles: ['styles'],
 }
 
-const COLLECTIONS = ['items', 'schedule', 'angles', 'people', 'styles']
+const COLLECTIONS = ['items', 'schedule']
 
 /**
  * @param {Record<string, Array<{key: string, sample?: boolean}>|null|undefined>} rows - 每组的逐条清单；null 表示 Host 没给。
@@ -39,7 +37,6 @@ export function isGroupOn(state, group) {
 export function toggleGroup(state, group, rows = {}, includeSamples = false) {
   const on = !isGroupOn(state, group)
   const enabled = { ...state.enabled, [group]: on }
-  if (group === 'taxonomy') { enabled.angles = on; enabled.people = on }
   if (group === 'items' && !on) enabled.schedule = false
   const picked = { ...state.picked }
   for (const name of MIGRATE_GROUPS[group] ?? [group]) {
@@ -71,8 +68,6 @@ export function toggleEntry(state, collection, key) {
 export function migrateSelectionPayload(state) {
   const selection = {}
   for (const group of Object.keys(MIGRATE_GROUPS)) selection[group] = isGroupOn(state, group)
-  selection.angles = isGroupOn(state, 'taxonomy')
-  selection.people = selection.angles
   selection.schedule = selection.schedule && selection.items
   const selectionIds = {}
   for (const name of COLLECTIONS) {

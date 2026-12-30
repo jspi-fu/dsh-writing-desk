@@ -40,7 +40,7 @@ test('英文请求下生成英文示例，结构和中文版完全一致', async
   assert.equal(back.items.find(row => row.id === 'seed_2').media.src, '/writing-desk/assets/hills.jpg')
   assert.deepEqual(en.styles.map(row => [row.id, row.category, row.icon]), zh.styles.map(row => [row.id, row.category, row.icon]))
   for (const row of en.items) for (const field of ['title', 'body', 'source', ...row.tags]) assert.ok(!CJK.test(field in row ? row[field] : field), `${row.id} ${field}`)
-  for (const key of ['people', 'angles', 'skills']) assert.ok(!CJK.test(JSON.stringify(en[key])), key)
+  for (const key of ['skills']) assert.ok(!CJK.test(JSON.stringify(en[key])), key)
   for (const row of en.styles) assert.ok(!CJK.test(JSON.stringify({ ...row, category: '' })), row.id)
 
   const dir = await mkdtemp(join(tmpdir(), 'writing-desk-'))
@@ -84,7 +84,7 @@ test('localizeSamples：中英来回切换只换示例文字，用户内容和�
   assert.ok(!CJK.test(news.name))
   assert.ok(news.icon)
   assert.equal(state.styles.find(row => row.name === '我的风格').tone, '原样')
-  assert.equal(state.people.length, 0, '首装不再自带示例人设')
+  assert.equal('people' in state, false, '首装不再有读者集合')
 
   const once = JSON.stringify(state)
   localizeSamples(state, 'en')
@@ -117,7 +117,7 @@ test('localizeSamples：清空示例后只换内置预设；旧数据没有 samp
   delete old.sampleLang
   assert.equal(samplesNeedLocale(old, 'zh'), false)
   assert.equal(migrateState(old).sampleLang, 'zh')
-  const legacy = migrateState({ items: [], people: [], angles: [], skills: [] })
+  const legacy = migrateState({ items: [], skills: [] })
   assert.equal(legacy.sampleLang, 'zh')
   localizeSamples(legacy, 'en')
   assert.ok(legacy.styles.length > 0 && legacy.styles.every(row => !CJK.test(row.name)))
@@ -184,4 +184,3 @@ test('en.js 覆盖 src 里所有 tr() 字面量', () => {
   const missing = [...literals].filter(key => !(key in EN))
   assert.deepEqual(missing, [], '这些 tr() 字面量在 en.js 里没有词条')
 })
-
